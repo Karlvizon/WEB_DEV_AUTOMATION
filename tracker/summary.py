@@ -12,6 +12,7 @@ posted" - "its up to you how you will enhance it"): groups by where each MLP sta
   Needs revision, Not started yet, On hold. No clock times, and only monday work (user 2026-11-14): tracker / tool
   / rule work from work_log.md is NOT in the summary (it still shows on the Activity tab).
 """
+import json
 import re
 import sys
 from collections import OrderedDict
@@ -114,7 +115,17 @@ def next_step(i):
     if is_posted(i) and i["monday"] in NOT_POSTED:
         return f"Nothing - you posted it ({str(i.get('posted'))[:16]}); set monday to Waiting for Review if it isn't yet."
     folder = project_folder(i["dealer"], i["mlp"], i.get("folder"))
-    if i["claude"] == "Claude is done" and i["monday"] in NOT_POSTED and folder and (folder / "to-post" / "README.txt").exists():
+    pj = folder / "qa" / "upload-pack.json" if folder else None
+    if i["claude"] == "Claude is done" and i["monday"] in NOT_POSTED and pj and pj.exists():   # no to-post folder (2026-12-02)
+        try:
+            pk = json.loads(pj.read_text(encoding="utf-8"))
+        except ValueError:
+            pk = {}
+        n = len(pk.get("images") or [])
+        steps.append("Post from the project folder: " + (f"Upload {n} image{'s' if n != 1 else ''} from "
+                     + ("assets/jpg" if pk.get("apollo") else "assets/webp") if n else "No new images")
+                     + ", paste the cms-fields, post ready-for-review.txt on monday (qa/upload-pack.txt has the steps)")
+    elif i["claude"] == "Claude is done" and i["monday"] in NOT_POSTED and folder and (folder / "to-post" / "README.txt").exists():
         first = (folder / "to-post" / "README.txt").read_text(encoding="utf-8").splitlines()
         steps.append("Open the to-post folder and follow README.txt: " + " ".join(l.strip() for l in first[2:4] if l.strip())[:160])
     elif i["claude"] == "Claude is done" and i["monday"] in NOT_POSTED:

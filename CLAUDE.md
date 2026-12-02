@@ -52,7 +52,7 @@ python build_mlp_tracker.py --set <subitem_id> "Claude working on it" | "Claude 
 python build_mlp_tracker.py --note <subitem_id> "Revision #N done: ..."
 python build_mlp_tracker.py --folder <subitem_id> "<project folder>"
 python build_mlp_tracker.py --automation Running | Stopped
-python production.py pack "<project folder>"          upload pack (to-post\) after every build / revision
+python production.py pack "<project folder>"          upload steps (qa\upload-pack.txt, no to-post folder) after every build / revision
 node "<toolkit>\tools\qa\qa_sweep.js" "<project folder>"   QA sweep before marking a page done
 python seo_fix.py "<project folder>" [--dry]           SEO auto-fix: Title Case headings (caps via CSS), heading spaces, alt text
 ```

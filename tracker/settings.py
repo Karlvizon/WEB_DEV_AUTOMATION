@@ -35,6 +35,7 @@ DEFAULTS = {
     "alert_new": True,
     "alert_approved": True,
     "alert_due": True,
+    "alert_not_posted": True,   # pop-up when a page Claude finished waits more than a day to be posted (2026-12-02)
     "fix_from_popup": True,
     "auto_qa": True,
     "qa_report_day": "Fri",     # weekly QA report is made after this day's shift (user 2026-11-14)            # run the QA sweep by itself on every ready page that changed (user 2026-11-14)
@@ -48,6 +49,7 @@ DEFAULTS = {
     "setup_done": False,
     # other web developers (user, 2026-11-26): a page whose latest QA note / dev reply is theirs is their project -> Team revisions tab
     "team_devs": ["Aileen Olitoquit", "Ryan Paul Marcelino"],
+    "github_repo": "Karlvizon/WEB_DEV_AUTOMATION",   # team updates from GitHub (2026-12-02): owner/name of the repo
     "updates_folder": "",  # pop-up when a Start / Fix it now run finishes or stops on its own     # "Fix it now" button on revision pop-ups (always asks before Claude starts)
 }
 
@@ -55,8 +57,8 @@ DEFAULTS = {
 TYPES = {"owner_name": str, "owner_id": int, "workspace_id": int, "skip_boards": list, "shift_start": int,
          "shift_hours": int, "mlp_root": str, "city_root": str, "toolkit_root": str, "platform_overrides": dict,
          "watch_enabled": bool, "watch_minutes": int, "watch_when": str, "alert_revision": bool, "alert_new": bool,
-         "alert_approved": bool, "alert_due": bool, "fix_from_popup": bool, "alert_claude_done": bool, "popups_only_when_open": bool, "auto_qa": bool, "qa_report_day": str,
-         "updates_folder": str, "setup_done": bool, "team_devs": list}
+         "alert_approved": bool, "alert_due": bool, "alert_not_posted": bool, "fix_from_popup": bool, "alert_claude_done": bool, "popups_only_when_open": bool, "auto_qa": bool, "qa_report_day": str,
+         "updates_folder": str, "github_repo": str, "setup_done": bool, "team_devs": list}
 PLATFORMS = ["Dealer Inspire", "DealerOn", "DDC", "Dealer.com", "Apollo", "Dealer eProcess", "Sincro", "Fox Dealer",
              "Dealer Spike", "Other"]
 

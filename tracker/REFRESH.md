@@ -85,7 +85,7 @@ answers, monday status changes) are already in the history (history.json, shown 
 
 <!-- build -->
 **No questions to the user (2026-11-13):** decide with QA's rules (`_mlp-toolkit/qa_feedback.md`), then the Figma; record
-"Decided: ..." in the Claude's Notes column with `--note` (the Notes column is the user's only). **After every revision:** `--note <id> "Revision #N done: <what changed>"` + the "CMS: ..." line that `production.py pack` prints (user, 2026-11-25: "put a description in the revision what to put in the CMS ... if you change the HTML indicate it"). The pack compares each paste file with qa/cms-baseline/ (the pack QA reviewed, kept when a new revisions/ folder appears) and writes to-post/cms-changes.json; the Ready-to-post card shows it.
+"Decided: ..." in the Claude's Notes column with `--note` (the Notes column is the user's only). **After every revision:** `--note <id> "Revision #N done: <what changed>"` + the "CMS: ..." line that `production.py pack` prints (user, 2026-11-25: "put a description in the revision what to put in the CMS ... if you change the HTML indicate it"). The pack compares each paste file with qa/cms-baseline/ (the pack QA reviewed, kept when a new revisions/ folder appears) and writes it into qa/upload-pack.json; the Ready-to-post card shows it.
 Several tracker changes at once: `--batch file.json` ([[kind, id, text], ...]) = one Excel close/reopen.
 **City pages are part of this automation (user, 2026-11-13: "dont create a separate automation we will include it on the
 MLP automation"):**
@@ -114,8 +114,8 @@ MLP automation"):**
   it to `qa_sweep.js` too. Say "Lessons saved: ..." in the revision note.
 - When a build or revision is done: before/after images for each fixed point
   (`node _mlp-toolkit/tools/qa/beforeafter.js "<project>" "<old preview>" 1920 "<n-label>|<selector>" ...`, mobile at 390),
-  then `python production.py pack "<project>"` -> `to-post/` (images in batches of 8, CMS fields, monday note,
-  before/after, README). Your Next Step points to it.
+  then `python production.py pack "<project>"` -> `qa/upload-pack.txt` + `.json` (upload steps: images from assets/webp in
+  batches of 8, paste files from cms-fields, note = ready-for-review.txt, before-after/). NO to-post folder (2026-12-02).
 - Tracker data keeps the owner's Approved Final MLPs (`mlp_data.json` "approved": dealer, mlp, subitem_id, item_id,
   board_id, assigned, due, live_url) for the Approved sheet; the Weekly sheet charts builds / revisions / approvals / other work.
 **QA sweep (user, 2026-11-13):** before marking any build or revision "Claude is done", run
@@ -147,14 +147,14 @@ monday itself is unchanged (still Needs Revision there; the status override list
 **Posting made easier (user, 2026-11-16):** Ready to post is split into revisions (first) and new pages, sorted by due
 date (dealer with the soonest page first); each row has NEW / REVISION #N and the post card says "Post on: ...".
 "Preview" (post card + page panel) opens the page's preview.html in the default browser ("Post one by one" was tried and
-removed the same day - user: "lets remove that"). When the revision note in to-post/3-post-on-monday.txt has both a "Final MLP" and a "Final Mobile Check"
-heading line, the card shows one copy button per subitem (features.split_note) - keep writing those two headings.
+removed the same day - user: "lets remove that"). When the revision note in ready-for-review.txt has both a "Final MLP" and a "Final Mobile Check"
+heading line, keep writing those two headings (QA reads each subitem's thread separately).
 qa_sweep.js (390/1024) and final_mobile_check.js flag a short phrase split at "&" ("Build &" / "Price") as FIX.
 <!-- /build -->
 **Removed from the web app on purpose (user, 2026-11-16 - do not add back without asking):** Next Up "#" column (Claude
 orders the queue itself), image batch ticks, all tiles except Overdue (shown only when something is late), "Run QA check
 on all" (the auto QA loop does it), tabs "Waiting on you" / "Claude to fix" / "Assigned" (status tab; the 2026-11-18 Assigned side tab is a different, requested view), the panel's "Copy review note" +
-note block (same text as the card's Copy note), VS Code and "Mark all posted" on dealer rows (VS Code stays in the page
+note block, VS Code and "Mark all posted" on dealer rows (VS Code stays in the page
 panel), "Post one by one", the monday status pencil (status changes only on monday; /api/edit refuses "status"). "Since your last shift" is one line with Show / Got it. Kept on purpose: QA report, Calendar,
 Activity, Preview, Mark as posted (review after a week of use).
 <!-- build -->
@@ -333,8 +333,7 @@ copies new lessons into the team copy (`MLP Automation/qa_feedback.md`, adds onl
 - User: "add a tab for SEO review when there is a revision about the page". Side icon "SEO review" (magnifier, between
   Blogs and QA report); its count = revised pages not yet marked reviewed.
 - Lists every tracker page with a revisions folder (or monday status Needs Revision). Per page: QA's points that touch SEO
-  (blue "QA #n", keywords in features.SEO_KEYS) + an automatic check of the current paste files (to-post/2-paste-into-cms,
-  else cms-fields, else preview.html): meta title (~60) and description (~160) length, page URL format, one H1, heading
+  (blue "QA #n", keywords in features.SEO_KEYS) + an automatic check of the current paste files (cms-fields, else preview.html): meta title (~60) and description (~160) length, page URL format, one H1, heading
   level jumps, ALL-CAPS heading text, glued words, images without alt, empty/vague link text. One line per problem type
   (red Fix / amber Check). "Meta and headings" folds out the title, description, URL and heading outline.
 - City pages of one dealer fold into one card with "Mark all N reviewed". "Mark SEO reviewed" stores the latest revision
@@ -570,3 +569,9 @@ User: "there is a new assigned to me but the tracker is not picking them up (One
   (it shipped with the <toolkit> placeholder - tm_fix failed on every team PC).
 - Pixel office tab removed (user: "lets remove the pixel office") - CSS, view, tab, sidebar entry and icon. Old #office links open
   the default tab.
+
+**No to-post folder, no Copy note / Copy page URL (user, 2026-12-02):** "you dont need to create a folder to post since all
+the file needed is already on the assets" + "remove the copy note and the copy page URL feature". `production.py pack` writes
+only qa/upload-pack.txt/.json (+ qa/last-pack snapshot for the next revision's CMS line) and deletes an old to-post folder.
+The tracker's Upload pack button opens the PROJECT folder. The post card copies HTML / CSS / JS (+ meta) only; the person
+posts ready-for-review.txt on monday themselves. Do not bring back to-post, Copy note or Copy page URL.

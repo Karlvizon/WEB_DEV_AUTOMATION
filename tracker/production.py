@@ -1,6 +1,7 @@
 """Production helpers (user, 2026-11-13: "build the Production features").
 
-  python production.py pack "<project folder>"          -> to-post/ upload pack (images in batches of 8, CMS fields, monday note)
+  python production.py pack "<project folder>"          -> upload steps in qa/upload-pack.txt (no to-post folder since 2026-12-02:
+                                                           images from assets, paste files from cms-fields, note = ready-for-review.txt)
   python production.py triage "<revision.txt>"           -> checklist.md next to it: QA's points numbered + matched to known fixes
   python production.py dealer "<dealer name>"            -> what the dealer's last page used (fonts, CTA links, CDN, colours)
   python production.py intake "<saved monday updates json>" "<dealer>" "<mlp>"
@@ -116,24 +117,22 @@ def is_apollo(proj):
 CODE_LABEL = {".html": "HTML", ".css": "CSS", ".js": "JS"}
 
 
-def _keep_baseline(proj, out):
-    """What is in the CMS now = the paste files of the pack QA reviewed. When a new revision folder appears, the old pack's
-    paste files are kept in qa/cms-baseline/ (tagged with that revision), so later packs for the same revision compare
-    against what is live, not against an unposted rebuild."""
+def _keep_baseline(proj, last):
+    """What is in the CMS now = the paste files of the pack QA reviewed. When a new revision folder appears, the last
+    pack's paste files (qa/last-pack, or an old to-post/2-paste-into-cms) are kept in qa/cms-baseline/ (tagged with that
+    revision), so later packs for the same revision compare against what is live, not against an unposted rebuild."""
     revs = sorted(d.name for d in (proj / "revisions").iterdir() if d.is_dir()) if (proj / "revisions").exists() else []
     if not revs:
         return None
-    base, old = proj / "qa" / "cms-baseline", out / "2-paste-into-cms"
+    base = proj / "qa" / "cms-baseline"
     tag = base / "_revision.txt"
     if tag.exists() and tag.read_text(encoding="utf-8").strip() == revs[-1]:
         return base
-    if not old.is_dir():
+    if not last or not last.is_dir():
         return base if base.is_dir() else None   # older baseline is the best guess left
     if base.exists():
         shutil.rmtree(base)
-    shutil.copytree(old, base)
-    imgs = sorted(f.name for f in (out / "1-upload-images").rglob("*") if f.is_file()) if (out / "1-upload-images").is_dir() else []
-    (base / "_images.txt").write_text("\n".join(imgs), encoding="utf-8")   # images already uploaded for the reviewed version
+    shutil.copytree(last, base)
     tag.write_text(revs[-1], encoding="utf-8")
     return base
 
@@ -168,12 +167,22 @@ def cms_changes(paste, base, images):
 
 
 def pack(project):
+    """Upload steps for a built / fixed page - WITHOUT a to-post folder (user, 2026-12-02: "you dont need to create a folder
+    to post since all the file needed is already on the assets. remove that"). Everything is posted from the project:
+    images from assets/webp (Apollo: JPEG copies in assets/jpg), paste files from cms-fields/, the monday note from
+    ready-for-review.txt, before/after images from before-after/. Writes qa/upload-pack.json (read by the tracker's post
+    card) + qa/upload-pack.txt (the steps), and keeps a text-only snapshot of the paste files in qa/last-pack/ for the
+    "what to change in the CMS" line of the next revision."""
     proj = Path(project)
-    out = proj / "to-post"
-    base = _keep_baseline(proj, out)
-    if out.exists():
-        shutil.rmtree(out)
-    imgs_dir = out / "1-upload-images"
+    qa = proj / "qa"
+    qa.mkdir(exist_ok=True)
+    last = qa / "last-pack"
+    old_topost = proj / "to-post"
+    if not last.is_dir() and (old_topost / "2-paste-into-cms").is_dir():   # first pack since 2026-12-02: carry the old pack over
+        shutil.copytree(old_topost / "2-paste-into-cms", last)
+        imgs = sorted(f.name for f in (old_topost / "1-upload-images").rglob("*") if f.is_file()) if (old_topost / "1-upload-images").is_dir() else []
+        (last / "_images.txt").write_text("\n".join(imgs), encoding="utf-8")
+    base = _keep_baseline(proj, last)
     listed = None
     tu = proj / "to-upload.txt"
     if tu.exists():
@@ -183,51 +192,50 @@ def pack(project):
     files = [f for f in files if f.exists()]
     apollo = is_apollo(proj)
     ap = apollo_style() if apollo else None
-    bgs = ap.jpeg_bg(proj) if apollo else {}
-    jpeg_warn = []
-    for k, f in enumerate(files):
-        b = imgs_dir / f"batch-{k // 8 + 1:02d}"
-        b.mkdir(parents=True, exist_ok=True)
-        if apollo:   # Apollo rule (user, 2026-11-20): images must be JPEG
-            w = ap.to_jpeg(f, b / ap.jpeg_name(f.name), bgs.get(f.name, bgs.get("*")))
+    jpeg_warn, upload = [], []
+    if apollo:   # Apollo rule (user, 2026-11-20): images must be JPEG - made next to the webp files, in assets/jpg
+        bgs = ap.jpeg_bg(proj)
+        jd = proj / "assets" / "jpg"
+        jd.mkdir(parents=True, exist_ok=True)
+        for f in files:
+            dst = jd / ap.jpeg_name(f.name)
+            w = ap.to_jpeg(f, dst, bgs.get(f.name, bgs.get("*")))
             if w:
                 jpeg_warn.append(w)
-        else:
-            shutil.copy2(f, b / f.name)
+            upload.append(dst)
+    else:
+        upload = files
     cms = proj / "cms-fields"
-    paste = out / "2-paste-into-cms"
-    paste.mkdir(parents=True, exist_ok=True)
     fields = sorted(cms.glob("*.*")) if cms.exists() else []
-    for f in fields:
-        shutil.copy2(f, paste / f.name)
     if apollo:   # Apollo rules (user, 2026-11-20): image names -> .jpg, and the style inside a <script> (no bare <style>)
-        for f in paste.glob("*.html"):
+        for f in cms.glob("*.html"):
             t = f.read_text(encoding="utf-8")
             w = ap.wrap(ap.jpeg_html(t))
             if ap.has_bare_style(w) or ap.non_jpeg_refs(w):
                 raise SystemExit(f"Apollo check failed in {f.name}: bare <style> or not-JPEG image {ap.non_jpeg_refs(w)[:5]}")
             if w != t:
                 f.write_text(w, encoding="utf-8")
-                (cms / f.name).write_text(w, encoding="utf-8")   # keep cms-fields the same as what gets pasted
     note = proj / "ready-for-review.txt"
-    if note.exists():
-        shutil.copy2(note, out / "3-post-on-monday.txt")
     ba = proj / "before-after"
-    if ba.exists():
-        shutil.copytree(ba, out / "4-before-after")
     code = [f for f in fields if f.suffix in (".html", ".css", ".js")]   # page-url.txt etc. are not CMS fields
     one_file = len(code) == 1
-    steps = [f"UPLOAD PACK - {proj.name}  ({datetime.now():%Y-%m-%d %H:%M})", ""]
-    if files:
-        nb = (len(files) + 7) // 8
-        steps.append(f"1. Upload {len(files)} image{'s' if len(files) != 1 else ''} from 1-upload-images, one batch folder at a time ({nb} batch{'es' if nb != 1 else ''} of up to 8).")
+    rel = lambda p: p.relative_to(proj).as_posix()
+    batches = [[rel(f) for f in upload[k:k + 8]] for k in range(0, len(upload), 8)]
+    img_dir = "assets/jpg" if apollo else "assets/webp"
+    steps = [f"UPLOAD STEPS - {proj.name}  ({datetime.now():%Y-%m-%d %H:%M})",
+             "Everything is in this project folder - there is no separate upload folder.", ""]
+    if upload:
+        steps.append(f"1. Upload {len(upload)} image{'s' if len(upload) != 1 else ''} from {img_dir}"
+                     + (f", up to 8 at a time ({len(batches)} batches):" if len(batches) > 1 else ":"))
+        for n, b in enumerate(batches, 1):
+            steps.append(f"   batch {n}: " + ", ".join(Path(x).name for x in b))
         steps.append("   If one fails: delete the half-made entry in the media library first, upload it alone, then tell Claude.")
     else:
         steps.append("1. No new images to upload.")
     if one_file:
-        steps.append(f"2. Paste 2-paste-into-cms/{code[0].name} into the page (Text/HTML view).")
+        steps.append(f"2. Paste cms-fields/{code[0].name} into the page (Text/HTML view).")
     elif code:
-        steps.append("2. Paste the 3 fields from 2-paste-into-cms: " + ", ".join(f.name for f in code) + " (HTML into HTML, CSS into CSS, JS into JS).")
+        steps.append("2. Paste the 3 fields from cms-fields: " + ", ".join(f.name for f in code) + " (HTML into HTML, CSS into CSS, JS into JS).")
     if (cms / "page-url.txt").exists():
         steps.append("   Page URL (page settings): " + (cms / "page-url.txt").read_text(encoding="utf-8").strip())
     revs = sorted((d.name for d in (proj / "revisions").iterdir() if d.is_dir()), reverse=True) if (proj / "revisions").exists() else []
@@ -241,20 +249,33 @@ def pack(project):
                 where = "Final Mobile Check subitem (the Final MLP is already approved)"
         except (OSError, ValueError):
             pass
-        steps.append(f"3. Post 3-post-on-monday.txt as the update on the {where}" + (" and attach the images in 4-before-after." if ba.exists() else "."))
+        steps.append(f"3. Post ready-for-review.txt as the update on the {where}" + (" and attach the images in before-after." if ba.exists() else "."))
     steps.append("4. Set monday to Waiting for Review.")
     if apollo:
-        steps.insert(1, "Apollo: the images are JPEG (.jpg) and the style is inside a <script> - upload and paste them as they are.")
+        steps.insert(1, "Apollo: upload the JPEG (.jpg) images from assets/jpg; the style is inside a <script> - paste the fields as they are.")
         steps += [""] + ["CHECK: " + w for w in jpeg_warn]
         for w in jpeg_warn:
             print("WARNING", w)
-    ch = cms_changes(paste, base, [f.name for f in imgs_dir.rglob("*") if f.is_file()] if imgs_dir.is_dir() else [])
-    (out / "cms-changes.json").write_text(json.dumps(ch, indent=1), encoding="utf-8")
+    ch = cms_changes(cms, base, [Path(x).name for b in batches for x in b])
     if ch["line"]:
         steps[1:1] = ["", "WHAT TO CHANGE IN THE CMS (this revision vs the version QA reviewed):", "  " + ch["line"], ""]
         print(ch["line"])
-    (out / "README.txt").write_text("\n".join(steps) + "\n", encoding="utf-8")
-    return out, len(files), one_file
+    text = "\n".join(steps) + "\n"
+    (qa / "upload-pack.txt").write_text(text, encoding="utf-8")
+    info = {"made": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "images": [x for b in batches for x in b], "batches": batches,
+            "paste_dir": "cms-fields", "note": "ready-for-review.txt" if note.exists() else None,
+            "before_after": "before-after" if ba.exists() else None, "cms_changes": ch, "steps": text, "apollo": apollo}
+    (qa / "upload-pack.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
+    # snapshot of what was just packed (text files only) = "what QA will review" for the next revision's CMS line
+    if last.exists():
+        shutil.rmtree(last)
+    last.mkdir(parents=True)
+    for f in fields:
+        shutil.copy2(f, last / f.name)
+    (last / "_images.txt").write_text("\n".join(Path(x).name for b in batches for x in b), encoding="utf-8")
+    if old_topost.is_dir():   # the old separate upload folder is not used any more
+        shutil.rmtree(old_topost, ignore_errors=True)
+    return proj, len(upload), one_file
 
 
 # ---------------------------------------------------------------- dealer base
@@ -368,7 +389,7 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "pack":
         out, n, one = pack(sys.argv[2])
-        print(f"{out}  ({n} images, {'1 page file' if one else 'CMS fields'})")
+        print(f"Upload steps: {out / 'qa' / 'upload-pack.txt'}  ({n} images, {'1 page file' if one else 'CMS fields'}) - post from the project folder")
     elif cmd == "triage":
         for n, p, lab in triage(sys.argv[2]):
             print(f"{n}. {p[:90]}\n   -> {lab}")

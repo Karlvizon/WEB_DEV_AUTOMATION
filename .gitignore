@@ -8,6 +8,8 @@ tracker/shift-reports/
 tracker/webapp/jobs/
 tracker/webapp/*.json
 tracker/webapp/dealer_lessons.md
+tracker/webapp/BUILD.md
+tracker/webapp/qa_for_page.md
 toolkit/qa_feedback.md
 toolkit/qa_feedback.before-*.md
 my build rules/*

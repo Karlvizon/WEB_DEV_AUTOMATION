@@ -1,7 +1,7 @@
 // Before/after images for the review note (user, 2026-11-13: production features).
 // Usage: node beforeafter.js "<project folder>" "<old preview.html>" <width> "<label>|<css selector>" ["<label>|<selector>" ...]
 //   e.g. node beforeafter.js "<Projects folder>/Huston CDJR/2027 Dodge Durango, Huston CDJR" "...tools/_work/rev1-backup/preview.html" 1920 "1-hero|.dgo-hero__tx"
-// Writes <project>/before-after/<label>.png (BEFORE left, AFTER right, labelled). production.py pack copies them into to-post/.
+// Writes <project>/before-after/<label>.png (BEFORE left, AFTER right, labelled). the person attaches them from there (no to-post folder since 2026-12-02).
 const { chromium } = require(require('path').join(__dirname, '..', '..', 'node_modules', 'playwright-core'));
 const fs = require('fs'); const path = require('path');
 const [proj, oldFile, width, ...jobs] = process.argv.slice(2);

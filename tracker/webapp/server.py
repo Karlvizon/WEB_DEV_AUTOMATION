@@ -36,7 +36,7 @@ def roots():
     c = settings.load()
     return [Path(c["mlp_root"]), Path(c["city_root"]), HERE]
 FILE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".txt", ".md"}
-PORT = 8765
+PORT = int(os.environ.get("MLP_TRACKER_PORT") or 8765)   # another port only for make_team_package's install test
 
 
 def read_json(p, default):
@@ -94,8 +94,9 @@ def item_detail(sid):
             det["before_after"] = [str(x) for x in sorted(ba.glob("*.png"))]
         if (folder / "ready-for-review.txt").exists():
             det["review_note"] = (folder / "ready-for-review.txt").read_text(encoding="utf-8", errors="ignore")
-        if (folder / "to-post" / "README.txt").exists():
-            det["to_post"] = (folder / "to-post" / "README.txt").read_text(encoding="utf-8", errors="ignore")
+        pk = features.page_pack(folder)   # upload steps (qa/upload-pack.txt; old pages: to-post/README.txt)
+        if pk and pk["steps"]:
+            det["to_post"] = pk["steps"]
         if (folder / "to-upload.txt").exists():
             det["to_upload"] = [l.strip() for l in (folder / "to-upload.txt").read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")]
     return det
@@ -396,7 +397,7 @@ class PidProc:
 def save_job_file(p):
     try:
         JOBS.mkdir(exist_ok=True)
-        keep = {k: JOB.get(k) for k in ("action", "started", "log", "claude", "page", "sid", "chain")}
+        keep = {k: JOB.get(k) for k in ("action", "started", "log", "claude", "page", "sid", "chain", "stream")}
         JOB_FILE.write_text(json.dumps(dict(keep, pid=p.pid), ensure_ascii=False), encoding="utf-8")
     except OSError:
         pass
@@ -420,6 +421,13 @@ def reattach_job():
         if j.get("chain"):   # a Start queue run survived the restart: keep the queue going after it
             c = j["chain"][6:] if str(j["chain"]).startswith("blogs:") else None
             CHAIN.update({"on": True, "tried": [[j.get("action"), str(j.get("sid") or "")]], "pos": 1, "total": 1, "runs": 1, "started": j.get("started"), "cms": c})
+    if j.get("claude") and j.get("stream") and Path(j["stream"]).exists():
+        # the run writes to a file (2026-12-02), so it kept going: follow it again - live activity, tokens, cost record,
+        # pop-up and the next page of the queue all work as if the tracker had never restarted
+        JOB["activity"] = "Reconnected after the tracker restarted"
+        JOB["stream"] = j["stream"]
+        features.follow_stream(JOB["proc"], j["stream"], j["log"], JOB, replay=True)
+        return
     try:
         with open(j["log"], "a", encoding="utf-8") as f:
             f.write(chr(10) + f"{datetime.now():%Y-%m-%d %H:%M:%S}  tracker restarted - reconnected to this job (pid {j['pid']})" + chr(10))
@@ -890,7 +898,7 @@ def run_action(action, sid=None, chain=False):
     started = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with JLOCK:
         JOB.update({"action": action, "started": started, "log": str(log), "ended": None, "code": None, "claude": not direct,
-                    "activity": None, "tokens": None, "result": None, "result_text": None, "stopped_by_user": False,
+                    "activity": None, "tokens": None, "result": None, "result_text": None, "stopped_by_user": False, "stream": None,
                     "page": name if action in ("fix", "fixgroup", "build", "finish", "blog", "batch", "batch-copy") else None,
                     "chain": ("blogs:" + CHAIN["cms"]) if chain and CHAIN.get("cms") else chain,
                     "sid": sid if action in ("fix", "build", "finish", "blog") else first["subitem_id"] if action == "batch" else None})
@@ -1175,9 +1183,14 @@ class H(BaseHTTPRequestHandler):
             det = item_detail(body.get("sid"))
             folder = det.get("folder")
             what = str(body.get("what") or "")
-            target = {"folder": folder, "topost": os.path.join(folder, "to-post") if folder else None}.get(what)
-            if folder and what.startswith("batch:"):   # open one image batch folder (drag the files into the media library)
-                target = os.path.join(folder, "to-post", "1-upload-images", os.path.basename(what[6:]))
+            # Upload pack = the project folder itself (user, 2026-12-02: "when opening the upload pack make sure that it
+            # will open the project folder") - images are in assets, paste files in cms-fields
+            target = {"folder": folder, "topost": folder}.get(what)
+            if folder and what.startswith("batch:"):   # the image folder (assets/webp, Apollo: assets/jpg; old pages: to-post batch)
+                old = os.path.join(folder, "to-post", "1-upload-images", os.path.basename(what[6:]))
+                pk = features.page_pack(folder) or {}
+                imgs = [x for b in (pk.get("batches") or []) for x in b["files"]] if not pk.get("old") else []
+                target = old if os.path.isdir(old) else os.path.join(folder, os.path.dirname(imgs[0])) if imgs and os.path.dirname(imgs[0]) else folder
             if what == "preview":   # the page itself in the default browser (user, 2026-11-16)
                 f = os.path.join(folder, "preview.html") if folder else None
                 if f and os.path.isfile(f):

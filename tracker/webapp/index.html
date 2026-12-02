@@ -1147,9 +1147,9 @@ Claude Code builds it (brief, content, SEO fix, QA check, Final mobile check, up
  const r=await fetch("/api/run",{method:"POST",body:JSON.stringify({action:"build",sid})});const j=await r.json();toast(j.ok?j.msg:j.error);poll();load()}
 // "New version available" (2026-11-19 #8): a small notice in the header when the shared updates folder has a newer zip
 function updNotice(){const u=D&&D.update;let e=$("#updchip");if(!u){if(e)e.remove();return}
- if(!e){e=document.createElement("button");e.id="updchip";e.className="updchip";e.onclick=async()=>{const j=await (await fetch("/api/open-updates",{method:"POST",body:"{}"})).json();toast(j.ok?j.msg:j.error)};
+ if(!e){e=document.createElement("button");e.id="updchip";e.className="updchip";e.onclick=async()=>{const u2=D&&D.update;if(u2&&u2.src==="github"&&u2.git&&!confirm(`Update the tracker to ${u2.version}?\n\nIt downloads the new version from GitHub, keeps your settings, pages and QA lessons, and restarts the tracker (a Claude run that is going keeps going).`))return;const j=await (await fetch("/api/open-updates",{method:"POST",body:"{}"})).json();toast(j.ok?j.msg:j.error,8000);if(j.restart)setTimeout(()=>location.reload(),9000)};
   const c=document.querySelector(".ctl");if(!c)return;c.insertBefore(e,$("#hmore"))}
- e.textContent="New version "+u.version;e.title="You have "+u.mine+". Click to open the updates folder, unzip the new version and double-click SETUP - your data is kept."}
+ e.textContent=(u.src==="github"&&u.git?"Update to ":"New version ")+u.version;e.title="You have "+u.mine+". "+(u.src==="github"?(u.git?"Click to update from GitHub - your settings, pages and QA lessons are kept.":"Click to open GitHub: Code > Download ZIP, unzip, double-click SETUP - your data is kept."):"Click to open the updates folder, unzip the new version and double-click SETUP - your data is kept.")}
 // "Claude usage" chip (2026-11-19, user: "how many percent is claude code before we reach the limit"): the 5-hour and
 // weekly plan limits, from Claude Code's status line (claude_usage_statusline.py). Orange from 70%, red from 90%.
 function usageChip(){const u=D&&D.claude_usage;let e=$("#usechip");
@@ -1194,12 +1194,11 @@ function postCard(i,ns,post){const m=ns.match(/Upload (\d+) images?/),n=m?+m[1]:
  const main=f=>["HTML","CSS","JS"].includes(f.label)||files.length<=2;
  const cpb=f=>`<button class="cpb${f.state==="same"?" same":""}" onclick="event.stopPropagation();copyPack(${sid},${esc(JSON.stringify(f.name))},this)" title="${f.state==="same"?"No change in this revision - no need to paste. ":f.state==="changed"?`Changed in this revision (${f.lines} lines). `:""}Copy ${esc(f.name)} (${f.kb} KB) to paste into the CMS">Copy ${esc(f.label)}${f.state==="changed"||f.state==="new"?" •":""}</button>`;
  const copies=files.filter(main).map(cpb).join("");
- const more=files.filter(f=>!main(f)).map(cpb).join("")
-  +(pk&&pk.note?((pk.notes||[]).length?pk.notes:[""]).map(n=>`<button class="cpb note" onclick="event.stopPropagation();copyPack(${sid},'@note${n?":"+n:""}',this)" title="Copy the monday update${n?" for the "+n+" subitem":""}${pk.ba?" - attach the "+pk.ba+" before/after images from 4-before-after":""}">Copy note${n?" · "+(n==="Final Mobile Check"?"Mobile":n):""}</button>`).join(""):"");
+ const more=files.filter(f=>!main(f)).map(cpb).join("");   // no Copy note / Copy page URL (user, 2026-12-02)
  // 2026-11-19 #3: one line + one fold (copy buttons, Preview, Upload pack, meta / note) - rows were ~200px tall
  return `<div class="pc pcc" title="${esc(ns)}"><div class="pc-top"><div class="pc-s">${head}${postOn(i)?` <span class="pc-on2">· on ${esc(postOn(i))}</span>`:""}</div>${post}</div>
  <div class="pc-mon" title="Mark as posted only marks it in the tracker. The tracker reads monday but never changes it.">↳ then set monday to <b>Waiting for Review</b> yourself</div>
- <details class="pcx" onclick="event.stopPropagation()"><summary>Copy · Preview · Upload pack</summary><div class="cps">${copies}<button class="ghost" onclick="event.stopPropagation();openF(${sid},'preview')" title="Open the page (preview.html) in your browser">Preview</button><button class="ghost" onclick="event.stopPropagation();openF(${sid},'topost')" title="Open the upload pack folder (images + files)">Upload pack</button></div>
+ <details class="pcx" onclick="event.stopPropagation()"><summary>Copy · Preview · Upload pack</summary><div class="cps">${copies}<button class="ghost" onclick="event.stopPropagation();openF(${sid},'preview')" title="Open the page (preview.html) in your browser">Preview</button><button class="ghost" onclick="event.stopPropagation();openF(${sid},'topost')" title="Open the project folder: images in assets, paste files in cms-fields, note in ready-for-review.txt">Upload pack</button></div>
  ${more?`<div class="cps">${more}</div>`:""}</details></div>`}
 async function copyPack(sid,name,btn){
  const get=()=>fetch("/api/pack-text",{method:"POST",body:JSON.stringify({sid,name})}).then(r=>r.json()).then(j=>{if(!j.ok)throw new Error(j.error);return j.text});
@@ -1371,7 +1370,9 @@ function postOn(i){  // which monday subitem(s) to post the update on
  if(l.includes("Mobile revision"))on.push("Final Mobile Check");
  return on.join(" + ")}
 function readyTag(i){if(!doneNotPosted(i))return "";const n=revNo(i);
- return n?`<span class="type rtag rev" title="QA revision - Claude fixed it">REVISION #${n}</span>`:`<span class="type rtag new" title="New page - first time to post">NEW</span>`}
+ const age=i.finished?Math.floor((Date.now()-new Date(String(i.finished).slice(0,16).replace(" ","T")))/864e5):0;   // 2026-12-02
+ const wait=age>=1?`<span class="type rtag" style="background:#FEE4E2;color:#B42318" title="Claude finished it ${age} day${age>1?"s":""} ago - QA cannot review it until it is posted">waiting ${age} day${age>1?"s":""}</span>`:"";
+ return wait+(n?`<span class="type rtag rev" title="QA revision - Claude fixed it">REVISION #${n}</span>`:`<span class="type rtag new" title="New page - first time to post">NEW</span>`)}
 function stageOf(i){if(doneNotPosted(i))return revNo(i)?"postrev":"post";if(["Revision needed","Claude working on it"].includes(i.claude))return"claude";
  if(i.status==="Waiting for Review")return"qa";if(needsYou(i))return"you";
  if(["Assigned","Working on it","Stuck","Needs Revision"].includes(i.status))return"todo";return"hold"}
@@ -1392,7 +1393,7 @@ function notesCell(i){const lines=(i.cnotes||"").split("\n").filter(x=>x.trim())
 function rowFull(i){
   const post=doneNotPosted(i)?`<button class="mini" onclick="event.stopPropagation();markPosted(${i.subitem_id},true)">Mark as posted</button>`:"";
   const ns=String(i.next_step||"");
-  const step=waitingOnYou(i)?(ns.startsWith("Open the to-post folder")?postCard(i,ns,post):`<div class="todo${/revision|fix|overdue|late/i.test(ns)?" urgent":""}" title="${esc(ns)}">${esc(ns)}</div>${post?`<div class="todo-act">${post}</div>`:""}`)
+  const step=waitingOnYou(i)?((ns.startsWith("Post from the project folder")||ns.startsWith("Open the to-post folder"))?postCard(i,ns,post):`<div class="todo${/revision|fix|overdue|late/i.test(ns)?" urgent":""}" title="${esc(ns)}">${esc(ns)}</div>${post?`<div class="todo-act">${post}</div>`:""}`)
    :isPosted(i)&&NOT_POSTED.includes(i.status)?`<span class="posted">Posted ${esc(String(i.posted).slice(5,16))}</span>`
    :ns.startsWith("Nothing - with QA")?'<span class="tag-qa">With QA</span>':`<span class="done-step">${esc(ns)}</span>${post}`;
   return `<tr class="row" onclick="openItem(${i.subitem_id})"><td data-label="Page"><b>${esc(i.mlp)}</b>${ccBtn(i.subitem_id)}${i.type==="City Page"?'<span class="type">CITY</span>':""}${readyTag(i)}${i.notes?`<span class="nicon" title="Your note: ${esc(i.notes)}">${ICON.note}</span>`:""}</td>
@@ -1521,7 +1522,7 @@ async function openItem(sid,keep){
   <section><h3>Due</h3><div>${fmtDate(i.due)} ${i.days_left!=null?`(${i.days_left<0?Math.abs(i.days_left)+" days late":i.days_left+" days left"})`:""}</div></section>
   <section><h3>Your notes</h3><textarea id="nt">${esc(i.notes||"")}</textarea><div class="btns"><button class="btn dark" onclick="edit(${sid},'notes',$('#nt').value)">Save notes</button></div></section>
   <section><h3>Claude's notes</h3>${notesHtml(i.cnotes)}</section>`;
- if(d.to_post)h+=`<section><h3>Upload pack (to-post)</h3><pre>${esc(d.to_post)}</pre></section>`;
+ if(d.to_post)h+=`<section><h3>Upload steps</h3><pre>${esc(d.to_post)}</pre></section>`;
  for(const v of d.revisions)h+=`<section><h3>QA revision - ${esc(v.name.replace(/_(.*)$/,(m,a)=>" · "+a.replace(/-/g," ")))}${/Final-Mobile-Check$/.test(v.name)?'<span class="chip mob-open">'+PHONE+'Phone view</span>':""}</h3>${v.checklist?`<pre>${esc(v.checklist)}</pre>`:`<pre>${esc(v.revision)}</pre>`}<div class="shots" style="margin-top:8px">${v.images.map(p=>`<img src="${file(p)}" onclick="zoom('${encodeURIComponent(p)}')">`).join("")}</div></section>`;
  for(const v of d.revisions.slice(0,2))h+=qaCheckView(v,d.before_after);
  if(d.before_after.length)h+=`<section class="ba"><h3>Before / after</h3>${d.before_after.map(p=>`<img src="${file(p)}" onclick="zoom('${encodeURIComponent(p)}')">`).join("")}</section>`;
@@ -1531,7 +1532,6 @@ async function openItem(sid,keep){
 function closeItem(){openSid=null;$("#drawer").classList.remove("open")}
 function zoom(p){$("#zoom img").src="/file?p="+p;$("#zoom").style.display="flex"}
 async function openF(sid,what){const r=await fetch("/api/open",{method:"POST",body:JSON.stringify({sid,what})});const j=await r.json();toast(j.ok?(what==="preview"?"Preview opened in your browser":"Opened in Explorer"):j.error)}
-async function copyNote(){await navigator.clipboard.writeText($("#rn").textContent);toast("Review note copied - paste it on monday")}
 // ---------------------------------------------------------------- Settings tab (user, 2026-11-13)
 let S=null,SDIRTY=false;
 const hourLabel=h=>{const x=h%12||12;return x+(h<12?" AM":" PM")};
@@ -1567,9 +1567,9 @@ const HOWTO=[
 ["Posting a page",`<ol>
 <li>On a Ready to post row, open <b>Copy · Preview · Upload pack</b>.</li>
 <li>On a <b>revision</b> the row says which CMS fields changed, e.g. <i>paste CSS (HTML, JS no change)</i>. Changed fields have a • on their Copy button; unchanged ones are faded - no need to paste them. The same "CMS: ..." line is in Claude's revision note and the pack's README.</li>
-<li><b>Upload pack</b> opens the to-post folder: upload the images one batch folder at a time. If one fails, delete the half-made entry first, then upload it alone.</li>
+<li><b>Upload pack</b> opens the project folder: upload the images from assets (up to 8 at a time), paste the files from cms-fields, post ready-for-review.txt on monday. If an image fails, delete the half-made entry first, then upload it alone.</li>
 <li><b>Copy HTML / CSS / JS</b> and paste each into the CMS field with the same name. <b>Preview</b> shows the page as built.</li>
-<li><b>Copy note</b> - the monday update to post on the subitem.</li>
+
 <li>Press <b>Mark as posted</b>, then change the status on monday to <i>Waiting for Review</i>. The tracker never changes monday.</li></ol>`],
 ["Revisions from QA",`<ul>
 <li>A new QA comment gives a pop-up and puts the page in the revision tab (<i>Final MLP revision</i> or <i>Mobile revision</i>).</li>
@@ -1662,7 +1662,7 @@ async function settingsView(){
    <label>When<select data-k="watch_when">${opt("shift",c.watch_when,"Only during my shift")}${opt("always",c.watch_when,"All the time")}</select></label>
   </div>
   <div class="sgrid" style="margin-top:12px">
-   ${[["alert_revision","Pop-up when QA asks for a revision"],["alert_new","Pop-up when a new page is assigned to me"],["alert_approved","Pop-up when a page is approved"],["alert_due","Pop-up when a page is due today or tomorrow"],["fix_from_popup","\"Fix it now\" button on revision pop-ups (asks before Claude starts)"],["alert_claude_done","Pop-up when Claude finishes or stops (Start / Fix it now)"],["popups_only_when_open","Only send pop-ups while the tracker is open in a browser"],["auto_qa","Run the QA check by itself on ready pages that changed (one at a time, never while Claude works)"]].map(([k,l])=>`<label style="flex-direction:row;align-items:center;gap:8px;font-weight:600"><input type="checkbox" data-k="${k}" ${c[k]?"checked":""}> ${l}</label>`).join("")}
+   ${[["alert_revision","Pop-up when QA asks for a revision"],["alert_new","Pop-up when a new page is assigned to me"],["alert_approved","Pop-up when a page is approved"],["alert_due","Pop-up when a page is due today or tomorrow"],["alert_not_posted","Pop-up when a page Claude finished waits more than a day to be posted"],["fix_from_popup","\"Fix it now\" button on revision pop-ups (asks before Claude starts)"],["alert_claude_done","Pop-up when Claude finishes or stops (Start / Fix it now)"],["popups_only_when_open","Only send pop-ups while the tracker is open in a browser"],["auto_qa","Run the QA check by itself on ready pages that changed (one at a time, never while Claude works)"]].map(([k,l])=>`<label style="flex-direction:row;align-items:center;gap:8px;font-weight:600"><input type="checkbox" data-k="${k}" ${c[k]?"checked":""}> ${l}</label>`).join("")}
   </div>
   <div class="row"><button class="sbtn" onclick="saveSettings()">Save settings</button><button class="sbtn alt" onclick="sAct('/api/test-popup')">Send a test pop-up</button><button class="sbtn alt" onclick="sAct('/api/check-now')">Check monday now</button></div>
  </div>
@@ -2245,7 +2245,7 @@ const GUIDE=[
   <li><b>Always post your "ready for review" update</b> (use the <b>Copy monday note</b> button). A QA comment after your update = a new revision for Claude.</li>
   <li>QA comments that tag someone else (SEO, content team) are not revisions - the tracker skips them.</li></ul>`],
  ["🔎","Before you post",`<ul><li>Open <b>Preview</b> and look at desktop and phone.</li><li><b>QA ✓ clean</b> = Claude's automatic check passed. QA can still find things - use your eyes.</li>
-  <li><b>Claude's notes</b> say what changed and any "Decided: …" choices Claude made.</li><li>Files are in <b>Copy · Preview · Upload pack</b> (the page's to-post folder).</li>
+  <li><b>Claude's notes</b> say what changed and any "Decided: …" choices Claude made.</li><li>Files are in <b>Copy · Preview · Upload pack</b> (opens the project folder).</li>
   <li>Something looks wrong? Use <b>Fix it now</b>, or the <b>&gt;_</b> icon to open the page in Claude Code and tell Claude.</li></ul>
   <p class="gtip">You can open this guide again with the <b>?</b> button at the top.</p>`]];
 let GSTEP=0;

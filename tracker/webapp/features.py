@@ -175,6 +175,41 @@ def due_alerts(cfg, w):
     return out
 
 
+NOT_POSTED = ("Assigned", "Working on it", "Needs Revision")   # same list as index.html NOT_POSTED
+
+
+def post_alerts(cfg, w):
+    """Fixed / built but not posted for more than a day (user, 2026-12-02: the Fort Walton Beach Service Page waited from
+    Dec 1 while monday still said Needs Revision). One pop-up a day per page, during the shift only."""
+    if not cfg.get("alert_not_posted", True) or not in_window(cfg):
+        return []
+    today, now = date.today().isoformat(), datetime.now()
+    sent = w.setdefault("alerted_post", {})
+    late = []
+    for sid, i in snapshot()[0].items():
+        fin = str(i.get("finished") or "")[:16]
+        if (i.get("team") or i.get("claude") != "Claude is done" or i.get("status") not in NOT_POSTED or not fin
+                or (i.get("posted") and str(i["posted"])[:16] >= fin)):
+            continue
+        try:
+            age = now - datetime.strptime(fin, "%Y-%m-%d %H:%M")
+        except ValueError:
+            continue
+        if age >= timedelta(hours=24) and sent.get(sid) != today:
+            sent[sid] = today
+            late.append((age.days, f"{i['dealer']} - {i['mlp']}"))
+    for k in [k for k, v in sent.items() if v < (date.today() - timedelta(days=3)).isoformat()]:
+        sent.pop(k)
+    if not late:
+        return []
+    late.sort(reverse=True)
+    if len(late) == 1:
+        d, name = late[0]
+        return [("Ready to post", f"{name} - Claude finished it {d} day{'s' if d != 1 else ''} ago and it is not posted yet", "post")]
+    return [(f"{len(late)} pages ready to post", "Waiting more than a day: " + "; ".join(n for _d, n in late[:4])
+             + (f" and {len(late) - 4} more" if len(late) > 4 else ""), "post")]
+
+
 def send_alerts(alerts):
     if not alerts:
         return
@@ -325,7 +360,7 @@ def watcher(job_running):
                         mark_ok(w)
                     else:
                         mark_fail(w, "monday update", (line or "refresh_monday.py failed")[:200])
-            alerts = due_alerts(cfg, w)
+            alerts = due_alerts(cfg, w) + post_alerts(cfg, w)
             write_json(WATCH, w)
             send_alerts(alerts)
         except Exception as e:  # never let the loop die
@@ -413,34 +448,115 @@ def claude_limit_hit(job=None):
 UPD = {"at": 0, "info": None}
 
 
+def _ver_newer(theirs, mine):
+    return bool(theirs) and bool(mine) and str(theirs).strip() > str(mine).strip()
+
+
+def _repo_root():
+    """The MLP Automation folder when it is a git clone of the team repo, else None."""
+    root = HERE.parent
+    return root if (root / ".git").exists() and shutil.which("git") else None
+
+
+def _git(root, *args, timeout=120):
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")   # never wait for a password prompt
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout, env=env, creationflags=NOWIN)
+
+
+def github_version():
+    """tracker/VERSION.txt of the team repo on GitHub (public raw file), or "" when it cannot be read."""
+    repo = (settings.get("github_repo") or "").strip().strip("/")
+    if not repo or "/" not in repo:
+        return ""
+    import urllib.request
+    try:
+        req = urllib.request.Request(f"https://raw.githubusercontent.com/{repo}/main/tracker/VERSION.txt",
+                                     headers={"User-Agent": "mlp-tracker", "Cache-Control": "no-cache"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.read().decode("utf-8", "replace").strip()[:40]
+    except Exception:
+        return ""
+
+
 def update_info():
-    """"New version available" (user, 2026-11-19 #8): the shared updates folder holds latest.json (written by
-    make_team_package.py next to the zips). Newer than tracker/VERSION.txt -> the header shows a notice. Checked at
-    most every 10 minutes; no VERSION.txt (the lead's own tracker) or no folder = nothing to show."""
-    if time.time() - UPD["at"] < 600:
+    """"New version available" (user, 2026-11-19 #8; GitHub 2026-12-02: "update the repository in github ... they are
+    planning to deploy it"). Newer than tracker/VERSION.txt -> the header shows a notice. Two sources:
+    - the shared updates folder (latest.json next to the zips), when Settings > Folders has one;
+    - the team repo on GitHub (Settings github_repo), checked at most every 30 minutes.
+    No VERSION.txt (the lead's own tracker) = nothing to show."""
+    if time.time() - UPD["at"] < (600 if UPD.get("src") == "folder" else 1800):
         return UPD["info"]
     UPD["at"], info = time.time(), None
+    mine = (HERE / "VERSION.txt").read_text(encoding="utf-8").strip() if (HERE / "VERSION.txt").exists() else ""
+    if not mine:
+        UPD["info"] = None
+        return None
     try:
         folder = Path(settings.get("updates_folder") or "")
-        mine = (HERE / "VERSION.txt").read_text(encoding="utf-8").strip() if (HERE / "VERSION.txt").exists() else ""
-        if str(folder) not in ("", ".") and mine and (folder / "latest.json").exists():
+        if str(folder) not in ("", ".") and (folder / "latest.json").exists():
             latest = json.loads((folder / "latest.json").read_text(encoding="utf-8"))
-            if str(latest.get("version", "")) > mine:
-                info = {"version": latest["version"], "mine": mine, "folder": str(folder),
+            if _ver_newer(latest.get("version"), mine):
+                info = {"version": latest["version"], "mine": mine, "folder": str(folder), "src": "folder",
                         "file": latest.get("windows" if plat.IS_WIN else "mac") or ""}
     except (OSError, ValueError, KeyError):
         info = None
-    UPD["info"] = info
+    if not info:
+        theirs = github_version()
+        if _ver_newer(theirs, mine):
+            info = {"version": theirs, "mine": mine, "src": "github", "git": bool(_repo_root()),
+                    "repo": settings.get("github_repo")}
+    UPD["info"], UPD["src"] = info, (info or {}).get("src")
     return info
+
+
+def _restart_server_soon():
+    """After an update: start a fresh server a few seconds after this one exits (keep-alive would too, within a
+    minute; whichever comes second finds the port taken and stops)."""
+    srv = APP / "server.py"
+    code = ("import subprocess,sys,time;time.sleep(4);"
+            f"subprocess.Popen([sys.executable,'-I',{str(srv)!r}],cwd={str(HERE)!r},"
+            f"creationflags={NOWIN},stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)")
+    subprocess.Popen([plat.background_python(), "-I", "-c", code], cwd=str(HERE), creationflags=NOWIN,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **plat.group_kwargs())
+    threading.Timer(1.5, lambda: os._exit(0)).start()
 
 
 def open_updates():
     info = update_info()
     if not info:
-        return {"error": "No newer version in the updates folder"}
-    f = Path(info["folder"]) / info["file"]
-    plat.open_path(f.parent if not f.exists() else info["folder"])
-    return {"ok": True, "msg": f"Opened the updates folder - unzip {info['file'] or 'the new zip'} and double-click SETUP"}
+        return {"error": "No newer version found"}
+    if info.get("src") == "folder":
+        f = Path(info["folder"]) / info["file"]
+        plat.open_path(f.parent if not f.exists() else info["folder"])
+        return {"ok": True, "msg": f"Opened the updates folder - unzip {info['file'] or 'the new zip'} and double-click SETUP"}
+    root = _repo_root()
+    if not root:   # downloaded as a ZIP: the person downloads the new ZIP and runs SETUP (their data is kept)
+        plat.open_path(f"https://github.com/{info.get('repo')}")
+        return {"ok": True, "msg": "Opened GitHub - Code > Download ZIP, unzip it over this folder (or anywhere) and "
+                                   "double-click SETUP. Your settings, pages and QA lessons are kept."}
+    try:
+        dirty = _git(root, "status", "--porcelain", "--untracked-files=no").stdout.rstrip()
+        if dirty:
+            files = ", ".join(l[3:].strip() for l in dirty.splitlines()[:5] if l.strip())
+            return {"error": f"Not updated - these program files were changed on this computer: {files}. "
+                             "Ask Claude in VS Code to keep or undo the changes, then press Update again."}
+        r = _git(root, "pull", "--ff-only", "-q", "origin", "main", timeout=300)
+        if r.returncode:
+            return {"error": "Not updated - git pull failed: " + (r.stderr or r.stdout).strip()[:300]}
+        s = subprocess.run([sys.executable, "-I", str(HERE / "setup_tracker.py"), "--no-system"], cwd=str(HERE),
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+                           creationflags=NOWIN)
+        if s.returncode:
+            return {"error": "Downloaded, but setup reported a problem: " + (s.stdout + s.stderr).strip()[-300:]}
+    except subprocess.TimeoutExpired:
+        return {"error": "Not updated - git or setup took too long (network?). Try again later."}
+    except OSError as e:
+        return {"error": f"Not updated - {e}"}
+    UPD["at"] = 0
+    _restart_server_soon()
+    return {"ok": True, "restart": True,
+            "msg": f"Updated to {info['version']}. The tracker restarts now - this page reloads by itself in a few seconds."}
 
 
 def auto_running():
@@ -459,66 +575,126 @@ def _short(name, inp):
     return ""
 
 
+BREAKAWAY = 0x01000000   # CREATE_BREAKAWAY_FROM_JOB: the run is not tied to the job object the server runs in
+
+
 def start_claude(cmd, log_path, job):
-    """Run claude -p with stream-json; a thread writes a readable log and fills job['activity'/'tokens'/'result']."""
-    f = open(log_path, "a", encoding="utf-8")
-    p = subprocess.Popen(cmd + ["--output-format", "stream-json", "--verbose"], cwd=str(HERE), stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=NOWIN,
-                         text=True, encoding="utf-8", errors="replace", bufsize=1, **plat.group_kwargs())
-    job.update({"activity": "Starting Claude Code…", "tokens": {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0}, "result": None})
+    """Run claude -p with stream-json. Claude writes into <log>.stream.jsonl - a file, not a pipe to this server - so a
+    tracker restart no longer kills the run (user, 2026-12-02: the 2027 Subaru Ascent build died with the server at 21:11
+    on Dec 1). follow_stream() turns the file into the readable log + job['activity'/'tokens'/'result']; a restarted
+    server calls it again for a run that is still going (server.reattach_job)."""
+    stream = Path(str(log_path)[:-4] + ".stream.jsonl" if str(log_path).endswith(".log") else str(log_path) + ".stream.jsonl")
+    full = cmd + ["--output-format", "stream-json", "--verbose"]
+    with open(stream, "ab") as out:
+        kw = dict(cwd=str(HERE), stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **plat.group_kwargs())
+        try:
+            p = subprocess.Popen(full, creationflags=NOWIN | (BREAKAWAY if plat.IS_WIN else 0), **kw)
+        except OSError:   # the job object does not allow breakaway: start it the normal way (still a file, still survives)
+            p = subprocess.Popen(full, creationflags=NOWIN, **kw)
+    job.update({"activity": "Starting Claude Code…", "tokens": {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0},
+                "result": None, "stream": str(stream)})
+    follow_stream(p, stream, log_path, job)
+    return p
+
+
+def _stream_event(ev, f, job, seen, write):
+    t = ev.get("type")
+    if t == "rate_limit_event":   # plan usage from the run itself -> the header "Claude usage" chip (2026-11-19)
+        info = ev.get("rate_limit_info") or {}
+        if write:
+            save_claude_usage(info.get("unifiedWindows") or {})
+        if str(info.get("status") or "").lower() == "rejected":   # the plan limit stopped this run (2026-12-02)
+            job["limit_hit"] = True
+        return
+    if t == "assistant":
+        msg = ev.get("message") or {}
+        mid = msg.get("id")
+        u = msg.get("usage") or {}
+        if mid and mid not in seen:
+            seen.add(mid)
+            tk = job["tokens"]
+            tk["input"] += u.get("input_tokens") or 0
+            tk["output"] += u.get("output_tokens") or 0
+            tk["cache_read"] += u.get("cache_read_input_tokens") or 0
+            tk["cache_write"] += u.get("cache_creation_input_tokens") or 0
+        for c in msg.get("content") or []:
+            if c.get("type") == "text" and c.get("text", "").strip():
+                if write:
+                    f.write(f"\n{datetime.now():%H:%M}  {c['text'].strip()}\n")
+                job["activity"] = c["text"].strip().splitlines()[0][:160]
+            elif c.get("type") == "tool_use":
+                s = _short(c.get("name"), c.get("input"))
+                if write:
+                    f.write(f"{datetime.now():%H:%M}  -> {c.get('name')}: {s}\n")
+                job["activity"] = f"{c.get('name')}: {s}"[:160]
+    elif t == "result":
+        job["result"] = {"cost_usd": ev.get("total_cost_usd"), "turns": ev.get("num_turns"),
+                         "duration_s": round((ev.get("duration_ms") or 0) / 1000), "subtype": ev.get("subtype"),
+                         "usage": ev.get("usage") or {}}
+        f.write(f"\n{now_s()}  Finished ({ev.get('subtype')}): {ev.get('num_turns')} turns, "
+                f"about ${ev.get('total_cost_usd') or 0:.2f} at API prices\n")
+        if ev.get("result"):
+            f.write("\n" + str(ev["result"]).strip() + "\n")
+        job["result_text"] = str(ev.get("result") or "")
+
+
+def follow_stream(p, stream, log_path, job, replay=False):
+    """Read the run's stream file as it grows until the run ends, then record its cost and send the pop-up.
+    replay=True (a restarted server reconnecting): what is already in the file only rebuilds tokens / activity (the
+    readable log has it), then new lines are written as usual."""
+    job.setdefault("tokens", {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0})
 
     def reader():
-        seen = set()
-        for line in p.stdout:
-            try:
-                ev = json.loads(line)
-            except ValueError:
-                f.write(line)
-                f.flush()
-                continue
-            t = ev.get("type")
-            if t == "rate_limit_event":   # plan usage from the run itself -> the header "Claude usage" chip (2026-11-19)
-                info = ev.get("rate_limit_info") or {}
-                save_claude_usage(info.get("unifiedWindows") or {})
-                if str(info.get("status") or "").lower() == "rejected":   # the plan limit stopped this run (2026-12-02)
-                    job["limit_hit"] = True
-                continue
-            if t == "assistant":
-                msg = ev.get("message") or {}
-                mid = msg.get("id")
-                u = msg.get("usage") or {}
-                if mid and mid not in seen:
-                    seen.add(mid)
-                    tk = job["tokens"]
-                    tk["input"] += u.get("input_tokens") or 0
-                    tk["output"] += u.get("output_tokens") or 0
-                    tk["cache_read"] += u.get("cache_read_input_tokens") or 0
-                    tk["cache_write"] += u.get("cache_creation_input_tokens") or 0
-                for c in msg.get("content") or []:
-                    if c.get("type") == "text" and c.get("text", "").strip():
-                        f.write(f"\n{datetime.now():%H:%M}  {c['text'].strip()}\n")
-                        job["activity"] = c["text"].strip().splitlines()[0][:160]
-                    elif c.get("type") == "tool_use":
-                        s = _short(c.get("name"), c.get("input"))
-                        f.write(f"{datetime.now():%H:%M}  -> {c.get('name')}: {s}\n")
-                        job["activity"] = f"{c.get('name')}: {s}"[:160]
-            elif t == "result":
-                job["result"] = {"cost_usd": ev.get("total_cost_usd"), "turns": ev.get("num_turns"),
-                                 "duration_s": round((ev.get("duration_ms") or 0) / 1000), "subtype": ev.get("subtype"),
-                                 "usage": ev.get("usage") or {}}
-                f.write(f"\n{now_s()}  Finished ({ev.get('subtype')}): {ev.get('num_turns')} turns, "
-                        f"about ${ev.get('total_cost_usd') or 0:.2f} at API prices\n")
-                if ev.get("result"):
-                    f.write("\n" + str(ev["result"]).strip() + "\n")
-                job["result_text"] = str(ev.get("result") or "")
-            f.flush()
-        p.wait()
+        f = open(log_path, "a", encoding="utf-8")
+        seen, buf, write = set(), "", not replay
+        try:
+            with open(stream, "r", encoding="utf-8", errors="replace") as fs:
+                if replay:   # everything written before the restart: no log lines, just the numbers
+                    for line in fs:
+                        try:
+                            _stream_event(json.loads(line), f, job, seen, False)
+                        except ValueError:
+                            pass
+                    write = True
+                    f.write(f"\n{now_s()}  (tracker restarted - reconnected; the run kept going)\n")
+                    f.flush()
+                while True:
+                    chunk = fs.readline()
+                    if not chunk:
+                        if p.poll() is not None:
+                            rest = fs.read()
+                            if not rest:
+                                break
+                            chunk = rest
+                        else:
+                            time.sleep(0.5)
+                            continue
+                    buf += chunk
+                    if not buf.endswith("\n") and p.poll() is None:
+                        continue                       # half a line: wait for the rest
+                    for line in buf.splitlines():
+                        if not line.strip():
+                            continue
+                        try:
+                            ev = json.loads(line)
+                        except ValueError:
+                            f.write(line + "\n")
+                            continue
+                        _stream_event(ev, f, job, seen, write)
+                    buf = ""
+                    f.flush()
+                for line in buf.splitlines():          # a last line without its newline when the run ended
+                    try:
+                        _stream_event(json.loads(line), f, job, seen, write)
+                    except ValueError:
+                        f.write(line + chr(10))
+        except OSError as e:
+            f.write(f"\n{now_s()}  could not read the run's stream file: {e}\n")
         f.close()
         record_cost(job)
         finished_popup(job)
 
     threading.Thread(target=reader, daemon=True).start()
-    return p
 
 
 def finished_popup(job):
@@ -1304,41 +1480,63 @@ PASTE_LABEL = {".html": "HTML", ".css": "CSS", ".js": "JS"}
 
 
 def _pack_dir(folder):
+    """The old separate upload folder (to-post, before 2026-12-02), or None."""
     d = Path(folder) / "to-post" if folder else None
     return d if d and d.is_dir() else None
 
 
+def page_pack(folder):
+    """The page's upload pack. New layout (2026-12-02, user: "you dont need to create a folder to post since all the file
+    needed is already on the assets"): qa/upload-pack.json written by production.py pack - images posted from assets,
+    paste files from cms-fields, note = ready-for-review.txt. Pages packed before that still have a to-post folder."""
+    if not folder:
+        return None
+    f = Path(folder)
+    jf = f / "qa" / "upload-pack.json"
+    j = read_json(jf, None) if jf.is_file() else None
+    if j:
+        return {"root": f, "paste": f / (j.get("paste_dir") or "cms-fields"),
+                "note": f / (j.get("note") or "ready-for-review.txt"), "ba": f / "before-after",
+                "batches": [{"name": f"batch-{k + 1:02d}", "files": list(b)} for k, b in enumerate(j.get("batches") or [])],
+                "stamp": int(jf.stat().st_mtime), "cms": j.get("cms_changes") or {}, "steps": j.get("steps") or "", "old": False}
+    d = _pack_dir(folder)
+    if not d:
+        return None
+    up = d / "1-upload-images"
+    readme = d / "README.txt"
+    return {"root": d, "paste": d / "2-paste-into-cms", "note": d / "3-post-on-monday.txt", "ba": d / "4-before-after",
+            "batches": [{"name": b.name, "files": [x.name for x in sorted(b.iterdir()) if x.is_file()]}
+                        for b in sorted(up.iterdir()) if b.is_dir()] if up.is_dir() else [],
+            "stamp": int(readme.stat().st_mtime) if readme.exists() else 0, "cms": read_json(d / "cms-changes.json", {}),
+            "steps": readme.read_text(encoding="utf-8", errors="ignore") if readme.exists() else "", "old": True}
+
+
 def pack_summary(items):
     """For every page with an upload pack: the files to paste (copy buttons), the monday note and the image batches
-    (with the ticks you set). Ticks reset when the pack is rebuilt (README.txt changes)."""
+    (with the ticks you set). Ticks reset when the pack is rebuilt."""
     ticks, out = read_json(UPLOADS, {}), {}
     for i in items:
-        d = _pack_dir(i.get("folder"))
-        if not d:
+        p = page_pack(i.get("folder"))
+        if not p:
             continue
-        stamp = int((d / "README.txt").stat().st_mtime) if (d / "README.txt").exists() else 0
         t = ticks.get(str(i["subitem_id"])) or {}
-        done = t.get("done", []) if t.get("stamp") == stamp else []
-        paste = d / "2-paste-into-cms"
+        done = t.get("done", []) if t.get("stamp") == p["stamp"] else []
         files = []
-        if paste.is_dir():
+        if p["paste"].is_dir():
             order = {".html": 0, ".css": 1, ".js": 2}
-            for f in sorted(paste.iterdir(), key=lambda f: (order.get(f.suffix.lower(), 3), f.name)):
-                if f.is_file():
+            for f in sorted(p["paste"].iterdir(), key=lambda f: (order.get(f.suffix.lower(), 3), f.name)):
+                if f.is_file() and not f.name.startswith("_") and f.name != "page-url.txt":   # no Copy page URL (user, 2026-12-02)
                     lab = PASTE_LABEL.get(f.suffix.lower()) or f.stem.replace("-", " ").capitalize()
                     files.append({"name": f.name, "label": lab, "kb": round(f.stat().st_size / 1024)})
-        up = d / "1-upload-images"
-        batches = [{"name": b.name, "count": sum(1 for x in b.iterdir() if x.is_file()), "done": b.name in done}
-                   for b in sorted(up.iterdir()) if b.is_dir()] if up.is_dir() else []
-        nf = d / "3-post-on-monday.txt"
-        ch = read_json(d / "cms-changes.json", {})   # revision: which CMS fields changed (production.pack, 2026-11-25)
+        batches = [{"name": b["name"], "count": len(b["files"]), "done": b["name"] in done} for b in p["batches"]]
+        nf, ch = p["note"], p["cms"]   # revision: which CMS fields changed (production.pack, 2026-11-25)
         st = {r["file"]: r for r in ch.get("fields", [])} if ch.get("revision") else {}
         for f in files:
             if f["name"] in st:
                 f["state"], f["lines"] = st[f["name"]]["state"], st[f["name"]].get("lines")
-        out[str(i["subitem_id"])] = {"files": files, "note": nf.exists(), "batches": batches, "cms": ch.get("line") or "",
-                                     "notes": list(split_note(nf.read_text(encoding="utf-8", errors="replace"))) if nf.exists() else [],
-                                     "ba": len(list((d / "4-before-after").glob("*.png"))) if (d / "4-before-after").is_dir() else 0}
+        out[str(i["subitem_id"])] = {"files": files, "note": nf.is_file(), "batches": batches, "cms": ch.get("line") or "",
+                                     "notes": list(split_note(nf.read_text(encoding="utf-8", errors="replace"))) if nf.is_file() else [],
+                                     "ba": len(list(p["ba"].glob("*.png"))) if p["ba"].is_dir() else 0}
     return out
 
 
@@ -1396,27 +1594,27 @@ def split_note(text):
 
 def pack_text(folder, name):
     """Text of one paste file or the monday note ("@note", or "@note:Final MLP" / "@note:Final Mobile Check" for the
-    note of one subitem) - only files inside this page's to-post folder."""
-    d = _pack_dir(folder)
-    if not d:
+    note of one subitem) - only files of this page's upload pack."""
+    p = page_pack(folder)
+    if not p:
         return None
     name = str(name)
     if name.startswith("@note"):
-        f = d / "3-post-on-monday.txt"
+        f = p["note"]
         if not f.is_file():
             return None
         txt = f.read_text(encoding="utf-8", errors="replace")
         sub = name.split(":", 1)[1] if ":" in name else ""
         return split_note(txt).get(sub, txt) if sub else txt
-    f = d / "2-paste-into-cms" / Path(name).name
+    f = p["paste"] / Path(name).name
     return f.read_text(encoding="utf-8", errors="replace") if f.is_file() else None
 
 
 def batch_tick(sid, folder, batch, done):
-    d = _pack_dir(folder)
-    if not d:
+    p = page_pack(folder)
+    if not p:
         return {"error": "no upload pack"}
-    stamp = int((d / "README.txt").stat().st_mtime) if (d / "README.txt").exists() else 0
+    stamp = p["stamp"]
     ticks = read_json(UPLOADS, {})
     t = ticks.get(str(sid)) or {}
     cur = set(t.get("done", [])) if t.get("stamp") == stamp else set()
@@ -1563,7 +1761,7 @@ _VAGUE = ("click here", "here", "read more", "learn more", "more")
 
 
 def _seo_files(folder):
-    """The page's current paste files: to-post/2-paste-into-cms first, then cms-fields, then preview.html."""
+    """The page's current paste files: cms-fields (an old to-post/2-paste-into-cms first), then preview.html."""
     f = Path(folder)
     for d in (f / "to-post" / "2-paste-into-cms", f / "cms-fields"):
         if d.is_dir():
@@ -1629,7 +1827,7 @@ def seo_check(folder):
     eg = lambda xs: "; ".join(xs[:3]) + (f"; +{len(xs) - 3} more" if len(xs) > 3 else "")
     d, page = _seo_files(folder) if folder and Path(folder).is_dir() else (None, None)
     if not page:
-        return [{"lvl": "check", "msg": "No page files found to check (no to-post, cms-fields or preview.html)."}], None
+        return [{"lvl": "check", "msg": "No page files found to check (no cms-fields or preview.html)."}], None
     rd = lambda n: (d / n).read_text(encoding="utf-8", errors="ignore").strip() if (d / n).is_file() else None
     title, desc, url = rd("meta-title.txt"), rd("meta-description.txt"), rd("page-url.txt")
     if title is None and desc is None:

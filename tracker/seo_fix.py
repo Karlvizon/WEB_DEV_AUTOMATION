@@ -197,7 +197,7 @@ def page_files(folder):
     f = Path(folder)
     htmls = [p for p in [f / "preview.html"] + sorted(f.glob("*.html")) if p.is_file() and "before" not in p.name and "seo-check" not in p.name]
     css = []
-    for d in (f / "cms-fields", f / "to-post" / "2-paste-into-cms"):
+    for d in (f / "cms-fields", f / "to-post" / "2-paste-into-cms"):   # to-post: only pages packed before 2026-12-02
         if d.is_dir():
             htmls += sorted(d.glob("*.html"))
             css += sorted(d.glob("*.css"))
