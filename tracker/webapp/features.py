@@ -137,6 +137,10 @@ def alerts_for(before, after, cfg):
         # (user, 2026-11-16: "if there is a revision for final mobile check include it on the MLP tracker so that I can see it")
         mob = lambda it: sum(1 for l in str(it.get("revisions") or "").splitlines() if re.match(r"\[[^\]]*\]\s*Final Mobile Check - ", l))
         new_mobile = mob(i) > mob(old)
+        if i.get("team"):   # another developer's page (2026-11-26): one quiet pop-up that points to the Team revisions tab
+            if cfg.get("alert_revision") and (new_mobile or (rev_now and not rev_before)):
+                out.append(("Team revision", f"{name} · {i['team']}", "teamrev"))
+            continue
         if cfg.get("alert_revision") and new_mobile:
             out.append(("Mobile check revision", name, f"item={sid}", sid))
         elif cfg.get("alert_revision") and rev_now and not rev_before:
@@ -371,6 +375,41 @@ def claude_usage():
     return out if ("five_hour" in out or "seven_day" in out) else None
 
 
+LIMIT_RE = re.compile(r"usage limit|hit your (?:\w+ )?limit|limit reached|limit will reset|out of (?:extra )?usage", re.I)
+
+
+def claude_limit_hit(job=None):
+    """User, 2026-12-02: "when claude hit its limit stop the automation". Returns why (plain words) or None.
+    Hit = the last run was rejected by the plan limit / ended with Claude's limit message, or the saved usage says a
+    window is at 100% and has not reset yet. The Start queue (pages and blogs) stops instead of starting the next run."""
+    job = job or {}
+    hit = bool(job.get("limit_hit"))
+    if not hit and job.get("claude") and (job.get("result") or {}).get("subtype") != "success":
+        txt = str(job.get("result_text") or "")
+        try:   # the limit message can also arrive as a plain (non-JSON) line at the end of the log
+            with open(job.get("log") or "", encoding="utf-8", errors="replace") as fh:
+                fh.seek(0, 2)
+                fh.seek(max(0, fh.tell() - 4000))
+                txt += fh.read()
+        except (OSError, ValueError):
+            pass
+        hit = bool(LIMIT_RE.search(txt))
+    u = claude_usage() or {}
+    full = [(k, w) for k, w in u.items() if k in ("five_hour", "seven_day") and w.get("used", 0) >= 100 and not w.get("reset_passed")]
+    if not (hit or full):
+        return None
+    k, w = full[0] if full else max(((k, w) for k, w in u.items() if k in ("five_hour", "seven_day")),
+                                    key=lambda kw: kw[1].get("used", 0), default=(None, {}))
+    label = {"five_hour": "5-hour", "seven_day": "weekly"}.get(k, "usage")
+    when = ""
+    try:
+        if w.get("resets_at"):
+            when = f" - it resets {datetime.fromtimestamp(float(w['resets_at'])):%b %d %I:%M %p}".replace(" 0", " ")
+    except (TypeError, ValueError, OSError):
+        pass
+    return f"Claude hit its {label} limit{when}"
+
+
 UPD = {"at": 0, "info": None}
 
 
@@ -439,7 +478,10 @@ def start_claude(cmd, log_path, job):
                 continue
             t = ev.get("type")
             if t == "rate_limit_event":   # plan usage from the run itself -> the header "Claude usage" chip (2026-11-19)
-                save_claude_usage((ev.get("rate_limit_info") or {}).get("unifiedWindows") or {})
+                info = ev.get("rate_limit_info") or {}
+                save_claude_usage(info.get("unifiedWindows") or {})
+                if str(info.get("status") or "").lower() == "rejected":   # the plan limit stopped this run (2026-12-02)
+                    job["limit_hit"] = True
                 continue
             if t == "assistant":
                 msg = ev.get("message") or {}
@@ -490,7 +532,7 @@ def finished_popup(job):
         title, body = "Claude finished", f"{what[:1].upper()}{what[1:]} - check and post."
     else:
         title, body = "Claude stopped", f"{what[:1].upper()}{what[1:]} - see the log."
-    anchor = f"item={job.get('sid')}" if job.get("action") in ("fix", "build") and job.get("sid") else "post"
+    anchor = f"item={job.get('sid')}" if job.get("action") in ("fix", "build", "finish") and job.get("sid") else "post"
     if job.get("action") == "blog":
         anchor = "blogs"
     toast(title, body, anchor)
@@ -1510,11 +1552,12 @@ SEO_KEYS = ("seo", "meta", "title tag", "page title", "description", "url", "slu
 _OK_CAPS = set("ACTIV HEMI AWD FWD RWD SRT LED SUV SUVS MSRP CDJR GMC RAM USB GPS EPA MPG BMW AMG SRX XLT LTZ RST ZR2 TRX EV "
                "AT4 HD LB CPO VIN APR ADAS RV SXT GTS TPMS NHTSA IIHS II III IV VI HP DOHC SOHC CVT AM PM FAQ FAQS DDC CTA "
                "NAV AKG MOAB DSSV TNGA XSE XLE USA AL GA FL TX CA NY NJ PA MS AZ NV OH MI IL NC SC TN VA KY LA OK AR "
-               "GLC GLE GLS GLA GLB CLA CLE EQS EQE EQB MBUX HVAC SEL XRT TRONIC DISTRONIC".split())
+               "GLC GLE GLS GLA GLB CLA CLE EQS EQE EQB MBUX HVAC SEL XRT TRONIC DISTRONIC BRZ STI DNA WRX ZC15 TORSEN BOXER SUBARU IONIQ KONA HTRAC OTA SVM BVM FCA RCCA BCW LFA LKA DAW ROA SEW PDW HBA RSPA PCA SCC XSE XLE JBL DRL "
+               "STX SYNC BLIS FX4 XL AEB FLEXBED DIY MODE".split())
 _OK_CAMEL = re.compile(r"^(my[A-Z]\w*|CarPlay|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|"
                        r"QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|"
                        r"SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|"
-                       r"McAllen|DeSoto|LaGrange|DeKalb|MBUX|eSUV|CarBravo|TurboMax|MultiStow|MultiPro|VinFast)$")
+                       r"McAllen|DeSoto|LaGrange|DeKalb|MBUX|eSUV|CarBravo|TurboMax|MultiStow|MultiPro|SubaruConnect|EyeSight|StarTex|VinFast)$")
 _JOIN = "\x00"   # marks where an element starts inside a heading: a word joined there with no space is "glued"
 _VAGUE = ("click here", "here", "read more", "learn more", "more")
 
@@ -1630,7 +1673,7 @@ def seo_check(folder):
         if lvl > last + 1:
             jumps.append(f"H{last} -> {t.upper()} \"{txt[:40]}\"")
         last = lvl
-        caps = [m.group(0) for m in re.finditer(r"\b[A-Z][A-Z'’]{2,}\b(?![®™℠])", re.sub(r"\([A-Z][A-Z0-9]{1,6}\)", "", txt))  # "(FCA)" acronym   # X-MODE® = brand mark, keeps caps
+        caps = [m.group(0) for m in re.finditer(r"\b[A-Z][A-Z'’]{2,}\b(?![®™℠])", re.sub(r"\([A-Z][A-Z0-9]{1,6}(?: \d)?\)", "", txt))  # "(FCA)" acronym   # X-MODE® = brand mark, keeps caps
                 if re.sub("['’]", "", m.group(0)) not in _OK_CAPS]
         if caps:
             caps_h.append(f"{t.upper()} \"{txt[:45]}\"")
@@ -1785,7 +1828,7 @@ def seo_review():
     pages = []
     for it in st.get("items", []):
         folder = it.get("folder")
-        if not folder or not Path(folder).is_dir():
+        if it.get("team") or not folder or not Path(folder).is_dir():   # other developers' pages: not yours to review
             continue
         issues, info = seo_check(folder)
         if not info:
@@ -1855,3 +1898,128 @@ def seo_mark(sids, last_revs, done=True):
             seen.pop(str(sid), None)
     write_json(SEO_SEEN, seen)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- Tokens per shift (user, 2026-12-02)
+# "lets add a feature on how much token is being consume per shift". Read from Claude Code's own session logs on this
+# PC (~/.claude/projects/**/*.jsonl - every tracker run, VS Code chat, terminal chat and sub-agent writes one), so it
+# counts ALL Claude use, not only the page's Start runs. Each answer is counted once (by message id). Read-only.
+# Files are cached by size + change time, so a refresh only re-reads logs that grew.
+TOK_CACHE = {}
+TOK_VIEW = {"at": 0, "data": None}
+SRC_NAMES = {"sdk-cli": "Tracker runs", "claude-vscode": "VS Code", "cli": "Terminal"}
+
+
+def _claude_projects():
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
+    return Path(base) / "projects"
+
+
+def _shift_of(local_dt, start, hrs):
+    """(shift date, inside the shift hours?) for a local time."""
+    d = (local_dt - timedelta(hours=start)).date()
+    inside = (local_dt - datetime.combine(d, datetime.min.time()) - timedelta(hours=start)) < timedelta(hours=hrs)
+    return d.isoformat(), inside
+
+
+def _scan_log(f, start, hrs):
+    """{(shift, inside, source, folder): [calls, input, output, cache_read, cache_write]} for one session log."""
+    out, seen, src, folder = {}, set(), None, None
+    try:
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if '"usage"' not in line:
+                    if src is None and '"entrypoint"' in line:
+                        try:
+                            e = json.loads(line)
+                            src, folder = e.get("entrypoint"), e.get("cwd")
+                        except ValueError:
+                            pass
+                    continue
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if e.get("type") != "assistant":
+                    continue
+                src = src or e.get("entrypoint")
+                folder = folder or e.get("cwd")
+                m = e.get("message") or {}
+                u, mid = m.get("usage") or {}, m.get("id")
+                if not u or mid in seen:
+                    continue
+                seen.add(mid)
+                try:
+                    ts = datetime.fromisoformat(str(e.get("timestamp")).replace("Z", "+00:00")).astimezone().replace(tzinfo=None)
+                except ValueError:
+                    continue
+                sd, inside = _shift_of(ts, start, hrs)
+                key = (sd, inside, src or "?", folder or "?")
+                r = out.setdefault(key, [0, 0, 0, 0, 0])
+                r[0] += 1
+                r[1] += u.get("input_tokens") or 0
+                r[2] += u.get("output_tokens") or 0
+                r[3] += u.get("cache_read_input_tokens") or 0
+                r[4] += u.get("cache_creation_input_tokens") or 0
+    except OSError:
+        pass
+    return out
+
+
+def token_shifts(days=14):
+    """Claude tokens per shift, newest first: totals, by source (tracker runs / VS Code / terminal) and the biggest
+    folders. Cached 2 minutes."""
+    if TOK_VIEW["data"] and time.time() - TOK_VIEW["at"] < 120:
+        return TOK_VIEW["data"]
+    cfg = settings.load()
+    start, hrs = int(cfg["shift_start"]), int(cfg["shift_hours"])
+    since = time.time() - (days + 1) * 86400
+    rows, live = {}, set()
+    for f in _claude_projects().rglob("*.jsonl"):
+        try:
+            st = f.stat()
+        except OSError:
+            continue
+        if st.st_mtime < since:
+            continue
+        k = str(f)
+        live.add(k)
+        c = TOK_CACHE.get(k)
+        if not c or c[0] != (st.st_size, st.st_mtime, start, hrs):
+            c = TOK_CACHE[k] = ((st.st_size, st.st_mtime, start, hrs), _scan_log(f, start, hrs))
+        for key, v in c[1].items():
+            rows.setdefault(key, [0, 0, 0, 0, 0])
+            rows[key] = [a + b for a, b in zip(rows[key], v)]
+    for k in [k for k in TOK_CACHE if k not in live]:
+        TOK_CACHE.pop(k, None)
+    first = (datetime.now() - timedelta(days=days)).date().isoformat()
+    shifts = {}
+    for (sd, inside, src, folder), (n, i, o, cr, cw) in rows.items():
+        if sd < first:
+            continue
+        s = shifts.setdefault(sd, {"date": sd, "calls": 0, "input": 0, "output": 0, "cache_read": 0, "cache_write": 0,
+                                   "total": 0, "outside": 0, "sources": {}, "folders": {}})
+        tot = i + o + cr + cw
+        s["calls"] += n
+        s["input"] += i
+        s["output"] += o
+        s["cache_read"] += cr
+        s["cache_write"] += cw
+        s["total"] += tot
+        if not inside:
+            s["outside"] += tot
+        name = SRC_NAMES.get(src, src)
+        s["sources"][name] = s["sources"].get(name, 0) + tot
+        fn = Path(str(folder)).name or str(folder)
+        s["folders"][fn] = s["folders"].get(fn, 0) + tot
+    out = []
+    for sd in sorted(shifts, reverse=True):
+        s = shifts[sd]
+        s["folders"] = sorted(s["folders"].items(), key=lambda x: -x[1])[:6]
+        s["sources"] = sorted(s["sources"].items(), key=lambda x: -x[1])
+        out.append(s)
+    cur, _ = _shift_of(datetime.now(), start, hrs)
+    data = {"shifts": out, "current": cur, "shift_start": start, "shift_hours": hrs, "plan": claude_usage(),
+            "at": now_s()}
+    TOK_VIEW.update({"at": time.time(), "data": data})
+    return data

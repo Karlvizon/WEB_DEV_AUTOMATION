@@ -804,6 +804,13 @@ table.list tr.row.compact .turn .tw{display:none}
 }
 html[data-theme="dark"] #tabs input{background:#111827 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2398A2B3' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E") no-repeat 11px 50%!important}
 @media (min-width:1180px) and (max-height:700px){#tabs button{padding:6px 10px!important}}
+/* Claude's turn: MLP and blog groups, foldable sections (2026-12-02) */
+.nsgrp{border:1px solid var(--line);border-left:4px solid #175CD3;border-radius:10px;padding:10px 14px 14px;margin-top:14px}
+.nsgrp.blog{border-left-color:#7A5AF8}
+.nsglabel{font-weight:700;font-size:15px;margin-bottom:2px}
+.nshead{margin:12px 0 8px;cursor:pointer;user-select:none}
+.nshead:hover{color:var(--accent,#175CD3)}
+.tabtools .sbtn.alt{margin-left:6px}
 </style>
 </head>
 <body>
@@ -849,7 +856,7 @@ const WAITING=["Waiting for Review","On-Hold","Approved"];
 let D=null,V=0,tab="dash",q="",openSid=null;
 const $=s=>document.querySelector(s);
 const SV=d=>`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const ICON={claude:SV('<path d="M3 4.5l3.5 3.5L3 11.5"/><path d="M8.5 11.5H13"/>'),approved:SV('<circle cx="8" cy="8" r="6.3"/><path d="M5.2 8.2l2 2 3.7-4"/>'),calendar:SV('<rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/>'),
+const ICON={teamrev:SV('<circle cx="5.5" cy="5.5" r="2.3"/><circle cx="11" cy="6.5" r="1.8"/><path d="M1.5 13.5c.4-2.4 2-3.6 4-3.6s3.6 1.2 4 3.6M10 10.3c2 0 3.6 1 4 3.2"/>'),claude:SV('<path d="M3 4.5l3.5 3.5L3 11.5"/><path d="M8.5 11.5H13"/>'),approved:SV('<circle cx="8" cy="8" r="6.3"/><path d="M5.2 8.2l2 2 3.7-4"/>'),calendar:SV('<rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/>'),
  activity:SV('<path d="M2 14h12M4 11V7M8 11V3M12 11V8"/>'),settings:SV('<path d="M3 4h10M3 8h10M3 12h10"/><circle cx="6" cy="4" r="1.4" fill="currentColor"/><circle cx="10" cy="8" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/>'),
  qareport:SV('<rect x="3" y="2.5" width="10" height="12" rx="1.5"/><path d="M6 2.5h4v2H6zM5.5 8l1.5 1.5L10.5 6M5.5 12h5"/>'),
  assigned:SV('<rect x="2.5" y="3" width="11" height="11" rx="1.5"/><path d="M5 3V1.8h6V3M5 7h6M5 10h4"/>'),
@@ -944,6 +951,9 @@ function nsBlogs(){const o=[];if(BLOGS&&BLOGS.dealers)for(const d of BLOGS.deale
 function nsOther(){if(!ASG||!ASG.projects)return[];const ids=new Set(((D&&D.state&&D.state.items)||[]).map(i=>i.subitem_id)),o=[];
  for(const p of ASG.projects)for(const s of p.subitems)if(!ids.has(s.subitem_id)&&["Assigned","Working on it","Stuck","Needs Revision","On-Hold"].includes(s.status))o.push({...s,dealer:p.dealer,project:p.project,board_id:p.board_id,item_id:p.item_id});
  return o}
+let NS_SHUT={};try{NS_SHUT=JSON.parse(localStorage.getItem("ns_shut")||"{}")}catch(e){}
+function toggleNs(k,shut){NS_SHUT[k]=shut;try{localStorage.setItem("ns_shut",JSON.stringify(NS_SHUT))}catch(e){}renderView()}
+function foldNs(shut){for(const k of ["working","revs","pages","blogs"])NS_SHUT[k]=shut;try{localStorage.setItem("ns_shut",JSON.stringify(NS_SHUT))}catch(e){}renderView()}
 const nsCount=()=>((D&&D.state&&D.state.items)||[]).filter(claudeTurn).length;   // pages only - blogs are counted on the Blogs tab
 function notStartedView(){
  const ql=q.toLowerCase(),hit=(...a)=>!ql||a.join(" ").toLowerCase().includes(ql),today=ymd(new Date());
@@ -954,7 +964,7 @@ function notStartedView(){
  const byDue=(a,b)=>String(a.due||a.date||"9999").localeCompare(String(b.due||b.date||"9999"));
  const due=d=>{if(!d)return '<span class="small grey">no due date</span>';const late=d<today;return `<span class="small${late?" late":""}" style="${late?"color:#D92D20;font-weight:600":""}">${late?"late · ":"due "}${esc(fmtDate(d))}</span>`};
  const st=s=>`<span class="achip" style="--mc:${MC[s]||"#98A2B3"}" title="monday status">${esc(s||"no status on monday")}</span>`;
- const why=i=>i.claude==="Claude working on it"?(JOBST&&JOBST.running&&JOBST.claude?"Claude is building it now":"marked in progress, but no Claude run is going - press Start now"):!i.status?"blank monday status - Claude skips it until it is set":i.claude==="Revision needed"?(queueOn()?"Claude fixes it in the running queue - nothing to press":"QA asked for changes - press Start the queue"):isPending(i)?(queueOn()?(i.type==="City Page"?"Claude does it in the running queue (with the other city pages) - nothing to press":"Claude does it in the running queue - nothing to press"):"waiting for Claude - press Start the queue"):"monday status keeps it out of Claude's queue";
+ const why=i=>i.claude==="Claude working on it"?(JOBST&&JOBST.running&&JOBST.claude?"Claude is building it now":"its Claude run was lost before the end (e.g. the tracker restarted) - press Finish it"):!i.status?"blank monday status - Claude skips it until it is set":i.claude==="Revision needed"?(queueOn()?"Claude fixes it in the running queue - nothing to press":"QA asked for changes - press Start the queue"):isPending(i)?(queueOn()?(i.type==="City Page"?"Claude does it in the running queue (with the other city pages) - nothing to press":"Claude does it in the running queue - nothing to press"):"waiting for Claude - press Start the queue"):"monday status keeps it out of Claude's queue";
  const card=(title,list,row)=>{const byD={};list.forEach(x=>(byD[x.dealer]=byD[x.dealer]||[]).push(x));
   return Object.entries(byD).sort((a,b)=>byDue(a[1].sort(byDue)[0],b[1].sort(byDue)[0])||a[0].localeCompare(b[0])).map(([d,a])=>
    `<div class="bcard"><h3><span class="dlink" onclick="openDealer(${esc(JSON.stringify(d))})">${esc(d)}</span><span class="ct">${a.length}</span></h3>${a.map(row).join("")}</div>`).join("")};
@@ -964,14 +974,20 @@ function notStartedView(){
   <div class="achips">${st(x.status)} ${due(x.date)} <span class="small grey">· no blog folder yet - build it from the Blogs tab</span></div></div>`;
  const otherRow=x=>`<div class="arow"><div class="atl"><b>${esc(x.project)}</b> <span class="small">${esc(x.name)}</span><a class="mlink" href="https://a3-brands.monday.com/boards/${x.board_id}/pulses/${x.item_id}" target="_blank" rel="noopener">monday ↗</a></div>
   <div class="achips">${st(x.status)} ${due(x.due)}</div></div>`;
- const sec=(t,hint,n,body)=>n?`<h3 style="margin:16px 0 8px">${t} <span class="ct">${n}</span> <span class="small grey" style="font-weight:400">${hint}</span></h3><div class="bgrid">${body}</div>`:"";
+ // foldable sections (user 2026-12-02: "fold the blogs and MLP so that its not confusing"): MLP pages and blogs are two
+ // groups, each section folds on click and remembers it (ns_shut); blogs start folded, a search opens everything
+ const sec=(k,t,hint,n,body)=>{if(!n)return"";const shut=!ql&&(NS_SHUT[k]===undefined?k==="blogs":NS_SHUT[k]);
+  return `<div class="nssec"><h3 class="nshead" onclick="toggleNs('${k}',${!shut})" title="${shut?"Show":"Fold"} this section"><span class="sarr">${shut?"▸":"▾"}</span>${t} <span class="ct">${n}</span> <span class="small grey" style="font-weight:400">${hint}</span></h3>${shut?"":`<div class="bgrid">${body}</div>`}</div>`};
+ const grp=(label,cls,n,inner)=>n?`<div class="nsgrp ${cls}"><div class="nsglabel">${label} <span class="ct">${n}</span></div>${inner}</div>`:"";
  const running=JOBST&&JOBST.running&&JOBST.claude;
  const nP=working.length+revs.length+pages.length;
- let h=`<div class="tabtools"><span class="small">${nP?`${nP} page${nP===1?"":"s"} for Claude`:"No pages for Claude right now ✓"}${running?" · Claude is running now":""}</span>${pages.some(isPending)||revs.length?`<button class="sbtn" onclick="run('start')" ${running?"disabled":""} title="Claude works the queue: revisions first, then new pages">Start the queue</button>`:""}</div>`;
- h+=sec("Claude is working on these now","",working.length,card("",working,pageRow));
- h+=sec("Revisions waiting for Claude","QA asked for changes",revs.length,card("",revs,pageRow));
- h+=sec("Pages not started","new MLPs and city pages",pages.length,card("",pages,pageRow));
- h+=sec("Blogs not built yet","your turn on monday, no folder in Blogs - also counted on the Blogs tab",blogs.length,card("",blogs,blogRow));
+ let h=`<div class="tabtools"><span class="small">${nP?`${nP} page${nP===1?"":"s"} for Claude`:"No pages for Claude right now ✓"}${blogs.length?` · ${blogs.length} blog${blogs.length===1?"":"s"}`:""}${running?" · Claude is running now":""}</span>${pages.some(isPending)||revs.length?`<button class="sbtn" onclick="run('start')" ${running?"disabled":""} title="Claude works the queue: revisions first, then new pages">Start the queue</button>`:""}${nP||blogs.length?`<button class="sbtn alt" onclick="foldNs(true)" title="Fold every section">Fold all</button><button class="sbtn alt" onclick="foldNs(false)" title="Open every section">Show all</button>`:""}</div>`;
+ h+=grp("📄 MLP &amp; city pages","mlp",nP,
+   sec("working","Claude is working on these now","",working.length,card("",working,pageRow))
+  +sec("revs","Revisions waiting for Claude","QA asked for changes",revs.length,card("",revs,pageRow))
+  +sec("pages","Pages not started","new MLPs and city pages",pages.length,card("",pages,pageRow)));
+ h+=grp("📝 Blogs","blog",blogs.length,
+   sec("blogs","Blogs not built yet","your turn on monday, no folder in Blogs - also counted on the Blogs tab",blogs.length,card("",blogs,blogRow)));
  if(!nP&&!blogs.length)h+=`<div class="card small">${ql?"Nothing matches the search.":"Claude has started everything assigned to you ✓"}</div>`;
  if(other.length)h+=`<details class="card" style="margin-top:14px"${ql?" open":""}><summary><b>Other open monday tasks</b> <span class="small">(${other.length}) - Metatags, SEO Review, Mobile Check, Site Live: done on monday, not by Claude</span></summary><div class="bgrid" style="margin-top:8px">${card("",other,otherRow)}</div></details>`;
  $("#view").innerHTML=h}
@@ -979,8 +995,8 @@ function notStartedView(){
 // too); City Pages tab -> "City pages only" filter on every list; revision tabs say where QA asked (each row says whose turn).
 const TABS=[["dash","Dashboard",null],["all","All",i=>true],["post","👤 Your turn · post",i=>doneNotPosted(i)],["notstarted","🤖 Claude's turn",claudeTurn],
  ["review","🔍 With QA",i=>i.status==="Waiting for Review"],["revision","Revisions · Final MLP",isMlpRev],["mobile","Revisions · Mobile",isMobRev],["hold","⏸ On hold",i=>turnOf(i)==="hold"],
- ["approved","Approved",null],["assigned","Assigned",null],["blogs","Blogs",null],["seo","SEO review",null],["qareport","QA report",null],["calendar","Calendar",null],["activity","Activity",null],["settings","Settings",null]];
-async function load(){const r=await fetch("/api/state");D=await r.json();V=D.v;updNotice();usageChip();if(!BLOGS)loadBlogs().then(()=>{if(BLOGS)render()});loadAsg().then(()=>{if(ASG)render()});loadSeo().then(()=>{if(SEO)render()});render();if(openSid)openItem(openSid,true);loadSince()}
+ ["approved","Approved",null],["assigned","Assigned",null],["blogs","Blogs",null],["seo","SEO review",null],["teamrev","Team revisions",null],["qareport","QA report",null],["calendar","Calendar",null],["activity","Activity",null],["settings","Settings",null]];
+async function load(){const r=await fetch("/api/state");D=await r.json();V=D.v;splitTeam();updNotice();usageChip();if(!BLOGS)loadBlogs().then(()=>{if(BLOGS)render()});loadAsg().then(()=>{if(ASG)render()});loadSeo().then(()=>{if(SEO)render()});loadTrev().then(()=>{if(TREV)render()});render();if(openSid)openItem(openSid,true);loadSince()}
 let JOBST=null;
 // user 2026-11-18: when Claude finishes building a blog, the Blogs tab shows it (VS Code, Preview, Copy HTML) without a refresh
 let BLOGRUN="";
@@ -1114,7 +1130,13 @@ async function fixNow(sid){const it=((D.state||{}).items||[]).find(i=>i.subitem_
 const isPending=i=>i.claude==="Not started"&&["Assigned","Working on it"].includes(i.status);
 const queueOn=()=>!!(JOBST&&JOBST.running&&JOBST.action==="start"&&!(JOBST.queue&&JOBST.queue.cms));   // a Blogs CMS Start is not the page queue (2026-11-26)
 const blogQ=()=>JOBST&&JOBST.running&&JOBST.queue&&JOBST.queue.cms?JOBST.queue:null;   // Start queue running: no "press" hints, no Start now (2026-11-25)
-const startBtn=i=>isPending(i)&&!queueOn()?`<button class="snow" title="Claude builds this page now, then stops" onclick="event.stopPropagation();startNow(${i.subitem_id})">Start now</button>`:"";
+const lostRun=i=>i.claude==="Claude working on it"&&!(JOBST&&JOBST.running&&JOBST.claude);   // run lost (2026-12-02)
+const finishBtn=i=>lostRun(i)?`<button class="snow" title="Its Claude run stopped before the end. Claude finishes it from the files already there (no rebuild): checks, upload pack, note" onclick="event.stopPropagation();finishNow(${i.subitem_id})">Finish it</button>`:"";
+async function finishNow(sid){const it=((D.state||{}).items||[]).find(i=>i.subitem_id==sid);if(!it)return toast("Page not found");if(!usageOk("Finishing this page"))return;
+ if(JOBST&&JOBST.running&&JOBST.claude)return toast("Claude is already working - wait or press Stop");
+ if(!confirm(`Finish this page?\n\n${it.dealer} - ${it.mlp}\n\nIts Claude run stopped before the end. Claude looks at what is already built and does only what is missing: checks (SEO fix, QA check, Final mobile check), upload pack, tracker note. It uses Claude tokens (less than a full build).`))return;
+ const r=await fetch("/api/run",{method:"POST",body:JSON.stringify({action:"finish",sid})});const j=await r.json();toast(j.ok?j.msg:j.error);poll();load()}
+const startBtn=i=>lostRun(i)?finishBtn(i):isPending(i)&&!queueOn()?`<button class="snow" title="Claude builds this page now, then stops" onclick="event.stopPropagation();startNow(${i.subitem_id})">Start now</button>`:"";
 async function startNow(sid){const it=((D.state||{}).items||[]).find(i=>i.subitem_id==sid);if(!it)return toast("Page not found");if(!usageOk("Building this page"))return;
  if(JOBST&&JOBST.running&&JOBST.claude)return toast(JOBST.action==="start"?"Start is running - this page is in its queue (or press Stop, then Start now)":"Claude is already working - wait or press Stop");
  if(!confirm(`Start this page now?
@@ -1264,7 +1286,7 @@ function render(){
  const tiles=[["Overdue",items.filter(overdueUs).length,"#D92D20","calendar","Past the due date and still on our side"]].filter(t=>t[1]&&tab!=="dash");   // only Overdue, only when something is late (user, 2026-11-16)
  $("#tiles").innerHTML=tiles.map(t=>`<div class="tile${t[1]?"":" zero"}" style="--c:${t[2]}" title="${t[4]||""}" onclick="go('${t[3]}')"><div class="n">${t[1]}</div><div class="l">${t[0]}</div></div>`).join("");
  showUnplaced();
- const side=["approved","assigned","blogs","seo","qareport","calendar","activity","settings"];
+ const side=["approved","assigned","blogs","seo","teamrev","qareport","calendar","activity","settings"];
  // to-do tabs fold away when empty, with one "nothing to post or fix" note; a tab that comes back gets NEW (user, 2026-11-17)
  const cnt=k=>{const t=TABS.find(x=>x[0]===k);return t&&t[2]?items.filter(t[2]).length:0};
  if(!TSEEN){TSEEN={};try{TSEEN=JSON.parse(localStorage.tseen||"null")}catch(e){}if(!TSEEN){TSEEN={};FOLD.forEach(k=>TSEEN[k]=cnt(k));saveSeen()}}
@@ -1274,10 +1296,10 @@ function render(){
  const empty=FOLD.filter(k=>!cnt(k)&&tab!==k),names=empty.map(k=>TABS.find(x=>x[0]===k)[1]);
  const shown=TABS.filter(t=>t[0]!=="dash"&&!side.includes(t[0])&&(SHOWEMPTY||!empty.includes(t[0])));
  const note=empty.length?`<button class="foldnote" onclick="SHOWEMPTY=!SHOWEMPTY;render()" title="${SHOWEMPTY?"Hide the empty tabs again":"Empty right now: "+esc(names.join(", "))+" - click to show them"}">${SHOWEMPTY?"hide empty tabs":empty.length===FOLD.length?"nothing to post or fix ✓":"nothing else to post or fix ✓"}</button>`:"";
- const ib=([k,l])=>{const n=k==="approved"?(st.approved||[]).length:k==="assigned"&&ASG?asgCount():k==="blogs"&&BLOGS&&BLOGS.your_turn?BLOGS.your_turn:k==="seo"&&SEO&&SEO.to_review?SEO.to_review:"";return `<button class="ib ${tab===k?"on":""}${n!==""?" lab":""}" title="${l}${n!==""?" ("+n+")":""}" onclick="go('${k}')">${ICON[k]}<span class="ibl">${l}</span>${n!==""?`<span class="ct">${n}</span>`:""}</button>`};
+ const ib=([k,l])=>{const n=k==="approved"?(st.approved||[]).length:k==="assigned"&&ASG?asgCount():k==="blogs"&&BLOGS&&BLOGS.your_turn?BLOGS.your_turn:k==="seo"&&SEO&&SEO.to_review?SEO.to_review:k==="teamrev"?(TREV?trevOpen().length:0)+teamOpen().length||"":"";return `<button class="ib ${tab===k?"on":""}${n!==""?" lab":""}" title="${l}${n!==""?" ("+n+")":""}" onclick="go('${k}')">${ICON[k]}<span class="ibl">${l}</span>${n!==""?`<span class="ct">${n}</span>`:""}</button>`};
  const grp=t=>`<span class="ngl">${t}</span>`,sb=ks=>TABS.filter(t=>ks.includes(t[0])).map(ib).join("");   // group labels show in the wide-screen sidebar (2026-11-20)
  const dashB=`<button class="dashb ${tab==="dash"?"on":""}" onclick="go('dash')" title="Dashboard - the whole picture at a glance">${ICON.dash}<span>Dashboard</span></button>`;
- $("#tabs").innerHTML=`<input placeholder="Search dealer, MLP, notes..." value="${esc(q)}" oninput="searchIn(this)">`+'<div class="tabbar">'+dashB+grp("Work")+shown.map(tb).join("")+note+'</div><div class="side">'+grp("Views")+sb(["assigned","approved","blogs","seo"])+grp("Reports")+sb(["qareport","calendar","activity"])+'<span class="ngap"></span>'+sb(["settings"])+'</div>';
+ $("#tabs").innerHTML=`<input placeholder="Search dealer, MLP, notes..." value="${esc(q)}" oninput="searchIn(this)">`+'<div class="tabbar">'+dashB+grp("Work")+shown.map(tb).join("")+note+'</div><div class="side">'+grp("Views")+sb(["assigned","approved","blogs","seo","teamrev"])+grp("Reports")+sb(["qareport","calendar","activity"])+'<span class="ngap"></span>'+sb(["settings"])+'</div>';
  if(tab!=="settings"||!$("#settings"))renderView();   // never redraw the Settings form under your typing
 }
 function go(k){if(tab==="settings"&&k!=="settings"&&SDIRTY&&!confirm("You have unsaved settings. Leave without saving?"))return;
@@ -1298,6 +1320,7 @@ function renderView(){
  if(tab==="assigned")return assignedView();
  if(tab==="blogs")return blogsView();
  if(tab==="seo")return seoView();
+ if(tab==="teamrev")return teamRevView();
  if(tab==="notstarted")return notStartedView();
  const f=TABS.find(t=>t[0]===tab)[2],ql=q.toLowerCase();
  const inTab=(st.items||[]).filter(f),nCity=inTab.filter(i=>i.type==="City Page").length;
@@ -1426,10 +1449,11 @@ function activityView(){
  h+=`<div class="card"><h2>Finished by shift <span class="small">(${hl(s0)} - ${hl(s1)})</span>${nRef?`<label class="small" style="float:right;font-weight:600;cursor:pointer"><input type="checkbox" ${SHOWREF?"checked":""} onchange="SHOWREF=this.checked;renderView()"> show ${nRef} monday refresh lines</label>`:""}</h2>`+Object.keys(sh).sort().reverse().slice(0,14).map((k,n)=>{const e=new Date(k+"T00:00");if(s0+SH().shift_hours>24||s1<s0)e.setDate(e.getDate()+1);
   const c=t=>sh[k].filter(r=>r[4]===t).length,parts=[[c("b"),"build"],[c("r"),"revision"],[c("c"),"city page"],[c("o"),"other"]].filter(x=>x[0]).map(([v,l])=>`<span class="pill">${v} ${l}${v>1&&l!=="other"?"s":""}</span>`).join("");
   return `<details class="shiftd"${n===0?" open":""}><summary><b>${fmtDate(k)}, ${hl(s0)} - ${fmtDate(ymd(e))}, ${hl(s1)}</b>${parts}</summary>${sh[k].sort((a,b)=>a[3].localeCompare(b[3])).map(r=>`<div class="srow"><b>${r[0]}</b><span class="sw2">${esc(r[1])}</span><span>${esc(r[2])}</span></div>`).join("")}</details>`}).join("")+`</div>`;
+ h+=`<div class="card" id="tokshift"><h2>Claude tokens per shift</h2><span class="grey">Loading…</span></div>`;   // 2026-12-02
  h+=`<div class="grid2"><div class="card" id="qapat"><h2>QA patterns</h2><span class="grey">Loading…</span></div><div class="card" id="costs"><h2>Claude runs and cost</h2><span class="grey">Loading…</span></div></div>`;
  const ql=q.toLowerCase(),hs=hist.filter(r=>!ql||r.join(" ").toLowerCase().includes(ql)).slice(0,400);
  h+=`<details class="card histd"${ql?" open":""}><summary><h2 style="display:inline">Full history</h2> <span class="small">(${hist.length} events${ql?`, ${hs.length} match the search`:""}) - click to open</span></summary><table><tr><th>When</th><th>Dealer</th><th>MLP</th><th>What happened</th><th>Status</th></tr>${hs.map(r=>`<tr><td class="small" style="white-space:nowrap">${esc(String(r[0]).slice(0,16))}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td class="small">${esc(r[4])}</td></tr>`).join("")}</table></details>`;
- $("#view").innerHTML=h;loadQA();loadCosts();loadReports();
+ $("#view").innerHTML=h;loadQA();loadCosts();loadReports();loadTokens();
 }
 async function loadReports(){const e=$("#reps");if(!e)return;const j=await (await fetch("/api/shift-reports")).json();if(!$("#reps"))return;
  e.innerHTML=j.reports.length?"Saved shift reports: "+j.reports.map(r=>`<a href="#" onclick="event.preventDefault();openReport('${encodeURIComponent(r.path)}','${esc(r.name)}')">${esc(fmtDate(r.name.slice(0,10)))}</a>`).join(" · "):""}
@@ -1445,6 +1469,20 @@ async function loadQA(){const e=$("#qapat");if(!e)return;const j=await (await fe
  <table><tr><th>QA point</th><th>This week</th><th>Last 30 days</th><th>All</th><th>On mobile</th><th>Last seen</th><th style="width:22%"></th></tr>
  ${j.labels.map(l=>`<tr><td><b>${esc(l.label)}</b><div class="small" title="${esc(l.pages.join(", "))}">${l.pages.length} page${l.pages.length>1?"s":""} - last: ${esc(l.last_page||"")}</div></td><td>${l.week||""}</td><td>${l.month||""}</td><td>${l.total}</td><td>${l.mobile||""}</td><td class="small">${fmtDate(l.last)}</td><td><div class="bar"><i style="width:${l.total/mx*100}%"></i></div></td></tr>`).join("")||'<tr><td colspan="7" class="grey">No revision requests yet.</td></tr>'}</table>
  ${j.new.length?`<h3 style="margin:14px 0 6px;font-size:13px">Points not in the QA rules yet (${j.new.length})</h3>${j.new.map(n=>`<div class="small" style="margin:4px 0"><b>${fmtDate(n.date)}</b> ${esc(n.page)} (${esc(n.kind)}): ${esc(n.point)}</div>`).join("")}`:""}`}
+// Tokens per shift (user 2026-12-02: "lets add a feature on how much token is being consume per shift"): every Claude
+// use on this PC (tracker runs, VS Code, terminal, sub-agents) from Claude Code's session logs, by shift.
+async function loadTokens(){const e=$("#tokshift");if(!e)return;let j;try{j=await (await fetch("/api/tokens")).json()}catch(x){return}if(!$("#tokshift"))return;
+ const S=j.shifts||[],mx=Math.max(1,...S.map(s=>s.total)),avg=S.length>1?S.slice(1).reduce((a,s)=>a+s.total,0)/(S.length-1):0;
+ const pl=j.plan,pc=w=>w?`${Math.round(w.used)}%`:"-";
+ const end=d=>{const x=new Date(d+"T00:00");x.setHours(j.shift_start+j.shift_hours);return x};
+ e.innerHTML=`<h2>Claude tokens per shift <span class="small">(${hl(j.shift_start)} - ${hl((j.shift_start+j.shift_hours)%24)}, last 14 days)</span></h2>
+ <div class="small" style="margin-bottom:8px">All Claude use on this PC - tracker runs (Start / Fix / Build), VS Code and terminal chats, sub-agents - read from Claude Code's own logs. Tokens = everything Claude read and wrote; most of it is the conversation re-read at every step, so long chats and big screenshots cost the most.${pl?` Plan used now: <b>${pc(pl.five_hour)}</b> of the 5-hour limit, <b>${pc(pl.seven_day)}</b> of the weekly limit.`:""}</div>
+ ${S.length?`<table><tr><th>Shift</th><th>Tokens</th><th>By source</th><th>Biggest folders</th><th style="width:22%"></th></tr>${S.map(s=>{const cur=s.date===j.current,hi=avg&&s.total>avg*1.5&&!cur;
+  return `<tr><td><b>${fmtDate(s.date)}</b>${cur?' <span class="pill">this shift</span>':""}${hi?' <span class="pill" style="background:#FEF0C7;color:#B54708" title="More than 1.5x the average of the other shifts">high</span>':""}<div class="small">${s.calls} Claude steps${s.outside?` · ${fmtTok(s.outside)} outside shift hours`:""}</div></td>
+  <td title="new input ${fmtTok(s.input)} · output ${fmtTok(s.output)} · re-read (cache) ${fmtTok(s.cache_read)} · cache write ${fmtTok(s.cache_write)}"><b>${fmtTok(s.total)}</b><div class="small">${fmtTok(s.output)} written</div></td>
+  <td class="small">${s.sources.map(([n,v])=>`${esc(n)} ${fmtTok(v)}`).join("<br>")}</td>
+  <td class="small">${s.folders.slice(0,3).map(([n,v])=>`${esc(n)} ${fmtTok(v)}`).join("<br>")}</td>
+  <td><div class="bar"><i style="width:${s.total/mx*100}%"></i></div></td></tr>`}).join("")}</table>`:'<span class="grey">No Claude use found in the last 14 days.</span>'}`}
 async function loadCosts(){const e=$("#costs");if(!e)return;const j=await (await fetch("/api/costs")).json();if(!$("#costs"))return;
  const k=(t,x)=>`<div class="kpi">${t}<b>${x.runs} run${x.runs===1?"":"s"} · $${x.cost_usd.toFixed(2)}</b>${x.minutes} min · ${fmtTok(x.output_tokens)} output tokens</div>`;
  e.innerHTML=`<h2>Claude runs and cost</h2><div class="small">Every Start (and Claude refresh) run from the page. Cost is Claude's own estimate at API prices; on a subscription plan it shows how much of your usage a run takes.</div>
@@ -1538,6 +1576,11 @@ const HOWTO=[
 <li>In the page panel you see QA's points as a checklist with their screenshots, and a <i>QA check</i> view that pairs each point with its before/after image.</li>
 <li>After Claude fixes it, Claude's notes say <b>Revision #N done</b> and what changed; the upload pack and monday note are rebuilt.</li>
 <li>Every QA point also becomes a rule, so the same mistake isn't repeated on the next page.</li></ul>`],
+["Team revisions (pages from other members)",`<ul>
+<li>When another member hands you a revision, copy the page code from the CMS into <b>Downloads\Revision.txt</b>, then tell Claude <i>Start</i> with what to change (or a screenshot of the request).</li>
+<li>Pages from other developers (Aileen, Ryan Paul - <i>team_devs</i> in tracker_config.json) are found on monday by themselves: when QA last wrote to them, or they last replied, the page leaves your lists and Claude's queue and shows here. If QA writes to you next, it comes back to your lists.</li>
+<li>Claude edits only what was asked in that same file and adds the page to the <b>Team revisions</b> tab: who asked, what changed, and anything still left (like metatags).</li>
+<li>Copy the file back into the CMS and press <i>Posted</i> on the row. Posted pages fold away under <i>Posted</i>.</li></ul>`],
 ["The page panel (click any page)",`<ul>
 <li>At the top: the monday and Claude status, <b>one main button</b> (what to do next) and small links (Preview, Open folder, Upload pack, Claude Code, VS Code, Live page, monday).</li>
 <li><b>CMS</b> and <b>Credentials</b> (next to the dealer name here, on every dealer row and in the dealer card): <i>CMS</i> opens the dealer's backend, <i>Credentials</i> opens the dealer on monday's <i>Dealer Login and Setup</i> board, where the username and password are. Logins are not stored in the tracker. No button = the dealer is not on that board.</li>
@@ -1814,15 +1857,16 @@ async function blogsView(){
  // rule 2026-11-19 (user): a blog in For SEO Review can be published (your turn, like For Web Posting) but the chip
  // keeps saying For SEO Review ("it must still show SEO review but can be publish") + a small "can publish" tag
  // rule 2026-11-20 (user): For SEO Review + a live link = done (not your turn, listed with Published)
- const chip=(st,turn,done)=>{if(!st)return"";const seo=st==="For SEO Review";
-  return `<span class="mst bchip" style="--mc:${BSC[st]||"#98A2B3"}" title="${seo?(done?"monday status: For SEO Review - it already has a live link, so it counts as done":"monday status: For SEO Review - you can already publish it (rule since Nov 19)"):"monday status"}">${turn?"Your turn · ":""}${st==="On Hold"?"⏸ ":""}${esc(st)}</span>${seo?(done?'<span class="bcanpub bdone" title="For SEO Review with a live link counts as done (rule since Nov 20)">done · live</span>':'<span class="bcanpub" title="For SEO Review blogs can be published now (rule since Nov 19)">can publish</span>'):""}`};
+ // 2026-11-26: a blog under a monday parent row "ON HOLD" keeps its status but gets a ⏸ On hold chip and no "can publish"
+ const chip=(st,turn,done,hold)=>{if(!st)return"";const seo=st==="For SEO Review"&&!hold;const hp=hold&&st!=="On Hold"?`<span class="bcanpub" style="color:#98A2B3;border-color:#475467" title="Its parent row on monday is ON HOLD - not your turn, Claude does not build it">⏸ on hold</span>`:"";
+  return `<span class="mst bchip" style="--mc:${BSC[st]||"#98A2B3"}" title="${seo?(done?"monday status: For SEO Review - it already has a live link, so it counts as done":"monday status: For SEO Review - you can already publish it (rule since Nov 19)"):"monday status"}">${turn?"Your turn · ":""}${st==="On Hold"?"⏸ ":""}${esc(st)}</span>${seo?(done?'<span class="bcanpub bdone" title="For SEO Review with a live link counts as done (rule since Nov 20)">done · live</span>':'<span class="bcanpub" title="For SEO Review blogs can be published now (rule since Nov 19)">can publish</span>'):""}${hp}`};
  const late=x=>x.turn&&x.date&&x.date<today;   // red "late" only when it is on you (2026-11-17)
  const when=x=>x.date?`<span class="${late(x)?"blate":""}" title="Publication date on monday">${late(x)?"late · ":""}${esc(fmtDate(x.date))}</span>`:"";
  const ext=(u,l,t)=>u?`<a class="blk" href="${esc(u)}" target="_blank" rel="noopener" title="${t}">${l}</a>`:"";
  const mon=u=>u?`<a class="mbtn" href="${esc(u)}" target="_blank" rel="noopener" title="Open this blog on monday">monday</a>`:"";
  // a blog you built (folder in the Blogs folder)
  const built=b=>`<div class="brow${b.turn?" bturn":""}"><div class="btl" title="Open the blog (preview.html)" onclick="blogOpen(${J(b.name)},'preview')">${esc(b.title)}</div>
-  <div class="bmeta">${chip(b.status,b.turn,b.done)}${b.pub?when({date:b.pub,status:b.status,turn:b.turn}):`<span>${esc(fmtDate(b.changed.slice(0,10)))}</span>`}
+  <div class="bmeta">${chip(b.status,b.turn,b.done,b.hold)}${b.pub?when({date:b.pub,status:b.status,turn:b.turn}):`<span>${esc(fmtDate(b.changed.slice(0,10)))}</span>`}
   ${b.nomatch?`<span class="blate" title="No monday item has this title - check the folder name">not found on monday</span>`:""}
   ${ext(b.doc,"Doc","Open the Google Doc (source)")}${ext(b.live,"Live","Open the live blog")}${b.status==="Published"&&!b.live&&b.monday?`<span class="blate" title="Published on monday but the Live URL column is empty">no live URL</span>`:""}
   <a class="blk" href="#" onclick="event.preventDefault();blogOpen(${J(b.name)},'folder')" title="Open the blog folder (images)">Folder</a></div>
@@ -1832,11 +1876,11 @@ async function blogsView(){
   ${b.has_cms?`<button onclick="blogCopy(${J(b.name)},this)" title="Copy cms.html - paste it into the CMS">Copy HTML</button><button onclick="blogCheck(${J(b.name)},${J(b.title)},this)" title="Check cms.html: images load, alt text, links, bold, no H1, no placeholders">Check</button>`:""}</div></div>`;
  // a blog only on monday (no folder yet)
  const mrow=x=>`<div class="bline${x.turn?" bturn":""}"><a class="bln" href="${esc(x.url)}" target="_blank" rel="noopener" title="Open on monday${x.writer?" · writer: "+esc(x.writer):""}">${esc(x.name)}</a>
-  <div class="bmeta">${chip(x.status,x.turn,x.done)}${when(x)}${ext(x.doc,"Doc","Open the Google Doc (source)")}${ext(x.live,"Live","Open the live blog")}</div>
+  <div class="bmeta">${chip(x.status,x.turn,x.done,x.hold)}${when(x)}${ext(x.doc,"Doc","Open the Google Doc (source)")}${ext(x.live,"Live","Open the live blog")}</div>
   ${x.turn&&x.noauto?`<div class="bm"><a class="mbtn" href="${esc(x.url)}" target="_blank" rel="noopener">monday</a><span class="bnoauto" title="This dealer's CMS (DealerOn / MotiveHQ) is not compatible with automation - build and post this blog by hand">build by hand</span></div>`:x.turn?`<div class="bm"><a class="mbtn" href="${esc(x.url)}" target="_blank" rel="noopener">monday</a><button class="bbuild" onclick="blogBuild(${J(x.url)},${J(x.name)},this)" title="Claude builds it from the Google Doc: folder, images (WebP), preview.html, cms.html, then the blog check">Build it</button></div>`:""}</div>`;
  // On hold (user, 2026-11-26: "In the blogs put if they are on hold"): monday status On Hold -> own "⏸ On hold" section
  // per dealer (not mixed into Coming up), a ⏸ chip, an "On hold" filter and a count in the top line
- const isHold=x=>x.status==="On Hold";
+ const isHold=x=>x.hold||x.status==="On Hold";   // x.hold: On Hold status OR the monday "On Hold" group (2026-11-26)
  const nHold=r.dealers.reduce((n,d)=>n+d.upcoming.filter(isHold).length+d.blogs.filter(isHold).length,0);
  if(BFILT==="turn"&&!r.your_turn&&!ql)BFILT="all";if(BFILT==="hold"&&!nHold&&!ql)BFILT="all";const F=BFILT;
  // sorted by CMS (user, 2026-11-25: "sort the blogs base on their CMS"): biggest CMS group first, "CMS not set" last
@@ -1881,6 +1925,43 @@ async function blogBuild(url,name,btn){if(!confirm("Claude builds this blog from
 // SEO review tab (user, 2026-11-17: "add a tab for SEO review when there is a revision about the page").
 // Every page that got a QA revision: the QA points about SEO + an automatic check of the page's paste files
 // (features.seo_check). "Mark SEO reviewed" hides it until the next revision. City pages of one dealer fold into one card.
+// Team revisions (2026-11-26, user: "if it is from the other team and they just assigned it to me ... create a tab for that"):
+// pages another member handed over for a revision. Rows come from webapp/team_revisions.json - Claude adds one each time it
+// edits a page pasted into Downloads\Revision.txt. Read-only except the "Posted" tick.
+let TREV=null;
+async function loadTrev(){try{TREV=await (await fetch("/api/team-revisions")).json()}catch(e){TREV=null}}
+const trevOpen=()=>((TREV&&TREV.items)||[]).filter(x=>!x.posted);
+// Other developers' pages (2026-11-26, user: "move this to the list that needs revision. thats from the other team project"):
+// the engine sets i.team when the newest monday update/reply by or @ a developer is Aileen / Ryan Paul (Settings team_devs).
+// They leave every work list, count and Claude's queue, and show only on the Team revisions tab.
+let TEAMP=[];
+function splitTeam(){const st=D&&D.state;if(!st||!st.items)return;TEAMP=st.items.filter(i=>i.team);st.items=st.items.filter(i=>!i.team)}
+const teamOpen=()=>TEAMP.filter(i=>!WAITING.includes(i.status));
+async function trevMark(ids,done){await fetch("/api/team-rev-mark",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids,done})});await loadTrev();render()}
+async function teamRevView(){const v=$("#view");if(!TREV){v.innerHTML='<div class="card"><span class="grey">Loading…</span></div>';await loadTrev();if(tab!=="teamrev")return}
+ const ql=q.toLowerCase(),all=((TREV&&TREV.items)||[]).filter(x=>!ql||(x.dealer+" "+x.page+" "+x.from+" "+x.ask).toLowerCase().includes(ql));
+ const open=all.filter(x=>!x.posted),posted=all.filter(x=>x.posted);
+ const ids=xs=>"["+xs.map(x=>JSON.stringify(x.id)).join(",")+"]";
+ const row=x=>`<div class="seorow"><div class="sh"><div><b>${esc(x.page)}</b> <span class="small">· from ${esc(x.from)} · ${esc(x.date)}</span></div>
+   <div class="btns">${x.posted?`<span class="small">posted ${esc(x.posted.slice(5))}</span> <button class="ghost" onclick='trevMark(${ids([x])},false)' title="Not posted after all">undo</button>`:`<button class="ghost" onclick='trevMark(${ids([x])},true)' title="You pasted it back in the CMS">Posted</button>`}</div></div>
+   <div class="small" title="${esc(x.ask)}">✓ ${esc(x.done||"")}</div>${x.left&&!x.posted?`<div class="small" style="color:#B54708">… ${esc(x.left)}</div>`:""}</div>`;
+ const byDealer=xs=>{const g={};xs.forEach(x=>(g[x.dealer]=g[x.dealer]||[]).push(x));return Object.entries(g)};
+ const tp=TEAMP.filter(i=>!ql||(i.dealer+" "+i.mlp+" "+i.team).toLowerCase().includes(ql)),tOpen=tp.filter(i=>!WAITING.includes(i.status)),tQa=tp.filter(i=>WAITING.includes(i.status));
+ const n=open.length+tOpen.length;
+ let h=`<div class="seotop">${n?`<span class="seobig bad">${tOpen.length?tOpen.length+" need a revision":""}${tOpen.length&&open.length?" · ":""}${open.length?open.length+" to post":""}</span>`:`<span class="seobig good">Nothing to do ✓</span>`}
+  <span class="small">Other members' projects · kept out of your lists and Claude's queue</span></div>`;
+ const lastRev=i=>{const l=revLines(i).pop();return l?`<div class="small" title="${esc(l.text)}">QA (${esc(l.by)}, ${esc(l.at.slice(5,10))}): ${esc(l.text.slice(0,140))}${l.text.length>140?"…":""}</div>`:""};
+ const trow=i=>`<div class="seorow"><div class="sh"><div><b>${esc(i.mlp)}</b> <span class="small">· ${esc(i.team)}'s project · ${esc(i.status||"no status")}${i.due?" · due "+esc(String(i.due).slice(5)):""}</span></div>
+   <div class="btns"><a class="ghost" href="${esc(i.monday_url||"#")}" target="_blank" rel="noopener" title="Open on monday">monday</a></div></div>${WAITING.includes(i.status)?"":lastRev(i)}</div>`;
+ const tByDealer=xs=>{const g={};xs.forEach(x=>(g[x.dealer]=g[x.dealer]||[]).push(x));return Object.entries(g)};
+ if(tOpen.length)h+=`<div class="small" style="margin:10px 0 4px"><b>From monday: QA asked for changes</b> - paste the page into Downloads\Revision.txt and tell Claude <i>Start</i></div>`+tByDealer(tOpen).map(([d,xs])=>`<div class="card seoc bad"><div class="sh"><div><b>${esc(d)}</b> – ${xs.length} page${xs.length>1?"s":""}</div></div>${xs.map(trow).join("")}</div>`).join("");
+ if(open.length)h+=`<div class="small" style="margin:10px 0 4px"><b>Done in Revision.txt - paste back in the CMS</b></div>`;
+ h+=byDealer(open).map(([d,xs])=>`<div class="card seoc"><div class="sh"><div><b>${esc(d)}</b> – ${xs.length} page${xs.length>1?"s":""} <span class="small">· asked: ${esc(xs[0].ask)}</span></div>
+   <div class="btns">${xs.length>1?`<button class="ghost" onclick='trevMark(${ids(xs)},true)'>Mark all ${xs.length} posted</button>`:""}</div></div>${xs.map(row).join("")}</div>`).join("");
+ if(tQa.length)h+=`<details class="card" style="margin-top:14px"><summary><b>With QA</b> <span class="small">(${tQa.length}) - other members' pages waiting for review</span></summary>${tQa.map(trow).join("")}</details>`;
+ if(posted.length)h+=`<details class="card" style="margin-top:14px"><summary><b>Posted</b> <span class="small">(${posted.length})</span></summary>${byDealer(posted).map(([d,xs])=>`<div class="small" style="margin-top:8px"><b>${esc(d)}</b></div>${xs.map(row).join("")}`).join("")}</details>`;
+ if(!all.length&&!tp.length)h+=`<div class="card small">${ql?"Nothing matches the search.":"No revisions from other members yet. Paste a page into Downloads\Revision.txt and tell Claude \"Start\" with the revision."}</div>`;
+ v.innerHTML=h}
 let SEO=null;
 async function loadSeo(){try{SEO=await (await fetch("/api/seo-review")).json()}catch(e){SEO=null}}
 const fixBtn=xs=>{const n=xs.reduce((a,x)=>a+(x.auto||0),0);if(!n)return"";

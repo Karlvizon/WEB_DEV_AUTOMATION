@@ -146,7 +146,7 @@ async function sweep(b, dir) {
       // missing space in a heading (user 2026-11-13, Huston CDJR: H2 "Why Davenport Drivers ChooseHuston CDJR" -> "Choose Huston").
       // innerText (not textContent) so a <br> counts as a break. Brand camel-case words are allowed: anything followed by
       // (R)/TM, my* apps (myBuick, myChevrolet), and the list below (add a brand word here if it shows up as a false FIX).
-      const okCamel = /^(my[A-Z]\w*|CarPlay|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|McAllen|DeSoto|LaGrange|DeKalb|SmartKey|ExpertSOLUTIONS|EyeSight|StarTex|DriverFocus|MySubaru|VinFast)$/;
+      const okCamel = /^(my[A-Z]\w*|CarPlay|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|McAllen|DeSoto|LaGrange|DeKalb|SmartKey|ExpertSOLUTIONS|EyeSight|StarTex|DriverFocus|MySubaru|SubaruConnect|VinFast)$/;
       res.glued = []; res.caps = [];
       if (w === 1920) wrap.querySelectorAll('h1,h2,h3,h4').forEach((h) => {
         const t = h.innerText.replace(/\s+/g, ' ').trim();
@@ -163,9 +163,9 @@ async function sweep(b, dir) {
         if (bad.length) res.glued.push(`${h.tagName} "${src}" (${[...new Set(bad)].join(', ')})`);
         // ALL-CAPS heading text in the source (user 2026-11-14, Durango: "use normal text styling for headings, then just use
         // CSS to make it uppercase"). Reads textContent, so CSS text-transform does not hide it. Acronyms/brand caps allowed below.
-        const okCaps = /^(ACTIV|HEMI|AWD|FWD|RWD|SRT|LED|SUV|SUVS|MSRP|CDJR|GMC|RAM|USB|GPS|EPA|MPG|BMW|AMG|SRX|XLT|LTZ|RST|ZR2|TRX|EV|AT4|HD|LB|CPO|VIN|APR|ADAS|RV|SXT|GTS|TPMS|NHTSA|IIHS|II|III|IV|VI|HP|DOHC|SOHC|CVT|GLC|GLE|GLS|GLA|GLB|CLA|CLE|EQS|EQE|EQB|MBUX|HVAC|SEL|XRT|CARE|TFT|HDMI|CMBS|RDM|ACC|LKAS|TSR|BSI|TRONIC|DISTRONIC|STX|SYNC|BLIS|FX4|XL|AEB|FLEXBED|DIY|MODE|BOXER|SUBARU)$/;
-        // "(FCA)" = an acronym in brackets after its full name keeps its caps (Santa Fe 2026-11-20)
-        const caps = (src.replace(/\([A-Z][A-Z0-9]{1,6}\)/g, '').match(/\b[A-Z][A-Z'’]{2,}\b/g) || []).filter((x) => !okCaps.test(x.replace(/['’]/g, '')));
+        const okCaps = /^(ACTIV|HEMI|AWD|FWD|RWD|SRT|LED|SUV|SUVS|MSRP|CDJR|GMC|RAM|USB|GPS|EPA|MPG|BMW|AMG|SRX|XLT|LTZ|RST|ZR2|TRX|EV|AT4|HD|LB|CPO|VIN|APR|ADAS|RV|SXT|GTS|TPMS|NHTSA|IIHS|II|III|IV|VI|HP|DOHC|SOHC|CVT|GLC|GLE|GLS|GLA|GLB|CLA|CLE|EQS|EQE|EQB|MBUX|HVAC|SEL|XRT|CARE|TFT|HDMI|CMBS|RDM|ACC|LKAS|TSR|BSI|TRONIC|DISTRONIC|STX|SYNC|BLIS|FX4|XL|AEB|FLEXBED|DIY|MODE|BOXER|SUBARU|BRZ|STI|DNA|WRX|ZC15|TORSEN|IONIQ|KONA|HTRAC|OTA|XSE|XLE|JBL|DRL)$/;
+        // "(FCA)" = an acronym in brackets after its full name keeps its caps (Santa Fe 2026-11-20); "(HDA 2)" with a version number too, IONIQ = Hyundai model spelling (Ioniq 5, 2026-11-26)
+        const caps = (src.replace(/\([A-Z][A-Z0-9]{1,6}(?: \d)?\)/g, '').match(/\b[A-Z][A-Z'’]{2,}\b/g) || []).filter((x) => !okCaps.test(x.replace(/['’]/g, '')));
         if (caps.length) res.caps.push(`${h.tagName} "${src.slice(0, 60)}" (${caps.slice(0, 4).join(', ')})`); });
       // same gap above every section label (QA Encore GX 2026-11-16: "make sure the spacing here is aligned with other" -
       // Exterior/Safety sat 40 under a CTA bar, the other sections 60). Unfilled sections only (bands have their own padding).
@@ -236,7 +236,10 @@ async function sweep(b, dir) {
     if (r.amp) { const fx = r.amp.filter((x) => x.s), ck = r.amp.filter((x) => !x.s);
       out.push(fx.length ? `FIX "&" splits a short phrase across lines @${w} (QA: "Put the Build & down") - keep it together (e.g. wrap "Build & Price" in a nowrap span or break before it): ${fx.slice(0, 4).map((x) => x.t).join('; ')}` : `OK  no short "&" phrase split in headings @${w}`);
       if (ck.length) out.push(`CHECK "&" at a line break in a long heading @${w} (fine if it reads well): ${ck.slice(0, 4).map((x) => x.t).join('; ')}`); }
-    if (r.seoGap !== undefined && r.seoGap !== null) out.push(Math.abs(r.seoGap - r.seoLeft) <= 3 ? `OK  MLP top margin = left margin at ${w} (${r.seoGap}px)` : `FIX MLP top margin at ${w}: ${r.seoGap}px but left margin ${r.seoLeft}px`);
+    // project.json "mlp_top_gap" (design px at 1920, desktop only) = a gap QA asked for on that page (Wray Ford Maverick
+    // 2026-11-26: "Please slightly reduce the spacing here" above the MLP content -> 40); tablet/phone keep the left-margin rule.
+    let qaGap = null; try { const v = JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8')).mlp_top_gap; if (v && w > 1024) qaGap = Math.round(v * w / 1920); } catch (e) { /* none */ }
+    if (r.seoGap !== undefined && r.seoGap !== null) out.push(qaGap !== null ? (Math.abs(r.seoGap - qaGap) <= 3 ? `OK  MLP top margin = QA's ${qaGap}px at ${w} (project.json mlp_top_gap)` : `FIX MLP top margin at ${w}: ${r.seoGap}px but QA asked for ${qaGap}px (project.json mlp_top_gap)`) : Math.abs(r.seoGap - r.seoLeft) <= 3 ? `OK  MLP top margin = left margin at ${w} (${r.seoGap}px)` : `FIX MLP top margin at ${w}: ${r.seoGap}px but left margin ${r.seoLeft}px`);
     if (r.legalSize) out.push(r.seoSizes.length === 1 && r.seoSizes[0] === r.legalSize ? `OK  MLP content font size = disclaimer (${r.legalSize}) @${w}` : `FIX MLP content font size ${r.seoSizes.join('/')} vs disclaimer ${r.legalSize} @${w} (user 2026-11-13: always the same size)`);
     if (w === 390) {
       if (r.wide) out.push(r.wide.length ? `FIX mobile zoom: wide photos shown small on phones (>2.5:1) - add a 2.15:1 to 3:2 -m crop around the subject: ${r.wide.slice(0, 6).join(', ')}` : 'OK  no wide photos shown small on phones');

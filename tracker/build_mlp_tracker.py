@@ -226,9 +226,34 @@ def load_previous():
     return prev, history
 
 
+def team_owner(sid, raw):
+    """Whose page is it? (user, 2026-11-26: "you will know that its not started from me when you see an update in monday
+    that is from other team like aileen and paul"). The newest monday update or reply that is written by a developer or
+    @mentions one decides: another developer -> their name (Team revisions tab), you or nobody -> ""."""
+    me = settings.get("owner_name") or ""
+    devs = [d for d in (settings.get("team_devs") or []) if d] + ([me] if me else [])
+    ev = []
+    def walk(u):
+        by, txt = (u.get("creator") or {}).get("name") or "", u.get("text_body") or ""
+        dev = by if by in devs else next((d for d in devs if "@" + d in txt), "")
+        if dev:
+            ev.append((str(u.get("created_at") or ""), dev))
+        for r in u.get("replies") or []:
+            walk(r)
+    for b in (raw.get(str(sid)) or {}).values():
+        for u in (b or {}).get("updates") or []:
+            walk(u)
+    last = max(ev)[1] if ev else ""
+    return last if last and last != me else ""
+
+
 def write_state(items, prev, data, platforms):
     """tracker_state.json: everything the web app shows (and the engine's kept values)."""
     out = []
+    try:
+        raw_upd = json.load(open(UPDATES, encoding="utf-8"))
+    except (OSError, ValueError):
+        raw_upd = {}
     today = date.today()
     for i in items:
         p = prev.get(i["subitem_id"]) or {}
@@ -250,6 +275,7 @@ def write_state(items, prev, data, platforms):
                                              "questions": p.get("questions"), "answers": p.get("answers"), "folder": rec.get("folder"),
                                              "platform": platform_for(i["dealer"], platforms),
                                              "posted": _ser(p.get("posted")), "finished": _ser(p.get("finished"))})})
+        rec["team"] = team_owner(i["subitem_id"], raw_upd)
         out.append(rec)
     st = {"generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "refreshed_at": data.get("refreshed_at"),
           "owner": data.get("owner"), "automation": load_state(), "items": out, "approved": data.get("approved") or [],
@@ -477,7 +503,11 @@ def save_revision(folder, sid, source, rev):
     """Save a revision's text and its monday screenshots (download only; monday is never changed).
     Goes to <project folder>/revisions/<date>_<source>/, or mlp_tracker/revisions/<subitem>/ without a folder."""
     import re
+    import ssl
     import urllib.request
+    # Python 3.13+ strict X.509 check rejects monday's asset CDN chain; keep verification, drop that one check (2026-12-01)
+    ssl_ctx = ssl.create_default_context()
+    ssl_ctx.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
     base = folder if folder and os.path.isdir(str(folder)) else os.path.join(HERE, "revisions", str(sid))
     day = (rev.get("at") or date.today().isoformat())[:10]
     sub = f"{day}_{source.replace(' ', '-')}"
@@ -499,7 +529,7 @@ def save_revision(folder, sid, source, rev):
         name = re.sub(r'[^\w.\- ]+', "_", a["name"])[:80]
         try:
             req = urllib.request.Request(a["url"], headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=60) as r, open(os.path.join(out, f"{n:02d}_{name}"), "wb") as f:
+            with urllib.request.urlopen(req, timeout=60, context=ssl_ctx) as r, open(os.path.join(out, f"{n:02d}_{name}"), "wb") as f:
                 f.write(r.read())
         except Exception as e:
             with open(os.path.join(out, "download-errors.txt"), "a", encoding="utf-8") as f:

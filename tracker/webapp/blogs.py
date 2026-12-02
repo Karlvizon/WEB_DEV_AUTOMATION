@@ -107,6 +107,72 @@ def _changed_at(cols):
         return ""
 
 
+COLLAB = "multiple_person_mkzma1fj"   # blog boards' "Collaborator" people column = who the blog is assigned to
+DISCOVER_EVERY = 6 * 3600
+
+
+def discover_dealers(c, m, fresh=False):
+    """user, 2026-11-26: "add the blogs that are being assigned to me" - Briggs Kia and Koeppel Subaru blogs had the
+    user as Collaborator but never showed, because only the dealers in blog_dealers.json were read. Every 6 hours (or on
+    the tab's Refresh) the "Subitems of <dealer>" boards are searched for open blogs with the owner as Collaborator
+    (~8 read-only calls); a dealer that is not in the list yet is added to blog_dealers.json ("auto_added")."""
+    if not fresh and time.time() - m.get("discovered_at", 0) < DISCOVER_EVERY:
+        return c
+    sys.path.insert(0, str(HERE.parent))
+    import settings
+    me = int(settings.get("owner_id") or 0)
+    ws = c.get("monday_workspace")
+    if not me or not ws:
+        return c
+    boards = _gql("query { boards(workspace_ids:[%d], limit:500) { id name } }" % int(ws))["boards"]
+    sub = [b for b in boards if b["name"].startswith("Subitems of ")]
+    found = set()   # monday ignores items_page rules on subitem boards (tested 2026-11-26) -> read 3 columns, match the id
+    for k in range(0, len(sub), 10):
+        # column ids differ per board (Koeppel Subaru's Collaborator is not COLLAB) -> match by column title
+        d = _gql('query { boards(ids:[%s]) { name items_page(limit:500) { items { column_values(types:[people,status,text]) { text value column { title } } } } } }'
+                 % ",".join(b["id"] for b in sub[k:k + 10]))
+        for b in d["boards"]:
+            for it in b["items_page"]["items"]:
+                cv = {(x.get("column") or {}).get("title", "").strip().lower(): x for x in it["column_values"]}
+                try:
+                    who = json.loads((cv.get("collaborator") or {}).get("value") or "{}").get("personsAndTeams") or []
+                except ValueError:
+                    who = []
+                if not any(w.get("kind") == "person" and int(w.get("id") or 0) == me for w in who):
+                    continue
+                t = lambda c: ((cv.get(c) or {}).get("text") or "")
+                if not is_done({"status": t("status"), "live": t("live url")}):
+                    found.add(b["name"][len("Subitems of "):].strip())
+    known = {_key(n) for d in c["dealers"] for n in [d["name"]] + d.get("aliases", []) + d.get("monday", [])}
+    new = sorted(n for n in found if _key(n) not in known)
+    if new:
+        raw = json.loads(CONFIG.read_text(encoding="utf-8"))
+        for n in new:
+            raw["dealers"].append({"name": n, "domains": [], "auto_added": datetime.now().strftime("%Y-%m-%d")})
+        tmp = CONFIG.with_suffix(".tmp")
+        tmp.write_text(json.dumps(raw, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, CONFIG)
+        c = config()
+    m["discovered_at"] = time.time()
+    m["added"] = new
+    return c
+
+
+def _is_mine(cols):
+    """The owner is a person in the blog's Collaborator column (matched by title - column ids differ per board)."""
+    sys.path.insert(0, str(HERE.parent))
+    import settings
+    me = int(settings.get("owner_id") or 0)
+    for x in cols:
+        if ((x.get("column") or {}).get("title") or "").strip().lower() == "collaborator":
+            try:
+                who = json.loads(x.get("value") or "{}").get("personsAndTeams") or []
+            except ValueError:
+                return False
+            return any(w.get("kind") == "person" and int(w.get("id") or 0) == me for w in who)
+    return False
+
+
 def _monday(c, fresh=False):
     with MLOCK:
         try:
@@ -114,18 +180,24 @@ def _monday(c, fresh=False):
         except Exception:
             m = {}
         ws = c.get("monday_workspace")
-        if not ws or (not fresh and m.get("ws") == ws and time.time() - m.get("at", 0) < 1800):
+        due_discover = time.time() - m.get("discovered_at", 0) >= DISCOVER_EVERY
+        if not ws or (not fresh and not due_discover and m.get("ws") == ws and time.time() - m.get("at", 0) < 1800):
             return m
         try:
+            try:
+                c = discover_dealers(c, m, fresh)
+            except Exception as e:   # discovery failing must never break the Blogs tab
+                m["discover_error"] = str(e)[:160]
             boards = _gql("query { account { slug } boards(workspace_ids:[%d], limit:500) { id name } }" % int(ws))
             slug = boards["account"]["slug"]
             names = {_key(n): d["name"] for d in c["dealers"] for n in [d["name"]] + d.get("aliases", []) + d.get("monday", [])}
             mine = {b["id"]: names[_key(b["name"])] for b in boards["boards"] if _key(b["name"]) in names}
-            out = {"ws": ws, "at": time.time(), "slug": slug, "boards": {}, "items": []}
+            out = {"ws": ws, "at": time.time(), "slug": slug, "boards": {}, "items": [],
+                   "discovered_at": m.get("discovered_at", 0), "added": m.get("added", [])}
             ids = list(mine)
             for k in range(0, len(ids), 10):
-                d = _gql('query { boards(ids:[%s]) { id items_page(limit:500) { items { subitems { id name board { id } '
-                         'column_values(ids:[%s]) { id text value } } } } } }' % (",".join(ids[k:k + 10]), ",".join(f'"{v}"' for v in COLS.values())))
+                d = _gql('query { boards(ids:[%s]) { id items_page(limit:500) { items { name group { title } subitems { id name board { id } '
+                         'column_values(ids:[%s]) { id text value } collab: column_values(types:[people]) { value column { title } } } } } } }' % (",".join(ids[k:k + 10]), ",".join(f'"{v}"' for v in COLS.values())))
                 for b in d["boards"]:
                     dealer = mine[b["id"]]
                     out["boards"][dealer] = f"https://{slug}.monday.com/boards/{b['id']}"
@@ -133,9 +205,12 @@ def _monday(c, fresh=False):
                         for si in it.get("subitems") or []:
                             cv = {x["id"]: x["text"] for x in si["column_values"]}
                             row = {"dealer": dealer, "name": si["name"], "key": _key(si["name"]),
-                                   "url": f"https://{slug}.monday.com/boards/{si['board']['id']}/pulses/{si['id']}"}
+                                   "url": f"https://{slug}.monday.com/boards/{si['board']['id']}/pulses/{si['id']}",
+                                   "group": ((it.get("group") or {}).get("title") or "").strip(),
+                                   "parent": (it.get("name") or "").strip()}   # parent row "ON HOLD" = on hold (2026-11-26)
                             row.update({k: (cv.get(v) or "").strip() for k, v in COLS.items()})
                             row["status_at"] = _changed_at(si["column_values"])   # shift summary: published this shift
+                            row["mine"] = _is_mine(si.get("collab") or [])
                             out["items"].append(row)
             MCACHE.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
             return out
@@ -188,7 +263,9 @@ def auto_ok(cms):
 
 def on_hold(x):
     """user, 2026-11-26: "Dont put the blogs in your turn if they are on hold" - On Hold is never your turn."""
-    return "hold" in str(x.get("status") or "").lower()
+    # 2026-11-26 (user screenshot, BMW i4): a blog under a monday parent row named "ON HOLD" (or in an On Hold group)
+    # is on hold too, even when its own status still says For SEO Review / For Web Posting
+    return any("hold" in str(x.get(k) or "").lower() for k in ("status", "parent", "group"))
 
 
 def blogs_by_dealer(fresh=False):
@@ -212,26 +289,36 @@ def blogs_by_dealer(fresh=False):
         d["blogs"].sort(key=lambda r: r["changed"], reverse=True)
     other.sort(key=lambda r: r["changed"], reverse=True)
     m = _monday(c, fresh)
+    if m.get("added"):   # discovery added dealers to blog_dealers.json: list them too
+        c = config()
+        dealers = c["dealers"]
+        have = {d["name"] for d in out}
+        out += [{"name": d["name"], "cms": cms_of(d), "blogs": [], "auto": auto_ok(cms_of(d))} for d in dealers if d["name"] not in have]
     turn = c.get("your_turn") or YOUR_TURN
-    pick = lambda x: {k: x.get(k, "") for k in ("name", "url", "status", "date", "live", "doc", "writer")}
+    auto_added = {d["name"]: True for d in c["dealers"] if d.get("auto_added")}
+    pick = lambda x: {k: x.get(k, "") for k in ("name", "url", "status", "date", "live", "doc", "writer", "group", "parent")}
     yours = 0
     for d in out:
         d["monday"] = (m.get("boards") or {}).get(d["name"], "")
         mine = [x for x in m.get("items") or [] if x["dealer"] == d["name"]]
+        if auto_added.get(d["name"]):   # user, 2026-11-26: on auto-added dealers show only the blogs that list you as Collaborator
+            mine = [x for x in mine if x.get("mine")]
         used = set()
         for b in d["blogs"]:   # built blogs (a folder in the Blogs folder) + their monday item
             x = _find(b["title"], d["name"], mine)
             if x:
                 used.add(x["url"])
-                b.update(monday=x["url"], status=x["status"], pub=x["date"], live=x.get("live", ""), doc=x.get("doc", ""))
+                b.update(monday=x["url"], status=x["status"], pub=x["date"], live=x.get("live", ""), doc=x.get("doc", ""), group=x.get("group", ""), parent=x.get("parent", ""))
             else:
                 b["nomatch"] = bool(m.get("items"))
             b["done"] = is_done(b)
-            b["turn"] = b.get("status") in turn and not b["done"] and not on_hold(b)
+            b["hold"] = on_hold(b)
+            b["turn"] = b.get("status") in turn and not b["done"] and not b["hold"]
         rest = [pick(x) for x in mine if x["url"] not in used]   # on monday, no folder yet
         for x in rest:
             x["done"] = is_done(x)
-            x["turn"] = x["status"] in turn and not x["done"] and not on_hold(x)
+            x["hold"] = on_hold(x)
+            x["turn"] = x["status"] in turn and not x["done"] and not x["hold"]
         d["upcoming"] = sorted([x for x in rest if not x["done"]], key=lambda x: (not x["turn"], x["date"] or "9999"))
         d["published"] = sorted([x for x in rest if x["done"]], key=lambda x: x["date"], reverse=True)
         d["total"] = len(d["blogs"]) + len(rest)
@@ -242,8 +329,12 @@ def blogs_by_dealer(fresh=False):
 
 # ---- Blog check (2026-11-17): the blog rules (memory: blog-deliverable-format, blog-keep-doc-bold) on cms.html ----
 def check_blog(name):
+    import ssl
     import urllib.request
     from concurrent.futures import ThreadPoolExecutor
+    # Python 3.13+ strict X.509 check rejects some hosts' chains; keep verification, drop that one check (2026-12-01)
+    ssl_ctx = ssl.create_default_context()
+    ssl_ctx.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
     f = blog_path(name)
     if not f:
         return {"error": "not found in the blogs folder"}
@@ -270,7 +361,7 @@ def check_blog(name):
     def head(u):
         try:
             r = urllib.request.Request(u, method="HEAD", headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(r, timeout=10) as x:
+            with urllib.request.urlopen(r, timeout=10, context=ssl_ctx) as x:
                 return u, x.status
         except Exception as e:
             return u, getattr(e, "code", 0) or str(e)[:40]

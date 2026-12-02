@@ -29,6 +29,7 @@ import features  # noqa: E402
 import blogs  # noqa: E402   (Blogs tab, 2026-11-17)
 import buildmemory  # noqa: E402   (Settings > My build memory, 2026-11-19)
 import batch  # noqa: E402   (batch city pages: sample first, then copy, 2026-11-20)
+import lean  # noqa: E402   (leaner Claude runs, same quality, 2026-12-02)
 
 
 def roots():
@@ -470,7 +471,7 @@ def job_state():
                 "code": JOB["code"], "log": tail, "direct": has_token(), "activity": JOB.get("activity"),
                 "tokens": JOB.get("tokens"), "result": JOB.get("result"), "claude": JOB.get("claude", False),
                 "progress": features.progress_for(JOB["started"]) if JOB.get("claude") else None,
-                "auto_refreshing": features.auto_running(), "page": JOB.get("page") if JOB.get("action") in ("fix", "fixgroup", "build", "blog", "batch", "batch-copy") else None}
+                "auto_refreshing": features.auto_running(), "page": JOB.get("page") if JOB.get("action") in ("fix", "fixgroup", "build", "finish", "blog", "batch", "batch-copy") else None}
 
 
 def session_state():
@@ -551,6 +552,46 @@ def build_prompt(sid):
         f"'{name}' '<step>' '1/1'. Finish with a short plain report.")
 
 
+def finish_prompt(sid):
+    """"Finish it" (user, 2026-12-02: the 2027 Subaru Ascent build run was lost at 21:11 on Dec 1 - the page stayed
+    'Claude working on it', Start skips it and nothing said so). Finish a page whose Claude run stopped before the end,
+    from the files already there - no rebuild."""
+    it = next((i for i in read_json(STATE, {}).get("items", []) if str(i["subitem_id"]) == str(sid)), None)
+    if not it:
+        return None, None
+    name = f"{it['dealer']} - {it['mlp']}"
+    lessons = features.dealer_lessons_text(it["dealer"])
+    return name, (
+        f"finish  (sent from the MLP Tracker 'Finish it' button). A Claude run on {name} (subitem {sid}"
+        f"{', a city page' if it.get('type') == 'City Page' else ''}) stopped before the end - the run was lost (for "
+        "example the tracker restarted), so the page is still marked 'Claude working on it'"
+        f"{' in ' + repr(it.get('folder')) if it.get('folder') else ''}. Do NOT rebuild it from scratch. First look at "
+        "what is there (preview.html, cms-fields/, tools/ and the generator, to-upload.txt, ready-for-review.txt, qa/ "
+        "and its file times, revisions/<id>/ and the Claude's notes) and work out where the run stopped. Then do only "
+        "the missing or out-of-date steps exactly as REFRESH.md and the MLP build standards say: if a generator or "
+        "source is newer than preview.html, rebuild the page from it; if a section of the Figma or the content doc is "
+        "missing, build it; if the run was a QA revision (newest revisions/<id>/checklist.md with no 'Revision #N "
+        "done' note), finish every point of it the fix way. Every page then gets, on the files as they are now: SEO "
+        f"auto-fix (python seo_fix.py '<project folder>' --sid {sid}), the QA sweep, the Final mobile check ("
+        + fmc_cmd() + ") - fix every FIX line and run it again until there are none, and check the qa/final-mobile/"
+        "390-*.png screenshots against the 'Mobile (Final Mobile Check)' rules in _mlp-toolkit/qa_feedback.md. "
+        + (f"Check these lessons QA keeps sending back for {it['dealer']} (fix any that fail, write 'Dealer lessons "
+           f"checked' in the note): {lessons} " if lessons else "") +
+        "Register the folder (build_mlp_tracker.py --folder), make the upload pack (production.py pack), write with "
+        "build_mlp_tracker.py --note what you found and finished ('Finished after an interrupted run: ...') plus every "
+        "'Decided: ...', and mark it 'Claude is done'. No questions to the user - decide by the QA rules, then the "
+        "Figma. Do not start any other page. monday is READ-ONLY. If a monday connector call fails run python "
+        "monday_health.py connector error '<short error>'. Report progress at every step with: python progress.py "
+        f"'{name}' '<step>' '1/1'. Finish with a short plain report.")
+
+
+def orphaned_pages():
+    """Pages marked 'Claude working on it' while no Claude run is going (a lost run)."""
+    if job_state()["proc_running"]:
+        return []
+    return [i for i in read_json(STATE, {}).get("items", []) if i.get("claude") == "Claude working on it"]
+
+
 # ---------------------------------------------------------------- Start = one page per run (2026-11-25)
 # user, 2026-11-25 ("go ahead with 1, 2 and 4"): the last Start runs took 111 and 126 minutes for 5 pages and blocked
 # everything else. Now Start works the queue as a chain of short runs: one page (or one city-page batch / one dealer's
@@ -567,7 +608,7 @@ def automation_running():
 
 def queue_units():
     """Claude's queue as runs, in order: revisions first, then new pages; each by due date. [(action, sid, name)]"""
-    items = read_json(STATE, {}).get("items", [])
+    items = [i for i in read_json(STATE, {}).get("items", []) if not i.get("team")]   # other developers' pages: not Claude's queue
     due = lambda i: str(i.get("due") or "9999")
     units = []
     revs = sorted([i for i in items if i.get("claude") == "Revision needed" and i.get("status")], key=due)
@@ -639,7 +680,10 @@ def chain_end(why):
     n = CHAIN.get("runs", 0)
     cms, CHAIN["cms"] = CHAIN.get("cms"), None
     log_history((f"Blogs Start ({cms})" if cms else "Start queue") + f" {why}" + (f" after {n} run(s)" if n else ""))
-    if n and why != "stopped by you" and settings.get("alert_claude_done"):
+    if "hit its" in why:   # Claude's plan limit (2026-12-02): always say so, even with the done pop-up off
+        features.toast("Claude hit its limit", why.split("- ", 1)[-1][:1].upper() + why.split("- ", 1)[-1][1:]
+                       + f". Start queue stopped after {n} page(s) - press Start again after the reset.", "post")
+    elif n and why != "stopped by you" and settings.get("alert_claude_done"):
         if cms:
             features.toast(f"{cms} blogs done", f"{n} blog(s) built - check the Blogs tab.", "blogs")
         else:
@@ -678,6 +722,10 @@ def chain_loop():
             if JOB.get("stopped_by_user"):
                 chain_end("stopped by you")
                 continue
+            why = features.claude_limit_hit(JOB)   # user, 2026-12-02: "when claude hit its limit stop the automation"
+            if why:
+                chain_end(f"stopped - {why}")
+                continue
             if has_token() and not CHAIN.get("cms"):   # blog queue: no MLP monday check between blogs
                 while features.AUTO["busy"] or features.auto_running():
                     time.sleep(5)
@@ -712,6 +760,9 @@ def run_action(action, sid=None, chain=False):
             return {"error": "Start is already working the queue - wait for it or press Stop"}
         if not queue_units():
             return {"ok": True, "msg": "Nothing in Claude's queue - Claude was not started"}
+        why = features.claude_limit_hit()   # usage already at 100%: do not start a run that would stop at once
+        if why:
+            return {"error": f"Not started - {why}"}
         try:
             features.write_dealer_lessons()
         except Exception:
@@ -735,7 +786,7 @@ def run_action(action, sid=None, chain=False):
         log_history(f"Blogs Start pressed for {sid} - Claude builds {n} blog(s), one per run")
         r = chain_next()
         return r or {"ok": True, "msg": f"No {sid} blogs could be started"}
-    if action not in PROMPTS and action not in ("fix", "fixgroup", "build", "blog", "batch", "batch-copy"):
+    if action not in PROMPTS and action not in ("fix", "fixgroup", "build", "finish", "blog", "batch", "batch-copy"):
         return {"error": "unknown action"}
     if job_state()["proc_running"] or (CHAIN["on"] and not chain and action != "refresh"):
         if action == "blog":
@@ -746,7 +797,7 @@ def run_action(action, sid=None, chain=False):
             return {"error": f"Claude is already working ({'the Start queue' if JOB.get('chain') or JOB['action'] == 'start' else JOB.get('page') or JOB['action']}) "
                              "- press Start now again when it is done, or press Stop first"}
         return {"error": f"a '{JOB['action']}' job is already running - wait for it or press Stop"}
-    if action in ("fix", "fixgroup", "build", "batch", "batch-copy"):
+    if action in ("fix", "fixgroup", "build", "finish", "batch", "batch-copy"):
         try:
             features.write_dealer_lessons()          # fresh per-dealer QA lessons for this run (2026-11-14)
             try:
@@ -757,6 +808,12 @@ def run_action(action, sid=None, chain=False):
             pass
     if action == "fix":
         name, prompt = fix_prompt(sid)
+        if not prompt:
+            return {"error": "page not found in the tracker"}
+    if action == "finish":   # "Finish it" on a page whose run was lost (2026-12-02)
+        if not any(i.get("subitem_id") == int(sid) and i.get("claude") == "Claude working on it" for i in read_json(STATE, {}).get("items", [])):
+            return {"error": "this page is not marked 'Claude working on it' - nothing to finish"}
+        name, prompt = finish_prompt(sid)
         if not prompt:
             return {"error": "page not found in the tracker"}
     if action == "fixgroup":   # Start queue: one dealer's city-page revisions together (2026-11-25)
@@ -787,6 +844,20 @@ def run_action(action, sid=None, chain=False):
             return {"error": "blog not found on monday - press Refresh on the Blogs tab"}
     if action == "refresh" and features.auto_running():
         return {"error": "the auto-update is refreshing right now - it will be done in a few seconds"}
+    lean_on = False
+    if action in ("fix", "fixgroup", "build", "finish", "batch", "batch-copy"):   # leaner runs, same quality (2026-12-02, lean.py)
+        try:
+            all_items = read_json(STATE, {}).get("items", [])
+            if action in ("batch", "batch-copy"):
+                run_items = batch.group(sid)
+            else:
+                ids = {s.strip() for s in str(sid).split(",")}
+                run_items = [i for i in all_items if str(i["subitem_id"]) in ids]
+            dealers = {str(i.get("dealer") or "").lower() for i in all_items + read_json(HERE / "mlp_data.json", {}).get("approved", [])}
+            if run_items and lean.write_run_files(run_items, qa_file(), dealers):
+                prompt, lean_on = lean.lean_prompt(prompt, qa_file()), True
+        except Exception as e:   # never block a run: without the short files it runs the old way
+            log_history(f"Lean run files not written ({type(e).__name__}: {e}) - this run reads the full files"[:200])
     if chain and action in ("fix", "build"):   # the page's place in the queue for the Now card ("page 2/5")
         prompt = prompt.replace("'<step>' '1/1'", f"'<step>' '{CHAIN['pos']}/{CHAIN['total']}'")
     if chain:
@@ -796,7 +867,7 @@ def run_action(action, sid=None, chain=False):
         tools, turns = PROMPTS["start"][1], 250
     elif action == "fixgroup":
         tools, turns = PROMPTS["start"][1], 400
-    elif action in ("build", "batch", "batch-copy"):   # + Google Drive download for the content doc (city pages / MLP content)
+    elif action in ("build", "finish", "batch", "batch-copy"):   # + Google Drive download for the content doc (city pages / MLP content)
         tools, turns = PROMPTS["start"][1] + ["mcp__claude_ai_Google_Drive__download_file_content",
                                               "mcp__claude_ai_Google_Drive__get_file_metadata"], 300
         if action == "batch-copy":
@@ -807,6 +878,8 @@ def run_action(action, sid=None, chain=False):
     else:
         prompt, tools, turns = PROMPTS[action]
         prompt = prompt.replace("{FMC}", fmc_cmd())
+    if lean_on:
+        tools = tools + ["Agent", "Task"]   # visual checks run in a sub-agent (lean.TOKEN_RULES)
     direct = action == "refresh" and has_token()   # 2026-11-13: refresh reads monday directly (no Claude, no tokens)
     cmd = ([sys.executable, "-I", str(HERE / "refresh_monday.py")] if direct else
            [CLAUDE, "-p", prompt, "--allowedTools", " ".join(tools), "--max-turns", str(turns)])
@@ -818,9 +891,9 @@ def run_action(action, sid=None, chain=False):
     with JLOCK:
         JOB.update({"action": action, "started": started, "log": str(log), "ended": None, "code": None, "claude": not direct,
                     "activity": None, "tokens": None, "result": None, "result_text": None, "stopped_by_user": False,
-                    "page": name if action in ("fix", "fixgroup", "build", "blog", "batch", "batch-copy") else None,
+                    "page": name if action in ("fix", "fixgroup", "build", "finish", "blog", "batch", "batch-copy") else None,
                     "chain": ("blogs:" + CHAIN["cms"]) if chain and CHAIN.get("cms") else chain,
-                    "sid": sid if action in ("fix", "build", "blog") else first["subitem_id"] if action == "batch" else None})
+                    "sid": sid if action in ("fix", "build", "finish", "blog") else first["subitem_id"] if action == "batch" else None})
     if direct:
         f = open(log, "a", encoding="utf-8")
         p = subprocess.Popen(cmd, cwd=str(HERE), stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -924,6 +997,8 @@ class H(BaseHTTPRequestHandler):
             features.page_seen()   # the tracker page is open -> pop-ups allowed (popups_only_when_open)
             return self.send(200, {"v": version(), "job": job_state(), "watch": features.watch_state(), "session": session_state(),
                                    "qa_all": dict(features.QA_ALL), "auto_qa": dict(features.AUTOQA)})
+        if u.path == "/api/team-revisions":   # Team revisions tab (2026-11-26): revisions other members handed to you
+            return self.send(200, read_json(APP / "team_revisions.json", {"items": []}))
         if u.path == "/api/since":   # monday news since your last shift
             return self.send(200, features.since_last_shift())
         if u.path == "/api/seo-review":   # SEO review tab: pages that got a QA revision + automatic SEO check (2026-11-17)
@@ -940,6 +1015,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, features.qa_patterns())
         if u.path == "/api/costs":
             return self.send(200, features.costs_view())
+        if u.path == "/api/tokens":   # tokens per shift (2026-12-02)
+            return self.send(200, features.token_shifts())
         if u.path == "/api/backups":
             return self.send(200, {"backups": features.list_backups(), "folder": str(features.BACKUPS)})
         if u.path == "/api/monday-usage":
@@ -1033,6 +1110,17 @@ class H(BaseHTTPRequestHandler):
             if det.get("error"):
                 return self.send(200, det)
             return self.send(200, features.precheck(det.get("folder"), use_cache=bool(body.get("cache"))))
+        if u.path == "/api/team-rev-mark":   # Team revisions tab: "Posted" tick per page (or undo)
+            p = APP / "team_revisions.json"
+            d = read_json(p, {"items": []})
+            ids, done = set(body.get("ids") or []), bool(body.get("done", True))
+            for it in d.get("items") or []:
+                if it.get("id") in ids:
+                    it["posted"] = datetime.now().strftime("%Y-%m-%d %H:%M") if done else ""
+            tmp = Path(str(p) + ".tmp")
+            json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            os.replace(tmp, p)
+            return self.send(200, {"ok": True})
         if u.path == "/api/since-ack":
             return self.send(200, features.since_ack())
         if u.path == "/api/seo-fix":   # SEO tab "Auto-fix": seo_fix.py on the chosen pages (2026-11-17)
@@ -1111,6 +1199,12 @@ if __name__ == "__main__":
     except OSError:
         pass
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+    try:   # a run that was going when the server stopped is lost - say so once per page (2026-12-02)
+        for _i in [i for i in read_json(STATE, {}).get("items", []) if i.get("claude") == "Claude working on it"]:
+            log_history(f"Tracker started: {_i['dealer']} - {_i['mlp']} is marked 'Claude working on it' but no Claude run "
+                        "is going (the run was lost) - press Finish it on the page")
+    except Exception:
+        pass
     try:
         reattach_job()
         restore_last_job()

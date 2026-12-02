@@ -16,6 +16,7 @@ Usage: python refresh_monday.py            (full refresh)
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import time
@@ -27,6 +28,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "mlp_data.json"
 API = "https://api.monday.com/v2"
+# Python 3.13+ turns on a strict X.509 check that rejects monday's certificate chain ("Basic Constraints of CA cert
+# not marked critical"). Keep full certificate verification, drop only that extra check (2026-12-01, new laptop).
+SSL_CTX = ssl.create_default_context()
+SSL_CTX.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
 WORKSPACE = 4849162
 CMS_BOARD = 18392876953
 SKIP = ("Admin", "Content", "SEO", "Account Management", "Dealer Login", "GA4", "Looker", "Mailing",
@@ -57,7 +62,7 @@ def gql(query, variables=None, tries=4):
         req = urllib.request.Request(API, data=body, method="POST", headers={
             "Authorization": TOKEN, "Content-Type": "application/json", "API-Version": "2025-04"})
         try:
-            with urllib.request.urlopen(req, timeout=90) as r:
+            with urllib.request.urlopen(req, timeout=90, context=SSL_CTX) as r:
                 out = json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             if e.code == 401:

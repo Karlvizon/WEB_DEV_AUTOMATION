@@ -46,6 +46,8 @@ DEFAULTS = {
     # (make_team_package.py) copies the new zips there. Empty = no update check.
     # new-user setup form (2026-11-23): False until the first-open setup is finished; then the tracker opens normally
     "setup_done": False,
+    # other web developers (user, 2026-11-26): a page whose latest QA note / dev reply is theirs is their project -> Team revisions tab
+    "team_devs": ["Aileen Olitoquit", "Ryan Paul Marcelino"],
     "updates_folder": "",  # pop-up when a Start / Fix it now run finishes or stops on its own     # "Fix it now" button on revision pop-ups (always asks before Claude starts)
 }
 
@@ -54,7 +56,7 @@ TYPES = {"owner_name": str, "owner_id": int, "workspace_id": int, "skip_boards":
          "shift_hours": int, "mlp_root": str, "city_root": str, "toolkit_root": str, "platform_overrides": dict,
          "watch_enabled": bool, "watch_minutes": int, "watch_when": str, "alert_revision": bool, "alert_new": bool,
          "alert_approved": bool, "alert_due": bool, "fix_from_popup": bool, "alert_claude_done": bool, "popups_only_when_open": bool, "auto_qa": bool, "qa_report_day": str,
-         "updates_folder": str, "setup_done": bool}
+         "updates_folder": str, "setup_done": bool, "team_devs": list}
 PLATFORMS = ["Dealer Inspire", "DealerOn", "DDC", "Dealer.com", "Apollo", "Dealer eProcess", "Sincro", "Fox Dealer",
              "Dealer Spike", "Other"]
 

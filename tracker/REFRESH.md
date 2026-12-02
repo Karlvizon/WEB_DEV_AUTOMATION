@@ -83,6 +83,7 @@ changes, clean-ups, fixes across several projects, a refresh's findings), log it
 `python summary.py --log "<what was done, plain words>"`. MLP events (build started/finished, revisions, questions,
 answers, monday status changes) are already in the history (history.json, shown at the bottom of the Activity tab) with date and time.
 
+<!-- build -->
 **No questions to the user (2026-11-13):** decide with QA's rules (`_mlp-toolkit/qa_feedback.md`), then the Figma; record
 "Decided: ..." in the Claude's Notes column with `--note` (the Notes column is the user's only). **After every revision:** `--note <id> "Revision #N done: <what changed>"` + the "CMS: ..." line that `production.py pack` prints (user, 2026-11-25: "put a description in the revision what to put in the CMS ... if you change the HTML indicate it"). The pack compares each paste file with qa/cms-baseline/ (the pack QA reviewed, kept when a new revisions/ folder appears) and writes to-post/cms-changes.json; the Ready-to-post card shows it.
 Several tracker changes at once: `--batch file.json` ([[kind, id, text], ...]) = one Excel close/reopen.
@@ -131,6 +132,7 @@ at the 390 screenshots against the "Mobile (Final Mobile Check)" rules in `_mlp-
 fails. Progress step "Final mobile check". The revision note says "Final mobile check: passed (390/375/430) ...".
 The upload pack (production.py pack) says to post the update on the Final Mobile Check subitem too when the newest
 revision came from it.
+<!-- /build -->
 **Final Mobile Check revisions are shown on their own (user, 2026-11-16: "if there is a revision for final mobile check
 include it on the MLP tracker so that I can see it"):** web app row label "Final Mobile Check" (red, open) or "Post on
 Final Mobile Check too" (amber, fixed but not posted), a "Mobile revisions" tile + tab, a banner with QA's phone points in
@@ -141,18 +143,21 @@ longer shows monday's "Needs Revision" - the monday column shows "Final MLP revi
 page revision") for the current round, red while Claude still has to fix it, grey once fixed and waiting to be posted.
 Tabs "Final MLP revision" (#revision) + "Mobile revision" (#mobile) replace "Needs Revision"; tile "Mobile revision".
 monday itself is unchanged (still Needs Revision there; the status override list keeps it).
+<!-- build -->
 **Posting made easier (user, 2026-11-16):** Ready to post is split into revisions (first) and new pages, sorted by due
 date (dealer with the soonest page first); each row has NEW / REVISION #N and the post card says "Post on: ...".
 "Preview" (post card + page panel) opens the page's preview.html in the default browser ("Post one by one" was tried and
 removed the same day - user: "lets remove that"). When the revision note in to-post/3-post-on-monday.txt has both a "Final MLP" and a "Final Mobile Check"
 heading line, the card shows one copy button per subitem (features.split_note) - keep writing those two headings.
 qa_sweep.js (390/1024) and final_mobile_check.js flag a short phrase split at "&" ("Build &" / "Price") as FIX.
+<!-- /build -->
 **Removed from the web app on purpose (user, 2026-11-16 - do not add back without asking):** Next Up "#" column (Claude
 orders the queue itself), image batch ticks, all tiles except Overdue (shown only when something is late), "Run QA check
 on all" (the auto QA loop does it), tabs "Waiting on you" / "Claude to fix" / "Assigned" (status tab; the 2026-11-18 Assigned side tab is a different, requested view), the panel's "Copy review note" +
 note block (same text as the card's Copy note), VS Code and "Mark all posted" on dealer rows (VS Code stays in the page
 panel), "Post one by one", the monday status pencil (status changes only on monday; /api/edit refuses "status"). "Since your last shift" is one line with Show / Got it. Kept on purpose: QA report, Calendar,
 Activity, Preview, Mark as posted (review after a week of use).
+<!-- build -->
 **Your Next Step / to-upload.txt (user, 2026-11-13):** when a build or revision is done, write `to-upload.txt` in the
 project folder (one new image file name per line; empty with a # comment when there are none). The tracker's "Your Next
 Step" column and the summary's "Waiting on you" use it.
@@ -164,6 +169,7 @@ and they are kept. `--queue "<id>,<id>,..."` sets the order. On "start", work th
 ("YYYY-MM-DD HH:MM") in mlp_data.json on every refresh. 
 
 Rules: monday.com is **read-only**. Never create, update, or delete anything in monday.
+<!-- /build -->
 
 ## Steps for Claude
 
@@ -237,6 +243,7 @@ Rules: monday.com is **read-only**. Never create, update, or delete anything in 
    (qa/, tools/, figma/, working images). A project with page images it can't find is skipped and reported.
 5. Report: rows now, what was added, what was removed (Approved), status changes (Activity tab, full history), and any cleanup.
 
+<!-- build -->
 **monday connector health (2026-11-13):** when a monday connector call (mcp__claude_ai_monday_com__*) fails, run
 `python monday_health.py connector error "<short error>"`; after one works again, `python monday_health.py connector ok`.
 The header chip "monday · token · connector" shows it (token side comes from the auto-update watcher).
@@ -245,6 +252,7 @@ The header chip "monday · token · connector" shows it (token side comes from t
 `webapp/dealer_lessons.md` (per dealer, the QA lessons that came back most); check the page's dealer section before marking
 it done and write "Dealer lessons checked" in the note. When `_mlp-toolkit/qa_feedback.md` changes, `sync_team_rules.py`
 copies new lessons into the team copy (`MLP Automation/qa_feedback.md`, adds only, backup first).
+<!-- /build -->
 
 ## Assigned tab (2026-11-18)
 - Side icon "Assigned" (next to Approved), asked for by the user on 2026-11-18: "add a tab for assigned projects even the
@@ -516,6 +524,9 @@ User: "there is a new assigned to me but the tracker is not picking them up (One
 - Work tabs: All · 👤 Your turn · post · 🤖 Claude's turn (was "Not started"; counts pages only - the 14 blogs are counted on
   the Blogs tab) · 🔍 With QA · Revisions · Final MLP · Revisions · Mobile · ⏸ On hold. "City Pages" tab -> "City pages only"
   filter on every list (old #city links still work). Red revision chips show only while the revision is Claude's turn.
+- 🤖 Claude's turn tab (2026-12-02): two groups, "📄 MLP & city pages" (blue) and "📝 Blogs" (purple). Each section
+  (working now / revisions / not started / blogs) folds on a click of its heading and remembers it (localStorage
+  ns_shut); Blogs start folded; Fold all / Show all buttons; a search opens every section.
 - Dashboard: "Do this next" box (your 3 most urgent actions: late first, then fixed revisions, then new pages, + "Press
   Start" when Claude has queue work); tiles say Your turn / Claude's turn / With QA; chart moved below "Due next".
 - Header: status badge, Start, Stop (and a run while it runs). monday check, last Claude run, Claude usage, Refresh from
@@ -531,3 +542,31 @@ User: "there is a new assigned to me but the tracker is not picking them up (One
   journey, the four buttons, monday habits, before you post). Opens after setup and on first visit (localStorage guideSeen),
   and any time from the "?" button in the header.
 - Every "post it" box says "then set monday to Waiting for Review yourself" (Mark as posted is tracker-only).
+
+## Leaner Claude runs + tokens per shift (2026-12-02, user: "we are consuming a lot of tokens" -> "do 1-3 just make sure that the quality will not change"; "add a feature on how much token is being consume per shift")
+- Dec 1: 5 Start builds re-read ~116M tokens - context grew to 300-435k per step (25-55 screenshots read into the build,
+  this file read whole twice, qa_feedback.md read whole). webapp/lean.py, called by server.py run_action for fix / fixgroup /
+  build / batch / batch-copy (never blocks a run: if it fails the run uses the full files, logged in History):
+  - webapp/BUILD.md = the blocks of THIS file marked <!-- build --> ... <!-- /build -->, copied word for word. A new build
+    rule here must sit inside such a block (or get its own) to reach the runs.
+  - webapp/qa_for_page.md = qa_feedback.md for the run's pages: General, Mobile, Recurring in full, City pages when a city
+    is in the run, Brand / Dealer notes minus the ones naming only another brand/dealer + an index (line numbers) of what
+    was left out. New lessons still go into the full qa_feedback.md (Grep + Edit that part).
+  - TOKEN RULES appended to the prompt: no image Read by the build itself - every visual check goes to a sub-agent
+    (Agent tool, general-purpose, same model) that answers in text; fix, then a NEW sub-agent re-checks until "none".
+- Activity tab "Claude tokens per shift" (/api/tokens, features.token_shifts): every Claude use on this PC from
+  ~/.claude/projects/**/*.jsonl (tracker runs, VS Code, terminal, sub-agents), per shift, by source and biggest folders,
+  "high" when > 1.5x the other shifts' average, plus the plan % now. Read-only, cached 2 min.
+
+## Lost runs, tm_fix, pixel office removed (2026-12-02)
+- "Finish it" (server.py finish_prompt, action "finish"): a page marked 'Claude working on it' with no Claude run going (the
+  run was lost - the 2027 Subaru Ascent build died at 21:11 on Dec 1 and Start skips such pages) gets a Finish it button
+  instead of the old "press Start now" hint. Claude finishes from the files already there (no rebuild). On every server start
+  each such page gets one History line.
+- tm_fix.py (user: "fix the tm_fix.py looping too"): set_rule's pattern started with a lazy [^{}]*? and took 50-190 s per
+  100 KB file (the "freeze"; same output now in < 1 ms, checked on 8 files); tm_measure.js runs with its output in a file, a
+  timeout on every step and the Edge tree killed on timeout; backups only when something changes, newest 3 kept (a build
+  script running tm_fix after every rebuild made 10). make_team_package.py now also fixes tm_measure.js's Playwright path
+  (it shipped with the <toolkit> placeholder - tm_fix failed on every team PC).
+- Pixel office tab removed (user: "lets remove the pixel office") - CSS, view, tab, sidebar entry and icon. Old #office links open
+  the default tab.
