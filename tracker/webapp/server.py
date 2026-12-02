@@ -975,9 +975,21 @@ class H(BaseHTTPRequestHandler):
             body = json.dumps(body, ensure_ascii=False, default=str).encode("utf-8")
         elif isinstance(body, str):
             body = body.encode("utf-8")
+        # 2026-12-02: on this PC large replies (/api/state ~420 KB) sometimes lost their last ~30 KB and the connection
+        # was reset after 19 s - the page then failed to load. Compressed (~10x smaller) + exact length = complete replies.
+        if len(body) > 2048 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+            import gzip
+            body = gzip.compress(body, compresslevel=5)
+            gz = True
+        else:
+            gz = False
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 

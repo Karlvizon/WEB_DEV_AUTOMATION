@@ -582,6 +582,7 @@ nav .tabbar button.tnew{animation:tpulse 1.4s ease-out 3}
 .ctl{gap:8px}.ctl .usechip,.ctl .updchip{flex-shrink:0}
 @media (max-width:1280px){#job,#sess{max-width:220px}}
 /* 3. ready-to-post: one line + one fold */
+.pbt{margin-top:8px;font-size:12px}.pbt-h{display:flex;align-items:center;gap:8px;color:#475467;margin-bottom:4px}.pbt-r{display:flex;gap:6px;align-items:baseline;padding:2px 0;cursor:pointer}.pbt-r b{min-width:14px}.pbt-r span{color:#344054;word-break:break-word}.pbt-r.done span{color:#98A2B3;text-decoration:line-through}
 .pcc{padding:7px 10px}.pcc .pc-top{align-items:center}.pcc .pc-s{margin-top:0;font-size:12.5px}
 .pc-on2{font-weight:500;color:var(--muted);font-size:12px}
 .pcx{margin-top:4px}.pcx>summary{cursor:pointer;font-size:11.5px;font-weight:700;color:#175CD3;list-style:none;display:inline-flex;align-items:center;gap:5px}
@@ -849,6 +850,16 @@ html[data-theme="dark"] #tabs input{background:#111827 url("data:image/svg+xml,%
 <div id="joblog" onclick="this.style.display='none'"></div>
 <div id="modal" onclick="if(event.target===this)this.style.display='none'"><div class="box"><div class="top" id="mtop"></div><pre id="mbody"></pre></div></div>
 <script>
+// 2026-12-02: on some PCs a local network filter cuts larger replies (the tracker hangs ~19 s, then the load fails).
+// Reads (GET) are retried quietly; the reply is read in full here, so a cut-off reply counts as a failure too.
+(()=>{const _f=window.fetch.bind(window),FAST=/^\/api\/(state|version|job|item|tokens|settings|setup-status)\b/,READ_POST=/^\/api\/pack-text\b/;
+ window.fetch=async(url,o={})=>{const u=typeof url==="string"?url:"";const m=((o&&o.method)||"GET").toUpperCase();
+  if(!u.startsWith("/")||!(m==="GET"||READ_POST.test(u)))return _f(url,o);
+  let err;for(let k=0;k<4;k++){const ac=new AbortController();const t=FAST.test(u)&&k<3?setTimeout(()=>ac.abort(),8000):null;
+   try{const r=await _f(url,{...o,signal:ac.signal});const b=await r.arrayBuffer();if(t)clearTimeout(t);
+    return new Response(b,{status:r.status,statusText:r.statusText,headers:r.headers})}
+   catch(e){if(t)clearTimeout(t);err=e;await new Promise(z=>setTimeout(z,300*(k+1)))}}
+  throw err}})();
 const MC={"Assigned":"var(--assigned)","Working on it":"var(--working)","Waiting for Review":"var(--review)","Needs Revision":"var(--revision)","On-Hold":"var(--hold)","Stuck":"var(--stuck)","Approved":"var(--approved)"};
 const CC={"Claude working on it":"#FCE4D6","Claude is done":"#C6EFCE","Revision needed":"#F4B6C2","Not started":"#F2F2F2"};
 const NOT_POSTED=["Assigned","Working on it","Needs Revision"];
@@ -1195,11 +1206,13 @@ function postCard(i,ns,post){const m=ns.match(/Upload (\d+) images?/),n=m?+m[1]:
  const cpb=f=>`<button class="cpb${f.state==="same"?" same":""}" onclick="event.stopPropagation();copyPack(${sid},${esc(JSON.stringify(f.name))},this)" title="${f.state==="same"?"No change in this revision - no need to paste. ":f.state==="changed"?`Changed in this revision (${f.lines} lines). `:""}Copy ${esc(f.name)} (${f.kb} KB) to paste into the CMS">Copy ${esc(f.label)}${f.state==="changed"||f.state==="new"?" •":""}</button>`;
  const copies=files.filter(main).map(cpb).join("");
  const more=files.filter(f=>!main(f)).map(cpb).join("");   // no Copy note / Copy page URL (user, 2026-12-02)
+ // image batches (2026-12-02): the images are in assets now - list the files of each batch of 8, tick when uploaded
+ const bt=(pk&&pk.batches)||[],imgs=bt.length?`<div class="pbt"><div class="pbt-h">Images in ${esc(pk.img_dir||"assets/webp")} · ${bt.filter(b=>b.done).length}/${bt.length} batches uploaded <button class="ghost" onclick="event.stopPropagation();openF(${sid},'batch:${esc(bt[0].name)}')" title="Open the image folder">Open images folder</button></div>${bt.map((b,k)=>`<label class="pbt-r${b.done?" done":""}" onclick="event.stopPropagation()"><input type="checkbox" ${b.done?"checked":""} onchange="tickBatch(${sid},'${esc(b.name)}',this.checked)"><b>${k+1}</b><span title="${esc((b.files||[]).join("\n"))}">${esc((b.files||[]).join(", ")||b.count+" images")}</span></label>`).join("")}</div>`:"";
  // 2026-11-19 #3: one line + one fold (copy buttons, Preview, Upload pack, meta / note) - rows were ~200px tall
  return `<div class="pc pcc" title="${esc(ns)}"><div class="pc-top"><div class="pc-s">${head}${postOn(i)?` <span class="pc-on2">· on ${esc(postOn(i))}</span>`:""}</div>${post}</div>
  <div class="pc-mon" title="Mark as posted only marks it in the tracker. The tracker reads monday but never changes it.">↳ then set monday to <b>Waiting for Review</b> yourself</div>
  <details class="pcx" onclick="event.stopPropagation()"><summary>Copy · Preview · Upload pack</summary><div class="cps">${copies}<button class="ghost" onclick="event.stopPropagation();openF(${sid},'preview')" title="Open the page (preview.html) in your browser">Preview</button><button class="ghost" onclick="event.stopPropagation();openF(${sid},'topost')" title="Open the project folder: images in assets, paste files in cms-fields, note in ready-for-review.txt">Upload pack</button></div>
- ${more?`<div class="cps">${more}</div>`:""}</details></div>`}
+ ${more?`<div class="cps">${more}</div>`:""}${imgs}</details></div>`}
 async function copyPack(sid,name,btn){
  const get=()=>fetch("/api/pack-text",{method:"POST",body:JSON.stringify({sid,name})}).then(r=>r.json()).then(j=>{if(!j.ok)throw new Error(j.error);return j.text});
  const done=ok=>{const t=btn.textContent;btn.classList.add(ok?"ok":"bad");btn.textContent=ok?"Copied ✓":"Copy failed";setTimeout(()=>{btn.textContent=t;btn.classList.remove("ok","bad")},1600)};

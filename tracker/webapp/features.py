@@ -1528,13 +1528,16 @@ def pack_summary(items):
                 if f.is_file() and not f.name.startswith("_") and f.name != "page-url.txt":   # no Copy page URL (user, 2026-12-02)
                     lab = PASTE_LABEL.get(f.suffix.lower()) or f.stem.replace("-", " ").capitalize()
                     files.append({"name": f.name, "label": lab, "kb": round(f.stat().st_size / 1024)})
-        batches = [{"name": b["name"], "count": len(b["files"]), "done": b["name"] in done} for b in p["batches"]]
+        batches = [{"name": b["name"], "count": len(b["files"]), "done": b["name"] in done,
+                    "files": [Path(x).name for x in b["files"]]} for b in p["batches"]]
+        img_dir = next((str(Path(x).parent.as_posix()) for b in p["batches"] for x in b["files"] if "/" in str(x)), "")
         nf, ch = p["note"], p["cms"]   # revision: which CMS fields changed (production.pack, 2026-11-25)
         st = {r["file"]: r for r in ch.get("fields", [])} if ch.get("revision") else {}
         for f in files:
             if f["name"] in st:
                 f["state"], f["lines"] = st[f["name"]]["state"], st[f["name"]].get("lines")
         out[str(i["subitem_id"])] = {"files": files, "note": nf.is_file(), "batches": batches, "cms": ch.get("line") or "",
+                                     "img_dir": img_dir,
                                      "notes": list(split_note(nf.read_text(encoding="utf-8", errors="replace"))) if nf.is_file() else [],
                                      "ba": len(list(p["ba"].glob("*.png"))) if p["ba"].is_dir() else 0}
     return out
