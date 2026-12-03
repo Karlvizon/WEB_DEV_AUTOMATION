@@ -61,6 +61,8 @@ def split(text: str) -> tuple[str, str, str]:
     html = (text[:j_open].rstrip(LF) + LF + text[j_close + len("</script>"):].lstrip(LF)).rstrip(LF)
 
     assert "<script" not in html, "the HTML field still carries a script block"
+    for fn, base in (PROJ.get("cdn_files") or {}).items():   # files uploaded in a later month (revisions) live in that month's folder
+        css, html, js = (part.replace(LOCAL + fn, base + fn) for part in (css, html, js))
     css, html, js = (part.replace(LOCAL, CDN) for part in (css, html, js))
     css = cms_css(css)
     assert html.count("<style>") == 1 and css in html, "the HTML field must carry the CSS in exactly one <style> block"

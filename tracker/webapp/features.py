@@ -1754,7 +1754,7 @@ _OK_CAPS = set("ACTIV HEMI AWD FWD RWD SRT LED SUV SUVS MSRP CDJR GMC RAM USB GP
                "AT4 HD LB CPO VIN APR ADAS RV SXT GTS TPMS NHTSA IIHS II III IV VI HP DOHC SOHC CVT AM PM FAQ FAQS DDC CTA "
                "NAV AKG MOAB DSSV TNGA XSE XLE USA AL GA FL TX CA NY NJ PA MS AZ NV OH MI IL NC SC TN VA KY LA OK AR "
                "GLC GLE GLS GLA GLB CLA CLE EQS EQE EQB MBUX HVAC SEL XRT TRONIC DISTRONIC BRZ STI DNA WRX ZC15 TORSEN BOXER SUBARU IONIQ KONA HTRAC OTA SVM BVM FCA RCCA BCW LFA LKA DAW ROA SEW PDW HBA RSPA PCA SCC XSE XLE JBL DRL "
-               "STX SYNC BLIS FX4 XL AEB FLEXBED DIY MODE".split())
+               "STX SYNC BLIS FX4 XL AEB FLEXBED DIY MODE TFT HDMI LCD HUD LKAS ACC ABS CMBS RDM USB-C SOS".split())
 _OK_CAMEL = re.compile(r"^(my[A-Z]\w*|CarPlay|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|"
                        r"QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|"
                        r"SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|"
@@ -1833,6 +1833,11 @@ def seo_check(folder):
         return [{"lvl": "check", "msg": "No page files found to check (no cms-fields or preview.html)."}], None
     rd = lambda n: (d / n).read_text(encoding="utf-8", errors="ignore").strip() if (d / n).is_file() else None
     title, desc, url = rd("meta-title.txt"), rd("meta-description.txt"), rd("page-url.txt")
+    mt = rd("meta-tags.txt")
+    if mt:   # one file "Meta title: ..." / "Meta description: ..." (2026-12-03: it was not read, so meta looked missing)
+        g = lambda k: next((l.split(":", 1)[1].strip() for l in mt.splitlines() if l.lower().startswith(k)), None)
+        title = title if title is not None else g("meta title")
+        desc = desc if desc is not None else g("meta description")
     if title is None and desc is None:
         if url is not None:   # city pages carry meta files; older MLP packs never had them
             add("check", "No meta title / description files in the pack - make sure the CMS page has both.")
@@ -1874,7 +1879,8 @@ def seo_check(folder):
         if lvl > last + 1:
             jumps.append(f"H{last} -> {t.upper()} \"{txt[:40]}\"")
         last = lvl
-        caps = [m.group(0) for m in re.finditer(r"\b[A-Z][A-Z'’]{2,}\b(?![®™℠])", re.sub(r"\([A-Z][A-Z0-9]{1,6}(?: \d)?\)", "", txt))  # "(FCA)" acronym   # X-MODE® = brand mark, keeps caps
+        caps = [m.group(0) for m in re.finditer(r"\b[A-Z][A-Z'’]{2,}\b(?![®™℠*])", re.sub(r"^[A-Z][A-Z0-9]{1,5}\s*(?:-|–|—|&ndash;|&mdash;)\s+(?=[A-Z])", "",   # "AESA - Automatic ..." = acronym + its meaning (2026-12-03)
+                re.sub(r"\([A-Z][A-Z0-9]{1,6}(?: \d)?\)", "", txt)))  # "(FCA)" acronym   # X-MODE® = brand mark, keeps caps
                 if re.sub("['’]", "", m.group(0)) not in _OK_CAPS]
         if caps:
             caps_h.append(f"{t.upper()} \"{txt[:45]}\"")
@@ -1918,7 +1924,7 @@ def _page_text(folder):
     src = page.read_text(encoding="utf-8", errors="ignore")
     src = re.sub(r"<(script|style)\b.*?</\1\s*>", " ", src, flags=re.S | re.I)
     txt = _h.unescape(re.sub(r"<br\s*/?>", " ", re.sub(r"<(?!br)[^>]+>", " ", src, flags=re.I), flags=re.I))
-    extra = " ".join((d / n).read_text(encoding="utf-8", errors="ignore") for n in ("page-url.txt", "meta-title.txt", "meta-description.txt")
+    extra = " ".join((d / n).read_text(encoding="utf-8", errors="ignore") for n in ("page-url.txt", "meta-title.txt", "meta-description.txt", "meta-tags.txt")
                      if (d / n).is_file())
     return _norm_q(txt + " " + extra)
 
@@ -1954,7 +1960,7 @@ def _qa_points(raw):
     sys.path.insert(0, str(HERE))
     from production import split_points  # noqa: E402
     pts, _ps = split_points(raw)
-    nums = len(re.findall(r"(?:^|\s)\d{1,2}\.\s+[A-Z]", raw))
+    nums = len(re.findall(r"(?:^|\s)\d{1,2}\.\s*[A-Z]", raw))
     off = max(0, len(pts) - nums) if nums else 0
     return [(n, re.sub(r"\s+", " ", pt).strip()) for n, pt in enumerate(pts, 1 - off)]
 
@@ -1973,7 +1979,7 @@ def _quote_rx(q, src_city=None):
     return rx
 
 
-def _seo_point(pt, text, heads_text, src_city=None):
+def _seo_point(pt, text, heads_text, src_city=None):   # noqa: C901
     """-> (is_seo, done). SEO = SEO words, or a quoted value that is (or belongs in) a heading, URL or meta title
     ("change this section to "Why Auburn Drivers Choose"" is an H2 change). done = every quoted value is on the page."""
     low = pt.lower()
@@ -1986,7 +1992,14 @@ def _seo_point(pt, text, heads_text, src_city=None):
         return False, None
     if not quotes or not text:
         return True, None
-    return True, all(re.search(rx, text) for rx in rxs)
+    olds = {_norm_q(a) for a, _b in re.findall(r"[\"“]([^\"“”]{2,220})[\"”]\s+(?:to|with|into|->)\s+[\"“]([^\"“”]{2,220})[\"”]", pt)}
+    for q, rx in zip(quotes, rxs):
+        if _norm_q(q) in olds:   # the value QA wants replaced: must be gone (as a whole word)
+            if re.search(r"(?<![\w-])" + re.escape(_norm_q(q)) + r"(?![\w-])", text):
+                return True, False
+        elif not re.search(rx, text):
+            return True, False
+    return True, True
 
 
 def _seo_qa(it, items, text, heads_text):
@@ -1995,7 +2008,8 @@ def _seo_qa(it, items, text, heads_text):
     out = []
     for d in _rev_dirs(it)[:4]:
         raw = (d / "revision.txt").read_text(encoding="utf-8", errors="ignore")
-        if re.search(r"instructions for building the landing page|here is the backend access", raw, re.I):
+        if re.search(r"instructions for building the landing page|here is the backend access|here are the [\w ]{0,40}instructions\b|"
+                     r"please use this template from (?:the )?figma", raw, re.I):   # 2026-12-03: We Buy page briefs
             continue                                   # the build brief, not a QA revision
         src, src_city = None, None
         m = re.search(r"same revision(?:s)? (?:from|as|on) (?:the )?(.+?) (?:city )?page", raw, re.I)
