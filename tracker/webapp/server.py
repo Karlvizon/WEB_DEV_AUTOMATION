@@ -30,7 +30,9 @@ import blogs  # noqa: E402   (Blogs tab, 2026-11-17)
 import buildmemory  # noqa: E402   (Settings > My build memory, 2026-11-19)
 import batch  # noqa: E402   (batch city pages: sample first, then copy, 2026-11-20)
 import lean  # noqa: E402   (leaner Claude runs, same quality, 2026-12-02)
-import seoaudits  # noqa: E402   (SEO audits tab: any dealer's audit sheet -> CMS worklist, 2026-12-09)
+import seoaudits  # noqa: E402
+import creds  # noqa: E402   (CMS logins backup: encrypted, for when monday is down, 2026-12-10)
+import chat  # noqa: E402   (tracker chat: Ask / Do, 2026-12-10)   (SEO audits tab: any dealer's audit sheet -> CMS worklist, 2026-12-09)
 
 
 def roots():
@@ -817,6 +819,8 @@ def run_action(action, sid=None, chain=False):
         return r or {"ok": True, "msg": f"No {sid} blogs could be started"}
     if action not in PROMPTS and action not in ("fix", "fixgroup", "build", "finish", "blog", "batch", "batch-copy", "seoaudit"):
         return {"error": "unknown action"}
+    if action != "refresh" and chat.do_running():   # a Do chat is changing files (2026-12-10)
+        return {"error": "A chat is changing a page right now (Do) - wait for it or press Stop in the chat"}
     if job_state()["proc_running"] or (CHAIN["on"] and not chain and action != "refresh"):
         if action == "blog":
             return {"error": f"a '{JOB['action']}' job is running - build the blog when it is done (or press Stop)"}
@@ -1134,6 +1138,16 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, claude_open(body.get("sid"), body.get("dealer")))
         if u.path == "/api/run":
             return self.send(200, run_action(body.get("action"), body.get("sid")))
+        if u.path == "/api/chat":   # tracker chat (2026-12-10): POST only (Origin checked above) + Host must be this PC
+            if (self.headers.get("Host") or "").split(":")[0] not in ("127.0.0.1", "localhost"):
+                return self.send(403, {"error": "not allowed"})
+            return self.send(200, chat.api(body))
+        if u.path == "/api/ddc-links":   # DDC image links, free matching (2026-12-10): start / status
+            return self.send(200, ddc_api(body))
+        if u.path == "/api/creds":   # CMS logins backup (2026-12-10): POST only (Origin checked above) + Host must be this PC
+            if (self.headers.get("Host") or "").split(":")[0] not in ("127.0.0.1", "localhost"):
+                return self.send(403, {"error": "not allowed"})
+            return self.send(200, creds_api(body))
         if u.path == "/api/seo-audit":   # SEO audits tab: start / tick / verify / open / ticket (2026-12-09)
             return self.send(200, seoaudits.post(body, lambda payload: run_action("seoaudit", json.dumps(payload))))
         if u.path == "/api/settings":
@@ -1200,6 +1214,10 @@ class H(BaseHTTPRequestHandler):
             det = item_detail(body.get("sid"))
             txt = None if det.get("error") else features.pack_text(det.get("folder"), body.get("name"))
             return self.send(200, {"ok": True, "text": txt} if txt is not None else {"error": "file not found in the upload pack"})
+        if u.path == "/api/pack-view":   # View code (2026-12-10): read a paste file in the tracker (+ revision diff)
+            det = item_detail(body.get("sid"))
+            r = None if det.get("error") else features.pack_view(det.get("folder"), body.get("name"))
+            return self.send(200, r or {"error": "file not found in the upload pack"})
         if u.path == "/api/batch-tick":   # "images uploaded" tick per batch folder
             det = item_detail(body.get("sid"))
             if det.get("error"):
@@ -1256,6 +1274,93 @@ class H(BaseHTTPRequestHandler):
 
 
 seoaudits.LOG = log_history
+
+
+CREDS_SYNC = {"running": False, "result": None}
+DDC = {}   # sid -> {"running", "result", "started"}
+
+
+def ddc_api(body):
+    """Image links (any CMS, 2026-12-10): match pasted links to the page's images - by name, then by content (ddc_links.py,
+    no Claude); op "check" = do the image links in the paste files load. Each takes up to a minute."""
+    import ddc_links
+    blog = str(body.get("blog") or "")
+    sid = ("blog:" + blog) if blog else str(body.get("sid") or "")
+    if body.get("op") == "status":
+        return dict(DDC.get(sid) or {}, ok=True)
+    if blog:   # a blog folder (user, 2026-12-10: "put image link in the blogs also"): images/webp + cms.html
+        bp = blogs.blog_path(blog)
+        if not bp or not (bp / "cms.html").is_file():
+            return {"error": "This blog has no cms.html yet - build it first"}
+        det = {"folder": str(bp), "item": {"dealer": "Blog", "mlp": blog}}
+    else:
+        det = item_detail(sid)
+    if det.get("error") or not det.get("folder"):
+        return {"error": "This page has no project folder"}
+    if (DDC.get(sid) or {}).get("running"):
+        return {"error": "Already working on the image links of this page"}
+    is_check = body.get("op") == "check"
+    links = [] if is_check else ddc_links.links_in(str(body.get("text") or ""))
+    if not is_check and not links:
+        return {"error": "No image links found - paste an image link the CMS gave you"}
+    DDC[sid] = {"running": True, "result": None, "started": datetime.now().strftime("%H:%M:%S"), "links": len(links),
+                "what": "check" if is_check else "match"}
+    name = f"{det['item']['dealer']} - {det['item']['mlp']}"
+
+    def go():
+        try:
+            r = dict(ddc_links.check(det["folder"]), kind="check") if is_check else ddc_links.match(det["folder"], "\n".join(links))
+        except Exception as e:
+            r = {"error": f"{'Check' if is_check else 'Matching'} failed ({type(e).__name__}: {str(e)[:120]})"}
+        DDC[sid].update(running=False, result=r)
+        if r.get("ok") and is_check:
+            log_history(f"Image links checked: {name}: {r['loading']}/{r['total']} load" + (f", {len(r['broken'])} broken" if r["broken"] else ""))
+        elif r.get("ok"):
+            log_history(f"Image links: {name}: {r['matched']}/{r['images']} images linked ({r.get('byname', 0)} by name, {r['exact']} exact,"
+                        f" {r['picture']} by picture), {len(r['unsure'])} unsure - no Claude")
+    threading.Thread(target=go, daemon=True).start()
+    return {"ok": True, "msg": "Checking every image link in the code..." if is_check else
+            f"Matching {len(links)} link{'s' if len(links) != 1 else ''} - up to a minute (downloading and comparing)"}
+
+chat.HOOKS.update({
+    "claude": CLAUDE, "tools_do": PROMPTS["start"][1], "job_busy": lambda: bool(job_state()["proc_running"]),
+    "item_detail": item_detail, "dealer_card": features.dealer_card, "log": log_history, "fmc": fmc_cmd(),
+    "usage": getattr(features, "save_claude_usage", None), "kill_tree": plat.kill_tree, "group_kwargs": plat.group_kwargs,
+    "win": plat.IS_WIN,
+    "roots": {"toolkit": str(settings.get("toolkit_root") or ""), "mlp": str(settings.get("mlp_root") or ""),
+              "city": str(settings.get("city_root") or ""), "seo": str(settings.get("seo_root") or "")}})
+
+
+def creds_api(body):
+    """status / get (one dealer's logins) / sync (Update now). Values go only to the tracker page - never logged."""
+    op = str(body.get("op") or "")
+    try:
+        if op == "status":
+            return dict(creds.status(), sync=dict(CREDS_SYNC))
+        if op == "get":
+            return creds.get(str(body.get("item") or ""))
+        if op == "sync":
+            if CREDS_SYNC["running"]:
+                return {"error": "Already updating"}
+            CREDS_SYNC.update(running=True, result=None)
+
+            def go():
+                try:
+                    import refresh_monday as rm
+                    rm.TOKEN = rm.token()
+                    r = creds.sync(rm.gql)
+                except SystemExit:
+                    r = {"error": "monday could not be reached or the token was refused - the old backup is kept"}
+                except Exception as e:
+                    r = {"error": f"Update failed ({type(e).__name__}) - the old backup is kept"}
+                CREDS_SYNC.update(running=False, result=dict(r, at=datetime.now().strftime("%H:%M:%S")))
+                if r.get("ok"):
+                    log_history(f"CMS logins backup updated: {r['logins']} logins, {r['dealers']} dealers")
+            threading.Thread(target=go, daemon=True).start()
+            return {"ok": True, "msg": "Updating the logins backup from monday"}
+    except Exception as e:
+        return {"error": f"The logins backup could not be read ({type(e).__name__})"}
+    return {"error": "unknown request"}
 
 if __name__ == "__main__":
     try:   # tools copied into project folders find the tracker through this pointer

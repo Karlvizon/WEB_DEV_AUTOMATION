@@ -422,7 +422,8 @@ def dealer_links(dealers):
             if sc > score:
                 best, score = v, sc
         if best and score >= 0.6:
-            out[dealer] = {"cms": best.get("cms") or "", "cred": MONDAY.format(board=board, item=best["item"]) if best.get("item") else ""}
+            out[dealer] = {"cms": best.get("cms") or "", "cred": MONDAY.format(board=board, item=best["item"]) if best.get("item") else "",
+                           "item": str(best.get("item") or "")}   # item: the Login button (encrypted backup, creds.py, 2026-12-10)
     return out
 
 

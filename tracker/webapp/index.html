@@ -117,6 +117,19 @@ header .meta{font-size:11.5px;opacity:.7}
 .ctl button:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
 .b-start{background:#1F9D55}.b-stop{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
 .b-stop:hover{background:#C0262D!important}
+.b-ask{background:#6941C6}
+#chatp .cm{max-width:88%;padding:8px 11px;border-radius:12px;margin:6px 0;line-height:1.5;word-wrap:break-word}
+#chatp .cu{margin-left:auto;background:#EEF4FF;color:#1d2430;border-bottom-right-radius:4px}
+#chatp .ca{background:var(--soft,#F8FAFC);border:1px solid var(--line);border-bottom-left-radius:4px}
+html[data-theme="dark"] #chatp .cu{background:#232A4D;color:#E4E7EC}
+#chatp .ca p{margin:0 0 6px}#chatp .ca p:last-child{margin:0}#chatp .ca ul{margin:4px 0 6px 18px;padding:0}
+#chatp code{background:var(--line);border-radius:4px;padding:0 4px;font:12px Consolas,monospace}
+#chatp pre{background:#0f1720;color:#e6edf3;border-radius:8px;padding:8px 10px;overflow:auto;font:12px/1.45 Consolas,monospace;margin:6px 0}
+#chatp .cmeta{font-size:11px;color:var(--muted);margin-top:4px}
+#chatp .mode button{border:1px solid var(--line);background:transparent;color:inherit;padding:3px 11px;font-size:12px;font-weight:700;cursor:pointer}
+#chatp .mode button:first-child{border-radius:999px 0 0 999px}#chatp .mode button:last-child{border-radius:0 999px 999px 0}
+#chatp .mode button.on{background:var(--navy);color:#fff;border-color:var(--navy)}#chatp .mode button.on.do{background:#B42318;border-color:#B42318}
+#chatp .mode button:disabled{opacity:.4;cursor:not-allowed}
 #job{background:rgba(255,255,255,.12);border-radius:999px;padding:6px 12px}
 .tiles{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;padding:18px 24px 6px}
 @media (max-width:1150px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -813,6 +826,12 @@ html[data-theme="dark"] #tabs input{background:#111827 url("data:image/svg+xml,%
 .nshead{margin:12px 0 8px;cursor:pointer;user-select:none}
 .nshead:hover{color:var(--accent,#175CD3)}
 .tabtools .sbtn.alt{margin-left:6px}
+.pptab{border:1px solid transparent;border-bottom:none;background:transparent;color:inherit;padding:7px 16px;border-radius:8px 8px 0 0;font:inherit;font-weight:600;cursor:pointer;margin-bottom:-1px;opacity:.75}.pptab:hover{opacity:1}#ppbody button[onclick="vcClose()"],#ppbody button[onclick="ddcClose()"],#ppbody button[onclick="chatClose()"],#ppbody button[onclick="credClose()"]{display:none}.pptab.on{border-color:var(--line);background:var(--card,#fff);color:#6941C6;opacity:1}
+/* buttons never spill or break (user, 2026-12-10: "I dont want some buttons overlap or go outside of their place") */
+.bm{flex-wrap:wrap;row-gap:5px}.bm>*{white-space:nowrap;flex:none}
+.bcard h3{flex-wrap:nowrap;align-items:center}.bcard h3>*{white-space:nowrap;flex:none}
+.bcard{min-width:0}.cps{flex-wrap:wrap}.cps>*{white-space:nowrap}
+.bmeta>*{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -832,6 +851,7 @@ html[data-theme="dark"] #tabs input{background:#111827 url("data:image/svg+xml,%
       <button class="b-refresh" id="bRefresh" onclick="refreshNow()" title="Re-read everything from monday now (use it when the tracker looks behind monday)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg><span class="lab">Refresh from monday</span></button>
       <button class="theme" id="bTheme" onclick="cycleTheme()">◐ Auto</button>
      </div></div>
+    <button class="b-ask" id="bAsk" onclick="chatOpen({kind:'general'})" title="Chat with Claude about the tracker, any page or dealer (Ask reads only; open the chat from a page to change it)"><svg width="13" height="12" viewBox="0 0 24 22" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"><path d="M3 3h18v12H9l-5 4v-4H3z"/></svg>Ask Claude</button>
     <button class="b-start" id="bStart" onclick="run('start')" title="Claude Code works the queue: revisions first, then Assigned MLPs"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M1 1l9 5-9 5z" fill="#fff"/></svg>Start</button>
     <button class="b-stop" id="bStop" onclick="run('stop')" title="Stop the automation and halt any running Claude job"><svg width="10" height="10"><rect width="10" height="10" rx="2" fill="#fff"/></svg>Stop</button>
   </div>
@@ -953,7 +973,7 @@ function remind(sids){const n=sids.length;
  toast(`Marked ${n>1?n+" pages":"as"} posted ✓ — now set ${n>1?"them":"it"} to Waiting for Review on monday`,7000)}
 async function vsc(dealer,type){const j=await (await fetch("/api/vscode",{method:"POST",body:JSON.stringify({dealer,type})})).json();toast(j.ok?j.msg:j.error)}
 // CMS + Credentials (2026-11-20): links only, from monday "Dealer Login and Setup" - logins stay on monday
-const dlinks=(dealer,cls="dbtn")=>{const l=((D&&D.state&&D.state.dealer_links)||{})[dealer]||{};const b=(l.cms?`<a class="${cls}" href="${esc(l.cms)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open the dealer's CMS (backend) - link from monday Dealer Login and Setup">CMS</a>`:"")+(l.cred?`<a class="${cls}" href="${esc(l.cred)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open this dealer on monday Dealer Login and Setup - the username and password are there">Credentials</a>`:"");return b?`<span class="dbtns">${b}</span>`:""};
+const dlinks=(dealer,cls="dbtn")=>{const l=((D&&D.state&&D.state.dealer_links)||{})[dealer]||{};const b=(l.cms?`<a class="${cls}" href="${esc(l.cms)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open the dealer's CMS (backend) - link from monday Dealer Login and Setup">CMS</a>`:"")+(l.cred?`<a class="${cls}" href="${esc(l.cred)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open this dealer on monday Dealer Login and Setup - the username and password are there">Credentials</a>`:"")+(l.item?`<a class="${cls}" href="#" onclick="event.preventDefault();event.stopPropagation();credOpen('${esc(l.item)}')" title="Username and password from the encrypted backup on this PC - works when monday is down">Login</a>`:"");return b?`<span class="dbtns">${b}</span>`:""};
 const ccBtn=t=>`<button class="ccb" title="Open this page's folder in VS Code" onclick="event.stopPropagation();openClaude(${esc(JSON.stringify(t))})">${ICON.claude}</button>`;   // 2026-11-19; page folder only since 2026-11-24
 const vsBtn=(d,t)=>`<button class="vs" title="Open this dealer's folder in VS Code" onclick="event.stopPropagation();vsc(${esc(JSON.stringify(d))},'${t||"MLP"}')">VS Code</button>`;
 // "Not started" tab (user, 2026-11-20: "add a new tab for the things that are not yet being worked by claude, I want to see
@@ -1232,8 +1252,48 @@ function postCard(i,ns,post){const m=ns.match(/Upload (\d+) images?/),n=m?+m[1]:
  // 2026-11-19 #3: one line + one fold (copy buttons, Preview, Upload pack, meta / note) - rows were ~200px tall
  return `<div class="pc pcc" title="${esc(ns)}"><div class="pc-top"><div class="pc-s">${head}${postOn(i)?` <span class="pc-on2">· on ${esc(postOn(i))}</span>`:""}</div>${post}</div>
  <div class="pc-mon" title="Mark as posted only marks it in the tracker. The tracker reads monday but never changes it.">↳ then set monday to <b>Waiting for Review</b> yourself</div>
- <details class="pcx" onclick="event.stopPropagation()"><summary>Copy · Preview · Upload pack</summary><div class="cps">${copies}<button class="ghost" onclick="event.stopPropagation();openF(${sid},'preview')" title="Open the page (preview.html) in your browser">Preview</button><button class="ghost" onclick="event.stopPropagation();openF(${sid},'topost')" title="Open the project folder: images in assets, paste files in cms-fields, note in ready-for-review.txt">Upload pack</button></div>
- ${more?`<div class="cps">${more}</div>`:""}${imgs}</details></div>`}
+ <div class="cps" onclick="event.stopPropagation()">${copies}${ppBtns(i,files.length)}<button class="ghost" onclick="event.stopPropagation();openF(${sid},'preview')" title="Open the page (preview.html) in your browser">Preview</button><button class="ghost" onclick="event.stopPropagation();openF(${sid},'topost')" title="Open the project folder: images in assets, paste files in cms-fields, note in ready-for-review.txt">Upload pack</button></div>
+ ${more||imgs?`<details class="pcx" onclick="event.stopPropagation()"><summary>${[imgs?"Images":"",more?"More files":""].filter(Boolean).join(" · ")}</summary>${more?`<div class="cps">${more}</div>`:""}${imgs}</details>`:""}</div>`}
+// View code (user, 2026-12-10: "not just the copy button ... it will also show the code"): read-only - preview.html stays the source
+let VC=null;
+async function vcOpen(sid,files,name){const f=name||(files.find(x=>x.label==="HTML")||files[0]).name;
+ VC={sid,files,name:f,data:null,mode:"all",q:"",hit:0,wrap:false};vcShow();
+ const j=await (await fetch("/api/pack-view",{method:"POST",body:JSON.stringify({sid,name:f})})).json();if(!VC||VC.name!==f)return;
+ if(j.error){toast(j.error,5000);vcClose();return}VC.data=j;if(j.diff&&(j.diff.added||j.diff.removed))VC.mode="changes";vcShow()}
+function vcClose(){VC=null;const el=$("#vcode");if(el)el.remove();document.removeEventListener("keydown",vcKey)}
+function vcKey(e){if(!VC)return;if(e.key==="Escape"){vcClose()}else if(e.key==="Enter"&&document.activeElement&&document.activeElement.id==="vcq"){e.preventDefault();vcJump(e.shiftKey?-1:1)}}
+function vcMark(t,q){if(!q)return esc(t);const lo=t.toLowerCase(),ql=q.toLowerCase();let o="",i=0,k;while((k=lo.indexOf(ql,i))>=0){o+=esc(t.slice(i,k))+"<mark>"+esc(t.slice(k,k+q.length))+"</mark>";i=k+q.length}return o+esc(t.slice(i))}
+function vcRows(){const d=VC.data;if(!d)return[];
+ if(d.diff&&VC.mode!=="plain"){const R=d.diff.rows;if(VC.mode==="all")return R;
+  const keep=new Set();R.forEach((r,i)=>{if(r[0]!==" ")for(let k=Math.max(0,i-3);k<=Math.min(R.length-1,i+3);k++)keep.add(k)});
+  const out=[];let last=-1;[...keep].sort((a,b)=>a-b).forEach(i=>{if(last>=0&&i>last+1)out.push(["…",null,null,`${i-last-1} unchanged lines`]);out.push(R[i]);last=i});return out}
+ return d.text.split("\n").map((t,i)=>[" ",null,i+1,t])}
+function vcShow(){let el=$("#vcode");if(!VC){if(el)el.remove();return}
+ if(!el){el=document.createElement("div");el.id="vcode";el.style.cssText="position:fixed;inset:24px;background:var(--card,#fff);color:inherit;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px #0006;z-index:1000;display:flex;flex-direction:column;overflow:hidden";document.body.appendChild(el);ppAdopt(el,"code");document.addEventListener("keydown",vcKey)}
+ const d=VC.data,df=d&&d.diff,nm=VC.name,cur=VC.files.find(f=>f.name===nm)||{};
+ const tabs=VC.files.length>1?VC.files.map(f=>`<button class="${f.name===nm?"sbtn":"ghost"}" style="padding:3px 10px;font-size:12px" onclick="vcOpen(VC.sid,VC.files,${esc(JSON.stringify(f.name))})">${esc(f.label)}${f.state==="changed"||f.state==="new"?" •":""}</button>`).join(""):"";
+ const modes=df?[["changes","Changes only"],["all","All code + changes"],["plain","Code only"]].map(([m,l])=>`<button class="${VC.mode===m?"sbtn":"ghost"}" style="padding:3px 10px;font-size:12px" onclick="VC.mode='${m}';VC.hit=0;vcShow()">${l}</button>`).join(""):"";
+ const rows=vcRows(),q=VC.q;let hits=0;
+ const body=rows.map(r=>{const tag=r[0],bg=tag==="+"?"background:#D1FADF55":tag==="-"?"background:#FEE4E255":tag==="…"?"background:var(--line)":"";
+  if(tag==="…")return `<tr style="${bg}"><td class="vcn"></td><td class="vcn"></td><td class="vct" style="color:var(--muted);font-style:italic;padding:2px 10px">⋯ ${esc(r[3])}</td></tr>`;
+  const has=q&&r[3].toLowerCase().includes(q.toLowerCase());if(has)hits++;
+  return `<tr style="${bg}"${has?` data-hit="${hits}"`:""}>${df&&VC.mode!=="plain"?`<td class="vcn">${r[1]??""}</td>`:""}<td class="vcn">${r[2]??""}</td><td class="vct">${tag!==" "?`<b style="color:${tag==="+"?"#05603A":"#B42318"}">${tag}</b> `:""}${vcMark(r[3],q)}</td></tr>`}).join("");
+ VC.hits=hits;
+ el.innerHTML=`<style>#vcode .vcn{color:var(--muted);text-align:right;padding:0 8px;user-select:none;vertical-align:top;width:1%;white-space:nowrap;font-size:11px;border-right:1px solid var(--line)}
+  #vcode .vct{padding:0 10px;white-space:${VC.wrap?"pre-wrap":"pre"};word-break:${VC.wrap?"break-all":"normal"}}#vcode table{border-collapse:collapse;font:12.5px/1.55 Consolas,Menlo,monospace;min-width:100%}
+  #vcode mark{background:#FDE272;color:#1d2430;border-radius:2px}#vcode tr.vcon mark{background:#F79009;color:#fff}</style>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line)">
+   <b style="font-size:15px">${esc(nm)}</b><span class="small grey">${d?`${d.lines} lines · ${d.kb} KB · read-only`:"Loading…"}</span>${tabs}
+   ${df?`<span class="small" title="Compared with the version QA last reviewed${df.since?" ("+esc(df.since)+")":""}"><b style="color:#05603A">+${df.added}</b> / <b style="color:#B42318">-${df.removed}</b> lines since QA's last review</span>`:""}
+   <span style="flex:1"></span>${modes}
+   <input id="vcq" placeholder="Find in code" value="${esc(q)}" style="width:180px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:12.5px;background:inherit;color:inherit" oninput="VC.q=this.value;VC.hit=0;vcShow();const i=$('#vcq');i.focus();i.setSelectionRange(i.value.length,i.value.length);if(VC.q)vcJump(1)">
+   ${q?`<span class="small">${hits?`${VC.hit||0}/${hits}`:"no match"}</span><button class="ghost" onclick="vcJump(-1)">↑</button><button class="ghost" onclick="vcJump(1)">↓</button>`:""}
+   <label class="small" style="display:flex;gap:4px;align-items:center"><input type="checkbox" ${VC.wrap?"checked":""} onchange="VC.wrap=this.checked;vcShow()">Wrap</label>
+   <button class="sbtn" onclick="copyPack(VC.sid,VC.name,this)" title="Copy the whole file (not only what is shown) to paste into the CMS">Copy ${esc(cur.label||"")}</button><button class="ghost" onclick="vcClose()">Close</button></div>
+  <div id="vcbody" style="flex:1;overflow:auto">${d?`<table>${body}</table>`:'<div class="small grey" style="padding:14px">Loading the code…</div>'}</div>
+  ${df&&!df.added&&!df.removed?'<div class="small grey" style="padding:6px 14px;border-top:1px solid var(--line)">No change in this file since QA\'s last review - no need to paste it.</div>':""}`}
+function vcJump(dir){if(!VC||!VC.hits)return;VC.hit=((VC.hit||0)+dir-1+VC.hits)%VC.hits+1;const b=$("#vcbody");if(!b)return;b.querySelectorAll("tr.vcon").forEach(r=>r.classList.remove("vcon"));
+ const r=b.querySelector(`tr[data-hit="${VC.hit}"]`);if(r){r.classList.add("vcon");r.scrollIntoView({block:"center"})}const s=[...document.querySelectorAll("#vcode span.small")].find(x=>/\/\d+$|no match/.test(x.textContent));if(s)s.textContent=`${VC.hit}/${VC.hits}`}
 async function copyPack(sid,name,btn){
  const get=()=>fetch("/api/pack-text",{method:"POST",body:JSON.stringify({sid,name})}).then(r=>r.json()).then(j=>{if(!j.ok)throw new Error(j.error);return j.text});
  const done=ok=>{const t=btn.textContent;btn.classList.add(ok?"ok":"bad");btn.textContent=ok?"Copied ✓":"Copy failed";setTimeout(()=>{btn.textContent=t;btn.classList.remove("ok","bad")},1600)};
@@ -1547,6 +1607,7 @@ async function openItem(sid,keep){
     :isPending(i)?`<button class="pbtn green" onclick="startNow(${sid})" title="Claude builds this page now, then stops">Start now</button>`
     :post&&!isPosted(i)?`${d.to_post?`<button class="pbtn" onclick="openF(${sid},'topost')">Open upload pack</button>`:""}<button class="pbtn green" onclick="markPosted(${sid},true)">Mark as posted</button>`:"";
    const L=[d.folder?`<button class="lk" onclick="openF(${sid},'preview')" title="Open the page (preview.html) in your browser">Preview</button>`:"",
+    `<button class="lk" onclick="ppOpen(${sid},'chat')" title="Chat with Claude about this page: ask questions, or switch to Do to change it">Chat</button>`,
     d.folder?`<button class="lk" onclick="openF(${sid},'folder')">Open folder</button>`:"",
     d.to_post&&!(post&&!isPosted(i))?`<button class="lk" onclick="openF(${sid},'topost')">Upload pack</button>`:"",
     post&&isPosted(i)?`<button class="lk" onclick="markPosted(${sid},false)">Undo posted</button>`:"",
@@ -1603,11 +1664,43 @@ const HOWTO=[
 <li><b>Fix it now</b> (red, on a revision) - fixes just that revision: every QA point, QA check, Final mobile check, before/after images, upload pack, note.</li>
 <li><b>&gt;_ icon</b> (on every page row) or <b>Open in VS Code</b> - opens that page's own folder in VS Code (not the dealer folder). A page that isn't built yet has no folder, so you get a message instead.</li></ul>
 <p>Only one Claude job runs at a time. Near your Claude limit (90%) the tracker asks before starting.</p>`],
+["Chat with Claude",`<ul>
+<li><b>Ask Claude</b> (top bar) is the tracker-wide chat: ask about any page, dealer, blog or SEO audit, e.g. <i>Which pages are late?</i></li>
+<li><b>Chat</b> on a page (page panel) or a dealer (dealer card) opens a chat that already knows that page: its status, QA's newest comment and Claude's notes.</li>
+<li><b>Ask</b> only reads and answers. It works while a Start run is going. <b>Do</b> lets Claude change that page's files, then it runs the page checks and rebuilds the upload pack, like a Fix run. Do waits while a Start / Fix run is going, and Start waits while a Do chat runs.</li>
+<li>Follow-up messages continue the same conversation. Old chats stay in the list at the top of the chat. Paste a screenshot with Ctrl+V.</li>
+<li>Each reply shows the steps Claude took and the tokens it used. Claude never changes monday, contacts anyone or posts anything.</li></ul>`],
+["Image links: copy all at once",`<p>After you upload a page's images, <b>Image links</b> (on the page's row) puts the CMS links into the code and checks that every image loads. Free - no Claude. It works on every CMS:</p><ul>
+<li><b>Dealer Inspire / WordPress</b> keep your file names: paste <b>one</b> link of an image you uploaded and press <b>Match links</b>. The tracker tries that folder (e.g. <i>uploads/2026/12/</i>) for every image, also WordPress's <i>-1 / -2 / -scaled</i> names when a name was taken.</li>
+<li><b>Dealer.com (DDC)</b> renames every image: import all the links with the bookmark below - each is matched to its image by picture.</li>
+<li><b>Check links</b> opens every image link in the code and lists the ones that do not load (not uploaded, wrong month, renamed). Nothing is changed.</li>
+<li>Every link is downloaded and compared with the page's own image before it is used. An image with the same name but a different picture (an older upload) is listed, never used.</li></ul>
+<p><b>Set up the Copy image links bookmark (once per browser)</b></p><ol>
+<li>Show the bookmarks bar: <b>Ctrl+Shift+B</b> (Brave, Chrome and Edge).</li>
+<li>Easiest: open <b>Image links</b> on any page, open <i>First time?</i> and <b>drag the purple Copy image links button</b> onto the bookmarks bar.</li>
+<li>If dragging does not work: click <button class="ghost" onclick="ddcBmCopy()">Copy the bookmark code</button>, press <b>Ctrl+Shift+O</b> (bookmarks manager), click <b>⋮</b> → <b>Add new bookmark</b>, name it <i>Copy image links</i>, paste the code as the <b>URL</b>, save it in the <b>Bookmarks bar</b> folder.</li>
+<li>Already have the old <i>Copy DDC links</i> bookmark? It still works on Dealer.com - replace it with this one to use it on WordPress too.</li>
+<li>Do not paste the code into the address bar - the browser removes the <i>javascript:</i> part there.</li></ol>
+<p><b>Use it</b></p><ol>
+<li>Upload the page's images.</li>
+<li>Open the Media Library: on <b>Dealer.com</b> the page's folder; on <b>Dealer Inspire / WordPress</b> <i>Media → Library</i>. Use <b>grid view</b>, show everything on one page and scroll to the bottom once so all thumbnails load.</li>
+<li>Click <b>Copy image links</b>. A popup says how many were copied. (WordPress thumbnails end in -300x169 etc. - the bookmark removes that, so you get the full images.)</li>
+<li>In the tracker click <b>Image links</b> on the page's row → <b>Import from clipboard</b>. Allow the clipboard if the browser asks.</li>
+<li>The panel shows how many images got their link, and the link check. Then <b>View code</b> and paste the code into the CMS as usual.</li></ol>
+<p><b>Good to know</b></p><ul>
+<li>Order does not matter, and extra links (other pages' images) are ignored.</li>
+<li><i>No CMS image links found</i>: you are in list view or the thumbnails have not loaded - switch to grid view, scroll down, click again.</li>
+<li>Nothing happens on click (Brave): click the Brave lion icon, turn Shields off for that site, click again.</li>
+<li>Import says the clipboard is blocked: click in the box, press Ctrl+V, then <b>Match links</b>.</li>
+<li>Another CMS that renames images: the matching works with any links; tell Claude the CMS so the bookmark learns its links.</li></ul>`],
+
 ["Posting a page",`<ol>
-<li>On a Ready to post row, open <b>Copy · Preview · Upload pack</b>.</li>
+<li>A Ready to post row shows all its buttons: <b>Copy HTML / CSS / JS</b>, <b>View code</b>, <b>Image links</b>, <b>Chat</b>, <b>Login</b>, <b>Preview</b>, <b>Upload pack</b>. View code, Image links, Chat and Login open one side panel for that page with tabs - click another tab to switch, no need to close first. Esc closes it.</li>
 <li>On a <b>revision</b> the row says which CMS fields changed, e.g. <i>paste CSS (HTML, JS no change)</i>. Changed fields have a • on their Copy button; unchanged ones are faded - no need to paste them. The same "CMS: ..." line is in Claude's revision note and the pack's README.</li>
 <li><b>Upload pack</b> opens the project folder: upload the images from assets (up to 8 at a time), paste the files from cms-fields, post ready-for-review.txt on monday. If an image fails, delete the half-made entry first, then upload it alone.</li>
 <li><b>Copy HTML / CSS / JS</b> and paste each into the CMS field with the same name. <b>Preview</b> shows the page as built.</li>
+<li><b>Image links:</b> after uploading the images, click <b>Image links</b> - paste one uploaded link (Dealer Inspire / WordPress) or import them all with the <b>Copy image links</b> bookmark (DDC), and <b>Check links</b> to see that every image loads (see <i>Image links: copy all at once</i>).</li>
+<li><b>View code</b> shows the code itself (read-only) with line numbers and <i>Find in code</i>. On a revision it opens on <i>Changes only</i>: green lines were added and red lines removed since QA's last review. Esc closes it.</li>
 
 <li>Press <b>Mark as posted</b>, then change the status on monday to <i>Waiting for Review</i>. The tracker never changes monday.</li></ol>`],
 ["Revisions from QA",`<ul>
@@ -1622,7 +1715,7 @@ const HOWTO=[
 <li>Copy the file back into the CMS and press <i>Posted</i> on the row. Posted pages fold away under <i>Posted</i>.</li></ul>`],
 ["The page panel (click any page)",`<ul>
 <li>At the top: the monday and Claude status, <b>one main button</b> (what to do next) and small links (Preview, Open folder, Upload pack, Claude Code, VS Code, Live page, monday).</li>
-<li><b>CMS</b> and <b>Credentials</b> (next to the dealer name here, on every dealer row and in the dealer card): <i>CMS</i> opens the dealer's backend, <i>Credentials</i> opens the dealer on monday's <i>Dealer Login and Setup</i> board, where the username and password are. Logins are not stored in the tracker. No button = the dealer is not on that board.</li>
+<li><b>CMS</b> and <b>Credentials</b> (next to the dealer name here, on every dealer row and in the dealer card): <i>CMS</i> opens the dealer's backend, <i>Credentials</i> opens the dealer on monday's <i>Dealer Login and Setup</i> board, where the username and password are. <i>Login</i> shows the username and password from an encrypted backup on this PC, so it works when monday is down (Settings &gt; CMS logins backup). No button = the dealer is not on that board.</li>
 <li><b>Your notes</b> - only you write here; Claude never touches it.</li>
 <li><b>Claude's notes</b> - newest first. <b style="color:#B54708">Decided:</b> = a choice Claude made by the QA rules; <b style="color:#027A48">Revision done</b> = what changed; <b style="color:#B42318">BLOCKER</b> = Claude needs something from you. Older notes are folded.</li></ul>`],
 ["The header: what the chips mean",`<ul>
@@ -1666,6 +1759,164 @@ const HOWTO=[
 <li>You can also ask Claude in VS Code: <i>summary</i> gives your shift's monday work; <i>start</i> / <i>stop</i> work there too.</li></ul>`]];
 const howtoBox=()=>`<div class="sbox howto"><h2>How to use</h2><p class="hint">The tracker in plain words. Click a topic to open it.</p>
  ${HOWTO.map(([t,b],n)=>`<details class="ht"${n===0?" open":""}><summary>${t}</summary><div class="htb">${b}</div></details>`).join("")}</div>`;
+// Copy image links bookmark (user, 2026-12-10): one click on the CMS Media Library (Dealer.com, WordPress / Dealer Inspire) copies every image link
+const DDC_BM="javascript:(()=>{const re=/(?:https?:)?\\/\\/[^\\s\"'<>()\\\\,]+?\\.(?:webp|jpe?g|png|gif|avif)/gi,ok=/pictures\\.dealer\\.com\\/|\\/uploads\\/\\d{4}\\/\\d{2}\\//i,s=new Set();const add=u=>{if(u.startsWith('//'))u='https:'+u;if(!ok.test(u))return;if(!/pictures\\.dealer\\.com/i.test(u))u=u.replace(/-\\d{2,5}x\\d{2,5}(?=\\.\\w+$)/,'');s.add(u)};const grab=d=>{try{(d.documentElement.outerHTML.match(re)||[]).forEach(add);d.querySelectorAll('input,textarea').forEach(i=>(String(i.value).match(re)||[]).forEach(add));d.querySelectorAll('iframe').forEach(f=>{try{grab(f.contentDocument)}catch(e){}})}catch(e){}};grab(document);if(!s.size){alert('No CMS image links found on this page - open the Media Library (Dealer.com folder or WordPress Media, grid view)');return}const a=document.createElement('textarea');a.value=[...s].join('\\n');document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();alert(s.size+' image links copied - in the tracker: Image links > Import from clipboard')})();";
+function ddcBmCopy(){navigator.clipboard.writeText(DDC_BM).then(()=>toast("Bookmark code copied - paste it as the bookmark's URL",6000),()=>toast("Could not copy - drag the Copy image links button to the bookmarks bar instead",6000))}
+function ddcBmLink(){return `<a href="${esc(DDC_BM)}" class="sbtn" style="text-decoration:none;cursor:grab" onclick="event.preventDefault();toast('Drag this button to your bookmarks bar (do not click it here)',6000)" title="Drag me to the bookmarks bar">Copy image links</a>`}
+// Page panel (user, 2026-12-10: "re organize the buttons ... you need to close this to open this"): one side panel per page,
+// tabs Code / Image links / Chat / Login - switching tabs instead of panels covering each other
+let PP=null;const PP_ORIG={};
+function ppInfo(sid){const it=((D.state||{}).items||[]).find(i=>i.subitem_id==sid)||{},pk=(D.packs||{})[String(sid)],l=((D.state&&D.state.dealer_links)||{})[it.dealer]||{};
+ return {sid,mlp:it.mlp||"",dealer:it.dealer||"",name:(it.dealer||"")+" - "+(it.mlp||""),files:pk?pk.files.map(f=>({name:f.name,label:f.label,state:f.state||""})):[],ddc:/^DDC/i.test(it.platform||""),cred:l.item||""}}
+function ppTabs(){const t=[];if(PP.files.length)t.push(["code","Code"]);if(PP.files.length)t.push(["ddc","Image links"]);t.push(["chat","Chat"]);if(PP.cred)t.push(["cred","Login"]);return t}
+function ppBtns(i,hasFiles){const sid=i.subitem_id,b=(k,l,t)=>`<button class="ghost" onclick="event.stopPropagation();ppOpen(${sid},'${k}')" title="${t}">${l}</button>`;
+ const l=((D.state&&D.state.dealer_links)||{})[i.dealer]||{};
+ return (hasFiles?b("code","View code","Read the code here before you copy it - on a revision, see exactly which lines changed"):"")+(hasFiles?b("ddc","Image links","Put the CMS image links into the code (paste one link, or import them all with the bookmark) and check that every image loads - free, no Claude"):"")+b("chat","Chat","Chat with Claude about this page")+(l.item?b("cred","Login","CMS username and password from the encrypted backup"):"")}
+function ppOpen(sid,tab){ppClose();PP=Object.assign(ppInfo(sid),{cur:null});
+ const el=document.createElement("div");el.id="pp";el.style.cssText="position:fixed;right:0;top:0;bottom:0;width:min(860px,100vw);background:var(--card,#fff);color:inherit;border-left:1px solid var(--line);box-shadow:-10px 0 30px #0004;z-index:950;display:flex;flex-direction:column";
+ el.innerHTML=`<div id="pphead" style="padding:10px 14px 0;border-bottom:1px solid var(--line)"></div><div id="ppbody" style="flex:1;min-height:0;position:relative"></div>`;document.body.appendChild(el);
+ ppTab(ppTabs().some(t=>t[0]===tab)?tab:ppTabs()[0][0])}
+function ppHead(){const h=$("#pphead");if(!h||!PP)return;
+ h.innerHTML=`<div style="display:flex;gap:8px;align-items:center"><div style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(PP.mlp)}</b> <span class="small grey">${esc(PP.dealer)}</span></div><button class="ghost" onclick="ppClose()" title="Close (Esc)">Close</button></div>
+ <div style="display:flex;gap:4px;margin-top:8px">${ppTabs().map(([k,l])=>`<button class="pptab${PP.cur===k?" on":""}" onclick="ppTab('${k}')">${l}</button>`).join("")}</div>`}
+function ppCloseCur(){if(!PP||!PP.cur)return;const k=PP.cur;PP.cur=null;PP_ORIG[k]()}
+function ppTab(k){if(!PP||PP.cur===k)return;ppCloseCur();PP.cur=k;ppHead();const b=$("#ppbody");if(b)b.innerHTML="";
+ if(k==="code")vcOpen(PP.sid,PP.files);else if(k==="ddc")ddcOpen(PP.sid,PP.name);else if(k==="chat")chatOpen({kind:"page",sid:PP.sid});else if(k==="cred")credOpen(PP.cred)}
+function ppClose(){if(!PP)return;ppCloseCur();PP=null;const el=$("#pp");if(el)el.remove()}
+function ppAdopt(el,k){if(!PP)return;if(PP.cur!==k){ppClose();return}const b=$("#ppbody");if(!b)return;b.appendChild(el);
+ Object.assign(el.style,{position:"absolute",inset:"0",top:"0",right:"0",bottom:"0",left:"0",width:"auto",maxHeight:"none",boxShadow:"none",border:"none",borderRadius:"0",zIndex:"auto"})}
+// a panel's own Close (or Esc) closes the whole page panel
+for(const [k,f] of [["code","vcClose"],["ddc","ddcClose"],["chat","chatClose"],["cred","credClose"]]){const o=window[f];PP_ORIG[k]=o;window[f]=function(){o.apply(this,arguments);if(PP&&PP.cur===k){PP.cur=null;ppClose()}}}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&PP)ppClose()});
+// Image links (user, 2026-12-10: "do all of it"): every CMS. DDC = links matched by picture; Dealer Inspire / WordPress =
+// matched by name (one pasted link is enough: its folder is tried for every image, with WordPress's -1 / -2 / -scaled names).
+// Every link is downloaded and compared with the page's own image first. "Check links" = do the code's image links load.
+let DDCP=null,DDC_T=null;
+function ddcKey(){return DDCP&&DDCP.blog?{blog:DDCP.blog}:{sid:DDCP&&DDCP.sid}}
+function ddcOpenBlog(blog,title,cms){ppClose();DDCP={blog,name:title,res:null,running:false,ddc:/DDC|dealer\.com/i.test(cms||""),cms:cms||""};ddcShow();ddcPoll()}
+function ddcOpen(sid,name){const it=((D.state||{}).items||[]).find(i=>i.subitem_id==sid)||{};
+ DDCP={sid,name,res:null,running:false,ddc:/^DDC/i.test(it.platform||""),cms:it.platform||""};ddcShow();ddcPoll()}
+function ddcClose(){DDCP=null;clearTimeout(DDC_T);const el=$("#ddcp");if(el)el.remove()}
+async function ddcPoll(){if(!DDCP)return;const j=await (await fetch("/api/ddc-links",{method:"POST",body:JSON.stringify(Object.assign({op:"status"},ddcKey()))})).json();if(!DDCP)return;
+ const was=DDCP.running;DDCP.running=!!j.running;DDCP.what=j.what;DDCP.res=j.result||DDCP.res;DDCP.started=j.started;ddcShow();
+ if(j.running)DDC_T=setTimeout(ddcPoll,2000);else if(was){load();const r=j.result||{};
+  toast(!r.ok?r.error||"Done":r.kind==="check"?`${r.loading}/${r.total} image links load`:`Image links: ${r.matched}/${r.images} images linked`,6000)}}
+async function ddcImport(){let t="";try{t=await navigator.clipboard.readText()}catch(e){toast("The browser blocked reading the clipboard - click in the box, press Ctrl+V, then Match links",7000);return}
+ const n=(t.match(/https?:\/\/\S+?\.(?:webp|jpe?g|png|gif|avif)/gi)||[]).length;if(!n){toast("No image links in the clipboard - click Copy image links on the CMS Media Library first",7000);return}
+ const el=$("#ddctext");if(el)el.value=t;toast(n+" links imported - matching...",4000);ddcGo()}
+async function ddcGo(){const t=$("#ddctext"),text=t&&t.value||"";const j=await (await fetch("/api/ddc-links",{method:"POST",body:JSON.stringify(Object.assign({text},ddcKey()))})).json();
+ if(j.error){toast(j.error,6000);return}toast(j.msg,5000);DDCP.res=null;ddcPoll()}
+async function ddcCheck(){const j=await (await fetch("/api/ddc-links",{method:"POST",body:JSON.stringify(Object.assign({op:"check"},ddcKey()))})).json();
+ if(j.error){toast(j.error,6000);return}toast(j.msg,4000);DDCP.res=null;ddcPoll()}
+function ddcCheckH(c){if(!c)return"";const b=c.broken||[];
+ return `<div style="margin:10px 0 4px"><span class="slv ${b.length||c.local.length?"check":"ok"}">${c.loading}/${c.total} image links load</span>${c.local&&c.local.length?` <span class="small">· ${c.local.length} still a local path (not uploaded yet)</span>`:""}</div>
+  ${b.length?`<div class="small" style="color:#B42318">Broken (${b.length}) - upload these, then paste one of their links here:${b.slice(0,40).map(x=>`<div style="word-break:break-all">${esc(x.url.split("/").pop())} <span class="grey">- ${esc(x.why)}</span></div>`).join("")}${b.length>40?`<div>… and ${b.length-40} more</div>`:""}</div>`:""}`}
+function ddcShow(){let el=$("#ddcp");if(!DDCP){if(el)el.remove();return}
+ if(!el){el=document.createElement("div");el.id="ddcp";el.style.cssText="position:fixed;right:18px;top:70px;width:min(560px,94vw);max-height:84vh;overflow:auto;background:var(--card,#fff);color:inherit;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px #0004;padding:14px;z-index:1000";document.body.appendChild(el);ppAdopt(el,"ddc")}
+ const r=DDCP.res;let h=`<div style="display:flex;gap:8px;align-items:center"><b style="flex:1">Image links: ${esc(DDCP.name)}</b><button class="ghost" onclick="ddcClose()">Close</button></div>`;
+ if(DDCP.running)h+=`<div style="margin:12px 0"><span class="slv qa">Working</span> ${DDCP.what==="check"?"Opening every image link in the code…":"Downloading the links and comparing them with the page's images…"} <span class="small">(since ${esc(DDCP.started||"")}, up to a minute)</span></div>`;
+ else if(r&&r.ok&&r.kind==="check")h+=ddcCheckH(r);
+ else if(r&&r.ok){const bad=r.unsure.length+r.failed.length+r.no_link.length+(r.wrong||[]).length;
+  h+=`<div style="margin:10px 0"><span class="slv ${bad?"check":"ok"}">${r.matched}/${r.images} images linked</span> <span class="small">${[r.byname?r.byname+" by name":"",r.exact?r.exact+" exact":"",r.picture?r.picture+" by picture":""].filter(Boolean).join(", ")} · every one checked against the page's image · no Claude</span></div>`;
+  if(r.failed.length)h+=`<div class="small" style="color:#B42318">Could not download ${r.failed.length}: ${r.failed.map(u=>`<div style="word-break:break-all">${esc(u)}</div>`).join("")}</div>`;
+  if(r.wrong&&r.wrong.length)h+=`<div class="small" style="color:#93370D;margin-top:6px"><b>Same name, different picture (${r.wrong.length})</b> - not used: the CMS has another image with that name (maybe an older upload):${r.wrong.slice(0,10).map(u=>`<div style="word-break:break-all"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.split("/").pop())}</a></div>`).join("")}</div>`;
+  if(r.unsure.length)h+=`<div class="small" style="color:#93370D;margin-top:6px"><b>Not sure (${r.unsure.length})</b> - left out, nothing was guessed:${r.unsure.map(x=>`<div style="word-break:break-all"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.url)}</a>${x.closest&&x.closest.length?` - closest: ${esc(x.closest.join(" or "))}`:""}</div>`).join("")}</div>`;
+  if(r.no_link.length)h+=`<div class="small" style="margin-top:6px"><b>Images with no link yet (${r.no_link.length}):</b> ${esc(r.no_link.join(", "))} - upload them${DDCP.ddc?"":" (or they are in another month's folder)"}, then paste one of their links here.</div>`;
+  if(r.extra&&r.extra.length)h+=`<div class="small grey" style="margin-top:6px">${r.extra.length} link(s) are not this page's images - ignored.</div>`;
+  h+=`<div class="small" style="margin-top:8px">${r.packed===true?"The paste file and upload pack are rebuilt. Check with <b>View code</b>, then copy and paste it into the CMS.":esc(String(r.packed||""))}${r.left_in_code&&r.left_in_code.length?` Still a local path in the code: ${esc(r.left_in_code.join(", "))}.`:""}</div>`+ddcCheckH(r.check)}
+ else if(r&&r.error)h+=`<div class="small" style="color:#B42318;margin:8px 0">${esc(r.error)}</div>`;
+ if(!DDCP.running)h+=`<div class="small" style="margin:10px 0 4px">${DDCP.ddc?"Paste the image links DDC gave you after the upload (any order, one per line or all in one block):":`Paste <b>one</b> link of an image you uploaded${DDCP.cms?" to "+esc(DDCP.cms.replace(/\s*\(.*\)/,"")):""} - the tracker finds the others in the same folder (also -1 / -2 / -scaled names). Or import them all with the bookmark:`}</div>
+  <details class="small" style="margin:4px 0 8px"><summary style="cursor:pointer"><b>First time?</b> Set up the Copy image links bookmark</summary><div style="margin:6px 0 0 4px;line-height:1.6">Drag this button to your bookmarks bar: ${ddcBmLink()} &nbsp;or <button class="ghost" onclick="ddcBmCopy()">Copy the bookmark code</button><br>Then open the Media Library (Dealer.com folder, or WordPress <i>Media</i> in grid view, everything on one page), click it, come back here and press <b>Import from clipboard</b>. Full steps: Help → <i>Image links: copy all at once</i>.</div></details>
+  <textarea id="ddctext" spellcheck="false" style="width:100%;height:120px;box-sizing:border-box;font:12px Consolas,monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:inherit;color:inherit" placeholder="${DDCP.ddc?"https://pictures.dealer.com/.../xxxx.webp":"https://di-uploads-....com/<dealer>/uploads/2026/12/<image>.webp"}"></textarea>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><button class="sbtn" onclick="ddcImport()" title="Reads the links you copied with the Copy image links bookmark and matches them right away">Import from clipboard</button><button class="ghost" onclick="ddcGo()">Match links</button><button class="ghost" onclick="ddcCheck()" title="Opens every image link in the code and lists the ones that do not load - nothing is changed">Check links</button><span class="small grey">Free - no Claude. Each link is compared with the page's own image before it is used.</span></div>`;
+ el.innerHTML=h}
+// Tracker chat (user, 2026-12-10: "the conversation in the tracker like a chat bot"): Ask (read-only) / Do (changes the page)
+let CH=null,CH_T=null;
+async function chatPost(b){return (await fetch("/api/chat",{method:"POST",body:JSON.stringify(b)})).json()}
+function chatMd(t){const blocks=String(t||"").split(/```[a-z]*\n?/);return blocks.map((b,k)=>{if(k%2)return `<pre>${esc(b.replace(/\n$/,""))}</pre>`;
+ return b.split(/\n{2,}/).map(par=>{let h=esc(par).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>").replace(/(https?:\/\/[^\s<)]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');
+  const L=h.split("\n");if(L.every(x=>/^\s*([-*•]|\d+\.)\s/.test(x)))return "<ul>"+L.map(x=>"<li>"+x.replace(/^\s*([-*•]|\d+\.)\s/,"")+"</li>").join("")+"</ul>";
+  return "<p>"+L.join("<br>")+"</p>"}).join("")}).join("")}
+async function chatOpen(sc){if(PP&&PP.cur==="chat"&&!(sc.kind==="page"&&sc.sid==PP.sid))ppClose();CH={sc,id:null,data:null,list:[],mode:"ask",imgs:[],draft:""};chatShow();
+ const j=await chatPost(Object.assign({op:"list"},sc));if(!CH)return;if(j.error){toast(j.error,5000);chatClose();return}
+ CH.scope=j.scope;CH.list=j.chats||[];const run=CH.list.find(c=>c.running);if(run||CH.list.length&&CH.sc.kind!=="general"){await chatLoad((run||CH.list[0]).id)}else chatShow()}
+function chatLiveH(live){return `<div class="cm ca">${live.text?chatMd(live.text):'<span class="grey">Thinking…</span>'}<div class="cmeta"><span class="slv qa">${live.mode==="do"?"Doing":"Working"}</span> ${esc(live.activity||"")} · ${live.tools.length} step${live.tools.length===1?"":"s"} <button class="cpy" onclick="chatStop()">Stop</button></div></div>`}
+async function chatLoad(id){if(!CH)return;const j=await chatPost({op:"get",id});if(!CH)return;if(j.error){toast(j.error,4000);return}
+ const first=!CH.data||CH.data.id!==id,same=!first&&CH.data.live&&j.live&&(CH.data.messages||[]).length===(j.messages||[]).length,lw=$("#chatlive");
+ CH.id=id;CH.data=j;
+ if(same&&lw){const h=chatLiveH(j.live);if(h!==lw.dataset.h){const b=$("#chatmsgs"),atEnd=b&&b.scrollHeight-b.scrollTop-b.clientHeight<60;lw.innerHTML=h;lw.dataset.h=h;if(atEnd)b.scrollTop=b.scrollHeight}}   // only the live reply changes - no flicker (2026-12-10)
+ else chatShow(first);clearTimeout(CH_T);if(j.live){CH.wasLive=true;CH_T=setTimeout(()=>chatLoad(id),1200)}
+ else if(CH.wasLive){CH.wasLive=false;const m=(j.messages||[]).slice(-1)[0];if(m&&m.mode==="do")load()}}   // a Do chat changed the page: reload the tracker
+function chatNew(){if(!CH)return;CH.id=null;CH.data=null;clearTimeout(CH_T);chatShow()}
+function chatClose(){if(CH){const t=$("#chatin");if(t)CH.draft=t.value}CH=null;clearTimeout(CH_T);const el=$("#chatp");if(el)el.remove()}
+async function chatSend(){if(!CH)return;const t=$("#chatin"),text=(t&&t.value||"").trim();if(!text&&!CH.imgs.length)return;
+ if(!usageOk("This chat message"))return;
+ if(CH.mode==="do"&&!confirm("Do: Claude will change this page's files and run the page checks (like a Fix run). It uses more tokens. Go ahead?"))return;
+ const body={op:"send",text,mode:CH.mode,images:CH.imgs};if(CH.id)body.id=CH.id;else Object.assign(body,CH.sc);
+ const btn=$("#chatsend");if(btn)btn.disabled=true;const j=await chatPost(body);if(btn)btn.disabled=false;
+ if(j.error){toast(j.error,6000);return}if(t)t.value="";CH.draft="";CH.imgs=[];await chatLoad(j.id);const l=await chatPost(Object.assign({op:"list"},CH.sc));if(CH&&l.chats)CH.list=l.chats}
+async function chatStop(){if(!CH||!CH.id)return;const j=await chatPost({op:"stop",id:CH.id});if(j.error)toast(j.error,4000)}
+async function chatDel(){if(!CH||!CH.id||!confirm("Delete this chat?"))return;const j=await chatPost({op:"delete",id:CH.id});if(j.error){toast(j.error,4000);return}
+ const l=await chatPost(Object.assign({op:"list"},CH.sc));CH.list=l.chats||[];chatNew()}
+function chatPaste(e){const it=[...(e.clipboardData||{}).items||[]].find(x=>x.type&&x.type.startsWith("image/"));if(!it)return;e.preventDefault();
+ const f=it.getAsFile();if(f.size>8e6){toast("That image is too big (8 MB max)",4000);return}const r=new FileReader();r.onload=()=>{CH.imgs.push(r.result);chatThumbs()};r.readAsDataURL(f)}
+function chatThumbs(){const el=$("#chatimgs");if(!el||!CH)return;el.innerHTML=CH.imgs.map((d,k)=>`<span style="position:relative;display:inline-block;margin-right:6px"><img src="${d}" style="height:46px;border-radius:6px;border:1px solid var(--line)"><button class="cpy" style="position:absolute;top:-6px;right:-8px;margin:0;padding:0 6px" onclick="CH.imgs.splice(${k},1);chatThumbs()">×</button></span>`).join("")}
+function chatMode(m){if(!CH)return;CH.mode=m;const t=$("#chatin");if(t)CH.draft=t.value;chatShow()}
+function chatShow(scroll){let el=$("#chatp");if(!CH){if(el)el.remove();return}
+ if(!el){el=document.createElement("div");el.id="chatp";el.style.cssText="position:fixed;right:0;top:0;bottom:0;width:min(520px,100vw);background:var(--card,#fff);color:inherit;border-left:1px solid var(--line);box-shadow:-10px 0 30px #0003;z-index:900;display:flex;flex-direction:column";document.body.appendChild(el);ppAdopt(el,"chat")}
+ const old=$("#chatin");if(old)CH.draft=old.value;const box=$("#chatmsgs"),atEnd=!box||box.scrollHeight-box.scrollTop-box.clientHeight<60;
+ const D=CH.data,sc=(D&&D.scope)||CH.scope||{name:"…",kind:CH.sc.kind},live=D&&D.live,doOk=D?D.do_ok:(sc.kind!=="general"&&!!sc.folder);
+ if(!doOk&&CH.mode==="do")CH.mode="ask";
+ const chats=CH.list||[],tk=x=>x?Math.round(((x.input||0)+(x.output||0)+(x.cache_write||0))/1000)+"k new + "+Math.round((x.cache_read||0)/1000)+"k cached tokens":"";
+ const msgs=(D&&D.messages||[]).map(m=>m.role==="user"
+  ?`<div class="cm cu">${m.mode==="do"?'<span class="slv fix" style="margin-right:6px">Do</span>':""}${esc(m.text).replace(/\n/g,"<br>")}${(m.images||[]).length?`<div class="cmeta">📎 ${m.images.length} screenshot${m.images.length>1?"s":""}</div>`:""}</div>`
+  :`<div class="cm ca">${chatMd(m.text)}<div class="cmeta">${m.stopped?"Stopped · ":""}${(m.tools||[]).length?`<details style="display:inline"><summary style="cursor:pointer;display:inline">${m.tools.length} step${m.tools.length>1?"s":""}</summary><div>${m.tools.map(x=>esc(x)).join("<br>")}</div></details> · `:""}${tk(m.tokens)}${m.cost_usd?` · about $${(+m.cost_usd).toFixed(2)} at API prices`:""}</div></div>`).join("");
+ const liveH=live?`<div id="chatlive">${chatLiveH(live)}</div>`:"";
+ const empty=!D?`<div class="small grey" style="padding:10px 4px">${sc.kind==="general"?"Ask about any page, dealer, blog or SEO audit. Examples: <i>Which pages are late?</i> · <i>What did QA ask for on the Corsair?</i> · <i>What's left on the Wray Ford SEO audit?</i><br><br>To <b>change</b> a page, open the chat from that page (Chat button) and switch to <b>Do</b>.":"Ask about this "+(sc.kind==="dealer"?"dealer":"page")+", or switch to <b>Do</b> to have Claude change it (then it runs the page checks, like a Fix run)."}</div>`:"";
+ el.innerHTML=`<div style="display:flex;gap:8px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)">
+   <div style="flex:1;min-width:0"><div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">💬 ${esc(sc.name||"")}</div>
+   <div class="small grey">${sc.kind==="general"?"Tracker-wide chat":sc.kind==="dealer"?"Dealer chat":"Page chat"} · same model as the Fix runs</div></div>
+   ${chats.length?`<select onchange="this.value?chatLoad(this.value):chatNew()" style="max-width:150px"><option value="">+ New chat</option>${chats.map(c=>`<option value="${c.id}"${CH.id===c.id?" selected":""}>${esc(c.title)} (${esc((c.updated||"").slice(5))})</option>`).join("")}</select>`:""}
+   ${CH.id?`<button class="ghost" onclick="chatNew()" title="Start a new chat">New</button><button class="ghost" onclick="chatDel()" title="Delete this chat">🗑</button>`:""}<button class="ghost" onclick="chatClose()">Close</button></div>
+  <div id="chatmsgs" style="flex:1;overflow:auto;padding:8px 14px">${empty}${msgs}${liveH}</div>
+  <div style="border-top:1px solid var(--line);padding:10px 14px">
+   <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span class="mode" style="display:inline-flex"><button class="${CH.mode==="ask"?"on":""}" onclick="chatMode('ask')" title="Read-only: Claude looks things up and answers. Works while a Start run is going.">Ask</button><button class="${CH.mode==="do"?"on do":""}" ${doOk?"":"disabled"} onclick="chatMode('do')" title="${doOk?"Claude changes this page's files, then runs the page checks (like a Fix run). Waits if a Start / Fix run is going.":"Open the chat from a page or dealer to change it"}">Do</button></span>
+    <span class="small grey" style="flex:1">${CH.mode==="do"?"Changes files in "+esc(sc.folder||"this page's folder"):"Read-only · paste a screenshot with Ctrl+V"}</span>${D&&D.busy_job&&CH.mode==="do"?'<span class="slv check">Run going - Do waits</span>':""}</div>
+   <div id="chatimgs"></div>
+   <div style="display:flex;gap:8px;align-items:flex-end"><textarea id="chatin" rows="3" placeholder="${CH.mode==="do"?"What should Claude change on this page?":"Ask Claude…"}" style="flex:1;resize:vertical;min-height:58px;max-height:200px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:inherit;color:inherit" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();chatSend()}" onpaste="chatPaste(event)" ${live?"disabled":""}></textarea>
+    <button id="chatsend" class="sbtn" onclick="chatSend()" ${live?"disabled":""}>${CH.mode==="do"?"Do it":"Send"}</button></div>
+   <div class="small grey" style="margin-top:4px">Enter sends · Shift+Enter new line · Claude never changes monday or posts anything</div></div>`;
+ const t=$("#chatin");if(t){t.value=CH.draft||"";if(!live)t.focus()}chatThumbs();
+ const b=$("#chatmsgs");if(b&&(scroll||atEnd))b.scrollTop=b.scrollHeight}
+// CMS logins backup (user, 2026-12-10): encrypted copy of monday's Dealer Login logins, for when monday is down (creds.py)
+let CRED=null,CRED_T=null;
+async function credPost(b){return (await fetch("/api/creds",{method:"POST",body:JSON.stringify(b)})).json()}
+async function credBox(q){const el=$("#credbox");if(!el)return;const j=await credPost({op:"status"});if(!$("#credbox"))return;
+ if(j.error){el.textContent=j.error;return}if(!j.supported){el.textContent="Not available on this system (no safe place to keep it).";return}
+ const s=j.sync||{},busy=s.running,res=s.result,ds=(j.dealers||[]),ql=(q||"").toLowerCase();
+ el.innerHTML=`<div class="row" style="margin-top:0"><span class="tok ${j.synced_at?"ok":"bad"}">${j.synced_at?`${j.logins} logins for ${ds.length} dealers - updated ${esc(j.synced_at)}`:"No backup yet"}</span>
+  <button class="sbtn alt" onclick="credSync()" ${busy?"disabled":""}>${busy?"Updating…":"Update now"}</button>${res?`<span class="hint" style="margin:0">${esc(res.error||("Updated at "+res.at))}</span>`:""}</div>
+  ${ds.length?`<div class="row"><input id="credq" placeholder="Find a dealer" value="${esc(q||"")}" oninput="credBox(this.value)" style="flex:1;min-width:220px" autocomplete="off"></div>
+  <div style="max-height:220px;overflow:auto;margin-top:6px">${ds.filter(d=>!ql||d.dealer.toLowerCase().includes(ql)).map(d=>`<div style="display:flex;gap:8px;align-items:center;padding:3px 0;border-top:1px dashed var(--line)"><span style="flex:1">${esc(d.dealer)} <span class="hint" style="margin:0">${esc(d.names.join(", "))}</span></span><button class="cpy" onclick="credOpen('${esc(d.item)}')">Login</button></div>`).join("")}</div>`:""}`;
+ if(q!==undefined){const i=$("#credq");if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
+ if(busy)setTimeout(()=>credBox($("#credq")?$("#credq").value:undefined),2500)}
+async function credSync(){const j=await credPost({op:"sync"});toast(j.ok?j.msg:j.error,4000);setTimeout(()=>credBox(),800)}
+async function credOpen(item){if(PP&&PP.cur==="cred"&&item!==PP.cred)ppClose();const j=await credPost({op:"get",item});if(j.error){toast(j.error,6000);return}CRED=j;credShow()}
+function credClose(){CRED=null;clearTimeout(CRED_T);const el=$("#credpanel");if(el)el.remove()}
+function credCopy(i,k,btn){const v=CRED&&CRED.logins[i]&&CRED.logins[i][k];if(!v)return;navigator.clipboard.writeText(v).then(()=>{btn.textContent="Copied ✓";setTimeout(()=>btn.textContent="Copy",1200)})}
+function credReveal(i,btn){const s=$("#credpw"+i);if(!s)return;const on=s.dataset.on!=="1";s.dataset.on=on?"1":"0";s.textContent=on?CRED.logins[i].password:"••••••••";btn.textContent=on?"Hide":"Show"}
+// WordPress admin has two addresses on Dealer Inspire sites: /wp-admin and /wp/wp-admin (user, 2026-12-10: Mazda of Fort
+// Walton Beach's monday link /wp-admin gave a 404 - Toyota and BMW of Fort Walton Beach use /wp/wp-admin/)
+function wpAlt(u){const m=String(u||"").match(/^(https?:\/\/[^\/]+)(\/wp)?\/wp-admin\/?$/i);return m?m[1]+(m[2]?"/wp-admin/":"/wp/wp-admin/"):""}
+function credShow(){let el=$("#credpanel");if(!CRED){if(el)el.remove();return}
+ if(!el){el=document.createElement("div");el.id="credpanel";el.style.cssText="position:fixed;right:18px;top:70px;width:min(440px,94vw);max-height:80vh;overflow:auto;background:var(--card,#fff);color:inherit;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px #0004;padding:14px;z-index:1000";document.body.appendChild(el);ppAdopt(el,"cred")}
+ const row=(i,label,k,secret)=>{const v=CRED.logins[i][k];if(!v)return"";return `<div style="display:flex;gap:6px;align-items:center;margin:4px 0"><span class="small" style="width:72px;font-weight:700">${label}</span><span ${secret?`id="credpw${i}" data-on="0"`:""} style="flex:1;word-break:break-all;font-family:Consolas,monospace;font-size:12.5px">${secret?"••••••••":esc(v)}</span>${secret?`<button class="cpy" onclick="credReveal(${i},this)">Show</button>`:""}<button class="cpy" onclick="credCopy(${i},'${k}',this)">Copy</button></div>`};
+ el.innerHTML=`<div style="display:flex;gap:8px;align-items:center"><b style="flex:1">${esc(CRED.dealer)}</b><button class="ghost" onclick="credClose()">Close</button></div>
+  <div class="small grey">From the encrypted backup, updated ${esc(CRED.synced_at||"")}. If a login fails, check monday for a newer one.</div>`+
+  CRED.logins.map((l,i)=>`<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><div style="display:flex;gap:6px;align-items:center"><b style="flex:1">${esc(l.name)}</b>${l.status?`<span class="slv ${/work|active|ok|good/i.test(l.status)?"ok":"qa"}">${esc(l.status)}</span>`:""}</div>
+   ${l.link?`<div style="margin:4px 0"><a href="${esc(l.link)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(l.link)}</a>${wpAlt(l.link)?`<div class="small grey">404? Dealer Inspire sites use one of two addresses - try <a href="${esc(wpAlt(l.link))}" target="_blank" rel="noopener">${esc(wpAlt(l.link))}</a> (if it works, fix the Link on monday)</div>`:""}</div>`:""}${row(i,"Username","username")}${row(i,"Password","password",true)}
+   ${l.contacts&&l.contacts.length?`<div class="small grey">Contacts: ${esc(l.contacts.join(" · "))}</div>`:""}${l.notes?`<div class="small grey">Notes: ${esc(l.notes)}</div>`:""}</div>`).join("");
+ clearTimeout(CRED_T);CRED_T=setTimeout(credClose,120000)}   // closes by itself after 2 minutes so a password is not left on screen
 async function settingsView(){
  $("#view").innerHTML='<div id="settings"><div class="sbox">Loading settings…</div></div>';
  S=await (await fetch("/api/settings")).json();SDIRTY=false;const c=S.config;
@@ -1680,6 +1931,10 @@ async function settingsView(){
   <div class="hint" id="musage" style="margin:10px 0 0">monday API use: loading…</div>
   <div class="row"><input type="password" id="newtok" placeholder="Paste a new monday token (profile picture > Developers > My access tokens)" style="flex:1;min-width:260px" autocomplete="off">
    <button class="sbtn" onclick="saveToken()">Save token</button></div>
+ </div>
+ <div class="sbox"><h2>CMS logins backup</h2>
+  <p class="hint">A copy of the logins on monday's <i>Dealer Login and Setup</i> board, so you can still log in to a dealer's CMS when monday is down. It is encrypted with your Windows login (Mac: Keychain) and kept outside the tracker folder, so it is never in a zip, team package or GitHub. Only you on this PC can open it. monday stays the source: the copy updates by itself every 12 hours.</p>
+  <div id="credbox" class="hint">Loading…</div>
  </div>
  <div class="sbox"><h2>Figma connection</h2>
   <p class="hint">The QA check compares each page's spacing with its Figma design. It reads the Figma with your own Figma key: read-only, no Claude tokens. The key is saved only on this PC and only the last 4 characters are ever shown.</p>
@@ -1765,7 +2020,7 @@ async function settingsView(){
   <textarea id="qatext" rows="18" spellcheck="false" oninput="SDIRTY=true" style="font:12.5px/1.5 Consolas,monospace">${esc(S.qa_text)}</textarea>
   <div class="row"><button class="sbtn" onclick="saveQA()">Save QA rules</button></div>
  </div>`;
- settingsNav();$("#settings").querySelectorAll("[data-k]").forEach(e=>e.addEventListener("input",()=>SDIRTY=true));loadBackups();loadUsage();
+ settingsNav();$("#settings").querySelectorAll("[data-k]").forEach(e=>e.addEventListener("input",()=>SDIRTY=true));loadBackups();loadUsage();credBox();
 }
 function shiftEnd(){const a=+$('[data-k="shift_start"]').value,b=+$('[data-k="shift_hours"]').value||0;$("#shiftend").value=hourLabel((a+b)%24)}
 async function spost(url,body){const r=await fetch(url,{method:"POST",body:JSON.stringify(body)});return r.json()}
@@ -1824,7 +2079,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme)
 async function openDealer(name){openSid=null;const d=await (await fetch("/api/dealer?name="+encodeURIComponent(name))).json();
  const link=(u,t)=>u?`<a href="${esc(u)}" target="_blank">${esc(t||u)}</a>`:"-";
  let h=`<div class="hd"><button class="x" onclick="closeItem()">&times;</button><h2>${esc(d.dealer)}</h2><div class="small" style="color:#fff;opacity:.8">${esc(d.platform||"platform unknown")}</div>
-  <div class="btns">${d.cms_url?`<a class="btn" href="${esc(d.cms_url)}" target="_blank" rel="noopener" title="The dealer's CMS (backend)">Open CMS</a>`:""}${d.cred_url?`<a class="btn" href="${esc(d.cred_url)}" target="_blank" rel="noopener" title="monday Dealer Login and Setup - the username and password are there">Credentials</a>`:""}${d.folder?`<button class="btn" onclick="vsc(${esc(JSON.stringify(d.dealer))},'MLP')">MLP folder in VS Code</button>`:""}${d.city_folder?`<button class="btn" onclick="vsc(${esc(JSON.stringify(d.dealer))},'City Page')">City pages in VS Code</button>`:""}</div></div><div class="bd">`;
+  <div class="btns">${d.cms_url?`<a class="btn" href="${esc(d.cms_url)}" target="_blank" rel="noopener" title="The dealer's CMS (backend)">Open CMS</a>`:""}${d.cred_url?`<a class="btn" href="${esc(d.cred_url)}" target="_blank" rel="noopener" title="monday Dealer Login and Setup - the username and password are there">Credentials</a>`:""}${d.cred_item?`<button class="btn" onclick="credOpen('${esc(d.cred_item)}')" title="Username and password from the encrypted backup on this PC - works when monday is down">Login</button>`:""}<button class="btn" onclick='chatOpen({kind:"dealer",dealer:${esc(JSON.stringify(d.dealer))}})' title="Chat with Claude about this dealer">Chat</button>${d.folder?`<button class="btn" onclick="vsc(${esc(JSON.stringify(d.dealer))},'MLP')">MLP folder in VS Code</button>`:""}${d.city_folder?`<button class="btn" onclick="vsc(${esc(JSON.stringify(d.dealer))},'City Page')">City pages in VS Code</button>`:""}</div></div><div class="bd">`;
  h+=`<section><h3>Brand</h3><div class="kv"><b>Fonts</b><div>${d.fonts.length?d.fonts.map(esc).join(", "):"-"}</div>
   <b>Colours</b><div>${d.colours.length?d.colours.map(c=>`<span class="sw"><i style="background:${esc(c)}"></i>${esc(c)}</span>`).join(""):"-"}</div>
   <b>Image URL pattern</b><div>${d.cdn?`${esc(d.cdn)}<button class="cpy" onclick="cp(${esc(JSON.stringify(d.cdn))})">Copy</button>`:"-"}</div>
@@ -1920,7 +2175,14 @@ let BLOGS=null,BFRESH=0,BFILT="all";try{BFILT=localStorage.bfilt||"all"}catch(e)
 // blog status colours (monday blog boards)
 const BSC={"On Hold":"#475467","Published":"var(--approved)","For Web Posting":"var(--revision)","For Galaxy Posting":"#7A5AF8","For Lead Review":"var(--review)","For SEO Review":"var(--review)",
  "SEO Approved":"#0E9384","On Hold":"var(--hold)","Needs Writer Revision":"var(--stuck)","Working - Content":"var(--working)"};
+// Login on the Blogs tab (user, 2026-12-10: "put the log in in the blogs"): dealer names -> encrypted backup item (names only, no secrets)
+let CREDIX=null;
+async function credIndex(){if(CREDIX)return CREDIX;try{const j=await credPost({op:"status"});CREDIX=(j.dealers||[]).map(d=>({item:d.item,k:String(d.dealer||"").toLowerCase().replace(/[^a-z0-9]/g,""),w:credWords(d.dealer)}))}catch(e){CREDIX=[]}return CREDIX}
+// same words in any order, "of"/"the" ignored: "Bridgeton GMC" = "GMC of Bridgeton", "BMW of Fort Walton Beach" = "BMW Fort Walton Beach"
+function credWords(n){return String(n||"").toLowerCase().split(/[^a-z0-9]+/).filter(t=>t&&t!=="of"&&t!=="the").sort().join(" ")}
+function credItemFor(name){if(!CREDIX)return"";const k=String(name||"").toLowerCase().replace(/[^a-z0-9]/g,"");if(!k)return"";const w=credWords(name),x=CREDIX.find(d=>d.k===k)||CREDIX.find(d=>d.w===w)||CREDIX.find(d=>d.k&&(d.k.includes(k)||k.includes(d.k)));return x?x.item:""}
 async function blogsView(){
+ if(!CREDIX)credIndex().then(()=>{if(tab==="blogs")blogsView()});
  if(!BLOGS){$("#view").innerHTML='<div class="small">Reading the blogs folder and monday...</div>';await loadBlogs();if(!BLOGS){$("#view").innerHTML='<div class="card">Could not read the blogs folder.</div>';return}if(tab!=="blogs")return}
  const r=BLOGS,ql=q.toLowerCase(),today=ymd(new Date()),J=s=>esc(JSON.stringify(s));
  const hit=(d,t)=>!ql||(d+" "+t).toLowerCase().includes(ql);
@@ -1943,7 +2205,7 @@ async function blogsView(){
   <div class="bm">${mon(b.monday)}
   <button onclick="blogOpen(${J(b.name)},'vscode')" title="Open this blog's folder as a project in VS Code">VS Code</button>
   ${b.has_preview?`<button onclick="blogOpen(${J(b.name)},'preview')" title="Open preview.html in your browser">Preview</button>`:""}
-  ${b.has_cms?`<button onclick="blogCopy(${J(b.name)},this)" title="Copy cms.html - paste it into the CMS">Copy HTML</button><button onclick="blogCheck(${J(b.name)},${J(b.title)},this)" title="Check cms.html: images load, alt text, links, bold, no H1, no placeholders">Check</button>`:""}</div></div>`;
+  ${b.has_cms?`<button onclick="blogCopy(${J(b.name)},this)" title="Copy cms.html - paste it into the CMS">Copy HTML</button><button onclick="blogCheck(${J(b.name)},${J(b.title)},this)" title="Check cms.html: images load, alt text, links, bold, no H1, no placeholders">Check</button><button onclick="ddcOpenBlog(${J(b.name)},${J(b.title)},${J(b.cms||"")})" title="After uploading the images: paste one uploaded image link (or import them all with the Copy image links bookmark) - the links go into cms.html, each checked against the blog's image. Free, no Claude">Image links</button>`:""}</div></div>`;
  // a blog only on monday (no folder yet)
  const mrow=x=>`<div class="bline${x.turn?" bturn":""}"><a class="bln" href="${esc(x.url)}" target="_blank" rel="noopener" title="Open on monday${x.writer?" · writer: "+esc(x.writer):""}">${esc(x.name)}</a>
   <div class="bmeta">${chip(x.status,x.turn,x.done,x.hold)}${when(x)}${ext(x.doc,"Doc","Open the Google Doc (source)")}${ext(x.live,"Live","Open the live blog")}</div>
@@ -1960,9 +2222,9 @@ async function blogsView(){
   .filter(d=>F==="turn"?d.b.length||d.u.length:F==="built"?d.b.length:F==="hold"?d.b.length||d.oh.length:(!ql||d.b.length||d.u.length||d.p.length||d.oh.length));
  const soon=ymd(new Date(Date.now()+14*864e5));
  const card=d=>{const turn=d.u.filter(x=>x.turn),upAll=d.u.filter(x=>!x.turn),up=ql?upAll:upAll.filter(x=>!x.date||x.date<=soon),later=ql?[]:upAll.filter(x=>x.date&&x.date>soon),MAX=4;
-  return `<div class="bcard" id="bd-${d.no}"><h3><span class="no">${d.no}.</span>${esc(d.name)}${d.monday?`<a class="mlink" href="${esc(d.monday)}" target="_blank" rel="noopener" title="Open ${esc(d.name)}'s blog board on monday">monday ↗</a>`:""}<span class="ct" title="Blogs on monday + built">${d.total}</span></h3>
+  return `<div class="bcard" id="bd-${d.no}"><h3><span class="no">${d.no}.</span>${esc(d.name)}${d.monday?`<a class="mlink" href="${esc(d.monday)}" target="_blank" rel="noopener" title="Open ${esc(d.name)}'s blog board on monday">monday ↗</a>`:""}${credItemFor(d.name)?`<button class="mlink" style="cursor:pointer;background:none;font-family:inherit" onclick="credOpen('${esc(credItemFor(d.name))}')" title="CMS username and password from the encrypted backup on this PC - works when monday is down">Login</button>`:""}<span class="ct" title="Blogs on monday + built">${d.total}</span></h3>
   ${turn.length?`<div class="bsec">Your turn</div>${turn.map(mrow).join("")}`:""}
-  ${d.b.length?`<div class="bsec">Built</div>${d.b.map(built).join("")}`:""}
+  ${d.b.length?`<div class="bsec">Built</div>${d.b.map(b=>built({...b,cms:d.cms})).join("")}`:""}
   ${up.length?`<div class="bsec">Coming up</div>${up.slice(0,ql?99:MAX).map(mrow).join("")}${!ql&&up.length>MAX?`<details class="bmore"><summary>+${up.length-MAX} more in the next 2 weeks</summary>${up.slice(MAX).map(mrow).join("")}</details>`:""}`:""}
   ${later.length?`<details class="bmore"><summary>Later (${later.length}) - after ${esc(fmtDate(soon))}</summary>${later.map(mrow).join("")}</details>`:""}
   ${d.oh.length?`<div class="bsec bhold" title="On Hold on monday - not your turn, Claude does not build these">⏸ On hold (${d.oh.length})</div>${d.oh.map(mrow).join("")}`:""}
@@ -2440,7 +2702,7 @@ const GUIDE=[
   <li><b>Always post your "ready for review" update</b> (use the <b>Copy monday note</b> button). A QA comment after your update = a new revision for Claude.</li>
   <li>QA comments that tag someone else (SEO, content team) are not revisions - the tracker skips them.</li></ul>`],
  ["🔎","Before you post",`<ul><li>Open <b>Preview</b> and look at desktop and phone.</li><li><b>QA ✓ clean</b> = Claude's automatic check passed. QA can still find things - use your eyes.</li>
-  <li><b>Claude's notes</b> say what changed and any "Decided: …" choices Claude made.</li><li>Files are in <b>Copy · Preview · Upload pack</b> (opens the project folder).</li>
+  <li><b>Claude's notes</b> say what changed and any "Decided: …" choices Claude made.</li><li>Files are behind <b>Upload pack</b> on the row (opens the project folder).</li>
   <li>Something looks wrong? Use <b>Fix it now</b>, or the <b>&gt;_</b> icon to open the page in Claude Code and tell Claude.</li></ul>
   <p class="gtip">You can open this guide again with the <b>?</b> button at the top.</p>`]];
 let GSTEP=0;

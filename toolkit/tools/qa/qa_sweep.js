@@ -100,7 +100,7 @@ async function sweep(b, dir) {
         res.mbr = [...new Set((allTxt.match(/\b(4MATIC|PRE-SAFE|DISTRONIC|Apple CarPlay|Android Auto|Burmester|Dolby Atmos)\b(?![\s\u00a0]*\u00ae)/g) || []))];
         res.msrpColon = (allTxt.match(/MSRP at\s*:/gi) || []).length;
         // One Legacy Motors city pages 2026-12-08 (QA: "Change this to Mercedes-AMG"): never a bare "AMG" (text or alt)
-        res.amg = ((allTxt + ' ' + [...wrap.querySelectorAll('img[alt]')].map((i) => i.alt).join(' ')).match(/(?<!Mercedes-)\bAMG\b(?![\s ]*®?[\s ]*(?:Line|Night|wheel|design|body|twin|styling|Performance|Track|Dynamic|\d{2}s))/gi) || []).length; // OEM package/part names (AMG 22s = AMG 22-inch wheels, GLS FWB 2026-12-10) (AMG Line, AMG Night Package, AMG wheels) stay - passed QA on the FWB GLC page
+        res.amg = ((allTxt + ' ' + [...wrap.querySelectorAll('img[alt]')].map((i) => i.alt).join(' ')).match(/(?<!Mercedes-)\bAMG\b(?![\s ]*®?[\s ]*(?:Line|Night|wheel|design|body|twin|styling|Performance|Track|Dynamic|\d{2}s\b))/gi) || []).length; // OEM package/part names (AMG 22s = AMG 22-inch wheels, GLS FWB 2026-12-10) (AMG Line, AMG Night Package, AMG wheels) stay - passed QA on the FWB GLC page
         res.fnum = discs.filter((d) => /^\*\s*\d+\.\s/.test(d)).map((d) => d.slice(0, 40));
       }
       // MOBILE QA points (user 2026-11-13: "specially in mobile preview since we always have a revision in that part")

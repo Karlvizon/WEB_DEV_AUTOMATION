@@ -474,6 +474,14 @@ def main():
     # at most once a day: a dealer that is not on the Dealer Login board (e.g. Dalton Toyota) would otherwise re-trigger it
     if "links" not in cmsf or (cmsf.get("checked_at") != date.today().isoformat() and any(norm(i["dealer"]) not in known for i in items)):
         print(f"  CMS list refreshed ({refresh_cms()} dealers) - a dealer was missing")
+    # CMS logins backup (2026-12-10): encrypted copy for when monday is down - at most every 12 hours, counts only in the log
+    try:
+        import creds
+        note = creds.maybe_sync(gql)
+        if note:
+            print("  " + note)
+    except Exception as e:   # never let the backup break a refresh; no message text (it could echo data)
+        print(f"  ! CMS logins backup skipped ({type(e).__name__})")
 
     # intake for new Assigned MLPs
     for i in added:

@@ -215,6 +215,18 @@ def pack(project):
                 raise SystemExit(f"Apollo check failed in {f.name}: bare <style> or not-JPEG image {ap.non_jpeg_refs(w)[:5]}")
             if w != t:
                 f.write_text(w, encoding="utf-8")
+    # DDC image links (2026-12-10, ddc_links.py): project.json cdn_urls = file -> the link DDC gave it. Put them into the
+    # paste files on every pack (a re-export never loses them); images already on DDC drop out of the upload steps.
+    ddc_left, ddc_on = [], False
+    import ddc_links
+    try:   # project.json, or image-links.json in an older project without one
+        pjd = json.load(open(ddc_links.store(proj), encoding="utf-8"))
+    except (OSError, ValueError):
+        pjd = {}
+    if pjd.get("cdn_urls"):
+        ddc_on = True
+        ddc_left = ddc_links.apply(proj)
+        upload = [f for f in upload if f.name not in pjd["cdn_urls"] or f.name in ddc_left]
     note = proj / "ready-for-review.txt"
     ba = proj / "before-after"
     code = [f for f in fields if f.suffix in (".html", ".css", ".js")]   # page-url.txt etc. are not CMS fields
@@ -231,7 +243,10 @@ def pack(project):
             steps.append(f"   batch {n}: " + ", ".join(Path(x).name for x in b))
         steps.append("   If one fails: delete the half-made entry in the media library first, upload it alone, then tell Claude.")
     else:
-        steps.append("1. No new images to upload.")
+        steps.append("1. No new images to upload." + (" The images are already on the CMS - their links are in the code." if ddc_on else ""))
+    if ddc_on and ddc_left:
+        steps.append(f"   {len(ddc_left)} image(s) still have no CMS link: {', '.join(ddc_left[:12])} - upload them, then use"
+                     " Image links in the tracker so they go into the code.")
     if one_file:
         steps.append(f"2. Paste cms-fields/{code[0].name} into the page (Text/HTML view).")
         if base and any((base / n).exists() for n in (code[0].stem + ".js", code[0].stem + ".css")):

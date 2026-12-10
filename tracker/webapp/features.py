@@ -1072,7 +1072,7 @@ def dealer_card(name):
     folder = dealer_folder(name, "MLP")
     city = dealer_folder(name, "City Page")
     lk = (st.get("dealer_links") or {}).get(name) or {}
-    return {"dealer": name, "platform": plat, "cms_url": lk.get("cms") or "", "cred_url": lk.get("cred") or "", "fonts": base.get("fonts") or [], "cta_links": base.get("cta_links") or {},
+    return {"dealer": name, "platform": plat, "cms_url": lk.get("cms") or "", "cred_url": lk.get("cred") or "", "cred_item": lk.get("item") or "", "fonts": base.get("fonts") or [], "cta_links": base.get("cta_links") or {},
             "cdn": base.get("cdn") or "", "colours": base.get("colours") or [], "from_project": base.get("from_project") or "",
             "folder": str(folder) if folder else "", "city_folder": str(city) if city else "",
             "open": [{"sid": i["subitem_id"], "mlp": i["mlp"], "status": i["status"], "due": i.get("due"), "type": i.get("type")} for i in items],
@@ -1633,6 +1633,36 @@ def pack_text(folder, name):
         return split_note(txt).get(sub, txt) if sub else txt
     f = p["paste"] / Path(name).name
     return f.read_text(encoding="utf-8", errors="replace") if f.is_file() else None
+
+
+def pack_view(folder, name):
+    """View code (user, 2026-12-10): one paste file to read in the tracker. On a revision, also the line diff against the
+    version QA last reviewed (qa/cms-baseline/<same name>): rows of [tag, old line no, new line no, text], tag ' ' '+' '-'."""
+    import difflib
+    p = page_pack(folder)
+    if not p or str(name).startswith("@"):
+        return None
+    f = p["paste"] / Path(str(name)).name
+    if not f.is_file():
+        return None
+    text = f.read_text(encoding="utf-8", errors="replace")
+    res = {"ok": True, "name": f.name, "text": text, "kb": round(f.stat().st_size / 1024), "lines": text.count("\n") + 1, "diff": None}
+    base = Path(folder) / "qa" / "cms-baseline" / f.name
+    if (p["cms"] or {}).get("revision") and base.is_file():
+        a = base.read_text(encoding="utf-8", errors="replace").splitlines()
+        b = text.splitlines()
+        rows, added, removed = [], 0, 0
+        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+            if op == "equal":
+                rows += [[" ", i1 + k + 1, j1 + k + 1, b[j1 + k]] for k in range(i2 - i1)]
+                continue
+            rows += [["-", i + 1, None, a[i]] for i in range(i1, i2)]
+            rows += [["+", None, j + 1, b[j]] for j in range(j1, j2)]
+            removed, added = removed + (i2 - i1), added + (j2 - j1)
+        res["diff"] = {"rows": rows, "added": added, "removed": removed,
+                       "since": (Path(folder) / "qa" / "cms-baseline" / "_revision.txt").read_text(encoding="utf-8", errors="ignore").strip()
+                       if (Path(folder) / "qa" / "cms-baseline" / "_revision.txt").is_file() else ""}
+    return res
 
 
 def batch_tick(sid, folder, batch, done):
