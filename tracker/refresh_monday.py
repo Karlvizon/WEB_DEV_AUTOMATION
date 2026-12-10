@@ -123,6 +123,7 @@ def signature():
 
 
 BOARDS_CACHE = HERE / "webapp" / "subitem_boards.json"
+DEALER_BOARDS = {}   # norm(board name) -> board id, filled by subitem_boards()
 
 
 def new_assignments(minutes=20):
@@ -171,6 +172,8 @@ def subitem_boards():
         n = b["name"]
         if n.startswith("Subitems of ") and not any(s.lower() in n.lower() for s in skip):
             out.append(b["id"])
+        elif not n.startswith("Subitems of "):
+            DEALER_BOARDS[norm(n)] = int(b["id"])   # main dealer boards, for unassigned_mlps() (no extra call)
     try:   # the 2-minute check reads this list instead of asking monday for it again
         BOARDS_CACHE.write_text(json.dumps(out), encoding="utf-8")
     except OSError:
@@ -267,6 +270,65 @@ def save_assigned(raw):
     os.replace(f.with_suffix(".tmp"), f)
 
 
+def unassigned_mlps(boards_by_name):
+    """MLPs with no developer yet in the user's own dealerships (user, 2026-12-07: "if there are no assigned developer
+    under those dealership in their MLP show them to the tracker"). Dealers = settings "my_dealers" (the user's 20).
+    An MLP = a parent item with a "Final MLP" subitem; no developer = that subitem's People column has no PERSON
+    (team tags like "Web Developers" / "Quality Analysts" don't count) and it is not Approved yet. READ-ONLY, ~5 calls,
+    only on a full refresh. Written to webapp/unassigned.json -> "No developer yet" section on the Assigned tab.
+    Never raises: the normal refresh must keep working."""
+    try:
+        want = {norm(d): d for d in settings.get("my_dealers") or []}
+        ids, missing = {}, []
+        for n, dn in want.items():
+            b = boards_by_name.get(n)
+            if b:
+                ids[b] = dn
+            else:
+                missing.append(dn)
+        sub = 'subitems { id name column_values(ids:["person","status"]) { id text value } }'
+        out = []
+        for grp in chunks(sorted(ids), 4):
+            d = gql('query($ids:[ID!]) { boards(ids:$ids) { id name items_page(limit:500) { items { id name group { title } %s } } } }' % sub,
+                    {"ids": [str(i) for i in grp]})
+            for b in d["boards"]:
+                for it in b["items_page"]["items"]:
+                    subs = {(s.get("name") or "").strip().lower(): s for s in it.get("subitems") or []}
+                    fm = subs.get("final mlp")
+                    if not fm:
+                        continue
+                    cv = {c["id"]: c for c in fm.get("column_values") or []}
+                    status = ((cv.get("status") or {}).get("text") or "").strip()
+                    if status == "Approved":
+                        continue
+                    try:
+                        pt = (json.loads((cv.get("person") or {}).get("value") or "null") or {}).get("personsAndTeams") or []
+                    except ValueError:
+                        pt = []
+                    if any(p.get("kind") == "person" for p in pt):
+                        continue
+
+                    def st(name):
+                        s = subs.get(name)
+                        if not s:
+                            return None
+                        c = {x["id"]: x for x in s.get("column_values") or []}.get("status") or {}
+                        return (c.get("text") or "").strip()
+                    out.append({"dealer": ids.get(int(b["id"])) or b["name"], "board_id": int(b["id"]), "item_id": int(it["id"]),
+                                "mlp": (it.get("name") or "").strip(), "group": ((it.get("group") or {}).get("title") or "").strip(),
+                                "subitem_id": int(fm["id"]), "status": status, "team": (cv.get("person") or {}).get("text") or "",
+                                "design": st("page design"), "content": st("mlp content")})
+        out.sort(key=lambda u: (u["dealer"].lower(), u["mlp"].lower()))
+        f = HERE / "webapp" / "unassigned.json"
+        json.dump({"checked_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "dealers": sorted(want.values()),
+                   "missing_boards": missing, "items": out}, open(f.with_suffix(".tmp"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+        os.replace(f.with_suffix(".tmp"), f)
+        print(f"  {len(out)} MLP(s) with no developer yet in your {len(ids)} dealerships"
+              + (f" (no monday board for: {', '.join(missing)})" if missing else ""))
+    except Exception as e:   # noqa: BLE001
+        print(f"  ! no-developer check failed: {e}"[:300])
+
+
 # ---------------------------------------------------------------- step 2b
 UPD = '''updates(limit:15) { id created_at creator { id name } text_body assets { id name public_url }
   replies { id created_at creator { id name } text_body } }'''
@@ -354,6 +416,7 @@ def main():
     print(f"  {len(boards)} dealer boards read, {len(recs)} Final MLP / city page subitems of {owner}")
     save_assigned(raw)
     save_unplaced(raw)
+    unassigned_mlps(DEALER_BOARDS)
 
     old_items = {int(i["subitem_id"]): i for i in old.get("items", [])}
     old_appr = {int(a["subitem_id"]): a for a in old.get("approved", [])}

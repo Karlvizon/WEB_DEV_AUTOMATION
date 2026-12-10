@@ -30,6 +30,7 @@ import blogs  # noqa: E402   (Blogs tab, 2026-11-17)
 import buildmemory  # noqa: E402   (Settings > My build memory, 2026-11-19)
 import batch  # noqa: E402   (batch city pages: sample first, then copy, 2026-11-20)
 import lean  # noqa: E402   (leaner Claude runs, same quality, 2026-12-02)
+import seoaudits  # noqa: E402   (SEO audits tab: any dealer's audit sheet -> CMS worklist, 2026-12-09)
 
 
 def roots():
@@ -698,6 +699,26 @@ def chain_end(why):
             features.toast("Start queue done", f"{n} page(s) - check Ready to post.", "post")
 
 
+def rulebook_trial(prompt, sid, name):
+    """Rulebook trial (user, 2026-12-09): this run follows the page's assembled RULES.md, not the old rule files."""
+    tool = Path(settings.get("toolkit_root")) / "rulebook" / "assemble.py"
+    if not tool.exists():
+        return prompt
+    left = int(settings.get("rulebook_trial_runs") or 0) - 1
+    settings.save({"rulebook_trial_runs": max(0, left)})
+    log_history(f"Rulebook trial run on {name} ({max(0, left)} trial run(s) left)")
+    return prompt.rstrip() + (
+        " RULEBOOK TRIAL (user, 2026-12-09) - this run tests the new short rulebook. As soon as the project folder exists "
+        f"(before building or fixing anything), run: python -I \"{tool.as_posix()}\" \"<project folder>\" --out "
+        "\"<project folder>/RULES.md\" and read RULES.md in full. For WHAT the page must look like and how to decide, "
+        "RULES.md replaces qa_for_page.md / qa_feedback.md, the MLP build standards and the /dealer-page-WP prompt: "
+        "where they disagree, RULES.md wins (e.g. on a revision change ONLY what QA asked). Keep following BUILD.md / "
+        "REFRESH.md for the tracker STEPS (progress, SEO auto-fix, QA sweep, Final mobile check, upload pack, notes, "
+        "status). Before handover go through RULES.md section by section against the page. Start the tracker note "
+        "with 'Rulebook trial:' and list any rule you needed that RULES.md did not have (or had wrong), with the old "
+        "file it came from.")
+
+
 def chain_next():
     """Start the next run of the queue. Returns the run_action answer, or None when the queue is done."""
     while CHAIN["on"]:
@@ -768,7 +789,7 @@ def run_action(action, sid=None, chain=False):
             return {"error": "Start is already working the queue - wait for it or press Stop"}
         if not queue_units():
             return {"ok": True, "msg": "Nothing in Claude's queue - Claude was not started"}
-        why = features.claude_limit_hit()   # usage already at 100%: do not start a run that would stop at once
+        why = features.claude_limit_hit()   # usage at the stop % (Settings, default 80): do not start
         if why:
             return {"error": f"Not started - {why}"}
         try:
@@ -794,7 +815,7 @@ def run_action(action, sid=None, chain=False):
         log_history(f"Blogs Start pressed for {sid} - Claude builds {n} blog(s), one per run")
         r = chain_next()
         return r or {"ok": True, "msg": f"No {sid} blogs could be started"}
-    if action not in PROMPTS and action not in ("fix", "fixgroup", "build", "finish", "blog", "batch", "batch-copy"):
+    if action not in PROMPTS and action not in ("fix", "fixgroup", "build", "finish", "blog", "batch", "batch-copy", "seoaudit"):
         return {"error": "unknown action"}
     if job_state()["proc_running"] or (CHAIN["on"] and not chain and action != "refresh"):
         if action == "blog":
@@ -850,6 +871,10 @@ def run_action(action, sid=None, chain=False):
             return {"error": f"{name}: this dealer's CMS (DealerOn / MotiveHQ) is not compatible with automation - build it by hand"}
         if not prompt:
             return {"error": "blog not found on monday - press Refresh on the Blogs tab"}
+    if action == "seoaudit":   # SEO audits tab (2026-12-09): sid = {"mode": "import"|"review", ...}
+        name, prompt = seoaudits.claude_prompt(sid)
+        if not prompt:
+            return {"error": name}
     if action == "refresh" and features.auto_running():
         return {"error": "the auto-update is refreshing right now - it will be done in a few seconds"}
     lean_on = False
@@ -866,6 +891,8 @@ def run_action(action, sid=None, chain=False):
                 prompt, lean_on = lean.lean_prompt(prompt, qa_file()), True
         except Exception as e:   # never block a run: without the short files it runs the old way
             log_history(f"Lean run files not written ({type(e).__name__}: {e}) - this run reads the full files"[:200])
+    if action in ("fix", "build") and prompt and int(settings.get("rulebook_trial_runs") or 0) > 0:
+        prompt = rulebook_trial(prompt, sid, name)
     if chain and action in ("fix", "build"):   # the page's place in the queue for the Now card ("page 2/5")
         prompt = prompt.replace("'<step>' '1/1'", f"'<step>' '{CHAIN['pos']}/{CHAIN['total']}'")
     if chain:
@@ -883,6 +910,9 @@ def run_action(action, sid=None, chain=False):
     elif action == "blog":
         tools, turns = PROMPTS["start"][1] + ["mcp__claude_ai_Google_Drive__download_file_content",
                                               "mcp__claude_ai_Google_Drive__get_file_metadata"], 150
+    elif action == "seoaudit":
+        tools, turns = BASE_TOOLS + ["mcp__claude_ai_Google_Drive__download_file_content",
+                                     "mcp__claude_ai_Google_Drive__get_file_metadata"], 120
     else:
         prompt, tools, turns = PROMPTS[action]
         prompt = prompt.replace("{FMC}", fmc_cmd())
@@ -899,7 +929,7 @@ def run_action(action, sid=None, chain=False):
     with JLOCK:
         JOB.update({"action": action, "started": started, "log": str(log), "ended": None, "code": None, "claude": not direct,
                     "activity": None, "tokens": None, "result": None, "result_text": None, "stopped_by_user": False, "stream": None,
-                    "page": name if action in ("fix", "fixgroup", "build", "finish", "blog", "batch", "batch-copy") else None,
+                    "page": name if action in ("fix", "fixgroup", "build", "finish", "blog", "batch", "batch-copy", "seoaudit") else None,
                     "chain": ("blogs:" + CHAIN["cms"]) if chain and CHAIN.get("cms") else chain,
                     "sid": sid if action in ("fix", "build", "finish", "blog") else first["subitem_id"] if action == "batch" else None})
     if direct:
@@ -918,6 +948,9 @@ def run_action(action, sid=None, chain=False):
     if chain:
         log_history(f"Start queue run {CHAIN['pos']}/{CHAIN['total']}: Claude started on {name}")
         return {"ok": True, "msg": f"Start: Claude is on {name} ({CHAIN['pos']} of {CHAIN['total']}) - one page per run"}
+    if action == "seoaudit":
+        log_history(f"SEO audits: Claude started - {name}")
+        return {"ok": True, "msg": f"Claude is working: {name} - follow it in the header"}
     if action == "blog":
         log_history(f"Build it: Claude started on the blog {name}")
         return {"ok": True, "msg": f"Claude is building the blog {name} - follow it in the header"}
@@ -1008,7 +1041,11 @@ class H(BaseHTTPRequestHandler):
                     t = mine.get(s["subitem_id"])
                     if t:   # this subitem is a tracker row (Final MLP / city page): where Claude is on it
                         s["claude"] = t.get("claude") or ""
+            # MLPs with no developer yet in your own dealerships (2026-12-07), written by refresh_monday.unassigned_mlps()
+            a["unassigned"] = read_json(APP / "unassigned.json", {})
             return self.send(200, a)
+        if u.path == "/api/seo-audits":   # SEO audits tab (2026-12-09)
+            return self.send(200, seoaudits.listing())
         if u.path == "/api/blogs":   # Blogs tab: blog folders under your blog dealers (2026-11-17)
             return self.send(200, blogs.blogs_by_dealer(fresh=bool(q.get("fresh"))))
         if u.path == "/api/blog-html":   # copy button: the blog's cms.html
@@ -1060,7 +1097,7 @@ class H(BaseHTTPRequestHandler):
                                    "shift": {k: settings.get(k) for k in ("shift_start", "shift_hours")},
                                    "qa": features.qa_summary(read_json(STATE, {}).get("items") or []),
                                    "packs": features.pack_summary(read_json(STATE, {}).get("items") or []),
-                                   "update": features.update_info(), "claude_usage": features.claude_usage(),
+                                   "update": features.update_info(), "claude_usage": features.claude_usage(), "claude_account": plat.claude_account_info(),
                                    "batches": batch.state(), "unplaced": read_json(APP / "unplaced.json", {}),
                                    "figma_key": features.figma_key_status()})
         if u.path == "/api/item":
@@ -1097,6 +1134,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, claude_open(body.get("sid"), body.get("dealer")))
         if u.path == "/api/run":
             return self.send(200, run_action(body.get("action"), body.get("sid")))
+        if u.path == "/api/seo-audit":   # SEO audits tab: start / tick / verify / open / ticket (2026-12-09)
+            return self.send(200, seoaudits.post(body, lambda payload: run_action("seoaudit", json.dumps(payload))))
         if u.path == "/api/settings":
             return self.send(200, save_settings(body.get("changes")))
         if u.path == "/api/token":
@@ -1215,6 +1254,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(404, {"error": "folder not found"})
         self.send(404, {"error": "not found"})
 
+
+seoaudits.LOG = log_history
 
 if __name__ == "__main__":
     try:   # tools copied into project folders find the tracker through this pointer

@@ -41,7 +41,8 @@ def main():
             OUT.parent.mkdir(parents=True, exist_ok=True)
             tmp = OUT.with_suffix(".tmp")
             tmp.write_text(json.dumps({"at": int(time.time()), **win,
-                                       "model": (data.get("model") or {}).get("display_name")}), encoding="utf-8")
+                                       "model": (data.get("model") or {}).get("display_name"),
+                                       "account": plat.claude_account()}), encoding="utf-8")
             os.replace(tmp, OUT)
         except OSError:
             pass

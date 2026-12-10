@@ -1,4 +1,5 @@
-"""Split preview.html into the three CMS editor fields.
+"""Export preview.html as ONE CMS paste file (cms-fields/{{NAME}}.html), every CMS (user, 2026-12-07).
+The three-field copies below go to tools/_work/fields/ only, for the lint/placement tests.
 
 The CMS page editor has separate CSS, HTML and JS fields:
 
@@ -33,7 +34,7 @@ from pathlib import Path
 LF = chr(10)
 PROJ = json.loads((Path(__file__).resolve().parent.parent / "project.json").read_text(encoding="utf8"))
 CDN = PROJ.get("cdn") or "assets/webp/"
-ONEFILE = PROJ.get("platform") != "dealer-inspire"
+ONEFILE = True   # every CMS, Dealer Inspire included, gets ONE paste file (user, 2026-12-07: "From now on we will always do a 1 file not 3 file separately in all the CMS")
 LOCAL = "assets/webp/"
 UNIQUE_ID = "#{{ID}}"
 
@@ -84,7 +85,7 @@ def main() -> int:
     doc = raw.replace("\r\n", LF)
     # the page is everything inside <body>; the <head> (viewport, reset) is preview-only
     body = doc[doc.index("<body>") + len("<body>"):doc.rindex("</body>")].strip(LF)
-    assert body.startswith('<div class="main-div" id="{{ID}}">'), "body must hold only the page wrapper"
+    assert body.startswith(('<div class="{{ID}}-page" id="{{ID}}">', '<div class="main-div" id="{{ID}}">')), "body must hold only the page wrapper"
     css, html, js = split(body)
 
     for name, part in (("{{NAME}}.css", css), ("{{NAME}}.html", html),

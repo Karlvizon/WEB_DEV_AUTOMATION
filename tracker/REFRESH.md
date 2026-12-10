@@ -220,7 +220,7 @@ Rules: monday.com is **read-only**. Never create, update, or delete anything in 
    `{ boards(ids:[18392876953]) { items_page(limit:500) { items { name column_values(ids:["link_mkzsam3e"]) { text } } } } }`
    The CMS name is the text before " - " in the CMS column (e.g. "DealerOn - https://cms.dealeron.com/" -> "DealerOn").
    Rewrite `cms_directory.json` as {"source": ..., "checked_at": today, "cms": {"<dealer name>": "<CMS>"}} (skip blank CMS).
-   The Platform column matches MLP dealers to these names (Dealer Inspire = 3 CMS fields, anything else = 1 file).
+   The Platform column matches MLP dealers to these names (every CMS = 1 paste file since 2026-12-07, Dealer Inspire included).
 4. Run `python build_mlp_tracker.py` in this folder. If the workbook is open in Excel the save fails;
    tell the user to close it and retry.
    Batch tracker changes: every run saves, closes and reopens the workbook in the user's Excel, so make the edits first
@@ -575,3 +575,32 @@ the file needed is already on the assets" + "remove the copy note and the copy p
 only qa/upload-pack.txt/.json (+ qa/last-pack snapshot for the next revision's CMS line) and deletes an old to-post folder.
 The tracker's Upload pack button opens the PROJECT folder. The post card copies HTML / CSS / JS (+ meta) only; the person
 posts ready-for-review.txt on monday themselves. Do not bring back to-post, Copy note or Copy page URL.
+
+## No developer yet (2026-12-07)
+User: "if there are no assigned developer under those dealership in their MLP show them to the tracker".
+- settings `my_dealers` = the user's 20 dealerships (tracker_config.json can override).
+- refresh_monday.unassigned_mlps() runs on every full refresh (READ-ONLY, ~5 calls): on those dealer boards, every parent
+  item with a "Final MLP" subitem that is not Approved and whose People column has no person (team tags like
+  "Web Developers" / "Quality Analysts" don't count). Writes webapp/unassigned.json (+ Page Design / MLP Content status).
+  Board ids come from the same boards query subitem_boards() already makes (DEALER_BOARDS) - no extra call.
+- /api/assigned adds "unassigned"; Assigned tab shows a folded "No developer yet" card (open state in localStorage
+  unasgOpen), dealer cards, "ready to build" = Design + Content Approved. Never in Claude's queue, no pop-ups.
+
+## Assigned tab: one line per project (2026-12-07)
+User: "1 project but they have separate things (metatags, final mlp, final mobile check) ... compress that into 1".
+index.html assignedView: each project = ONE chip: the most urgent open status (ASPRI: Needs Revision > Stuck > Working
+on it > Assigned > On-Hold > Waiting for Review > none) + which steps share it (MLP, Mobile, Metatags...) + "+N more",
+earliest due; hover lists every step. "Done" on monday counts as finished (asgFin). Projects whose only open step is a
+no-status Site Live fold into "Waiting to go live" (asgLive) and are not counted in the sidebar badge.
+
+## Less overwhelming, round 2 (2026-12-07, user: "go ahead with all of them")
+1. Overdue tile removed; the Now/Next card on All has a LATE line: "N past the due date · X for you to post (dealer) ·
+   Y for Claude (dealer)" + calendar link (nnExtra()). The count rule (overdueUs) is unchanged - QA pages were never in it.
+2. Assigned: "Claude: is done" and "not a Claude task" tags removed; tags only for revision / not started / working.
+   The project name opens the tracker page when it is one.
+3. Rows no longer repeat the yellow "Say 'start' - Claude will build it" box; Start now stays; the Claude's turn stage
+   titles say "press Start (top right) ... or Start now on one page".
+4. "New since you last looked" moved into the Now/Next card as the UPDATES line (sinceBox inside nnExtra).
+5. Menu: Approved removed from the sidebar (link at the bottom of Assigned, #approved still works, Assigned highlighted
+   while on it); QA report + Calendar = one "Reports" item with a QA report | Calendar switch in #tiles.
+6. Claude's turn > Other open monday tasks: one line per project (same ASPRI/ASHORT chip as Assigned).

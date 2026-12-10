@@ -31,6 +31,27 @@ def app_dir():
     return Path.home() / ".config" / "mlp-tracker"
 
 
+def claude_account():
+    """The Claude account Claude Code is signed in with (its account id from ~/.claude.json), or "" if unknown.
+    Saved with the Claude usage numbers so a switch of account shows fresh numbers (user, 2026-12-09)."""
+    try:
+        import json
+        d = json.loads((Path.home() / ".claude.json").read_text(encoding="utf-8"))
+        return str((d.get("oauthAccount") or {}).get("accountUuid") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def claude_account_info():
+    """Name + email of the signed-in Claude account, for the tracker's Claude usage panel (user, 2026-12-09)."""
+    try:
+        import json
+        o = json.loads((Path.home() / ".claude.json").read_text(encoding="utf-8")).get("oauthAccount") or {}
+        return {"name": o.get("displayName") or o.get("fullName") or "", "email": o.get("emailAddress") or ""}
+    except (OSError, ValueError, AttributeError):
+        return {"name": "", "email": ""}
+
+
 def open_path(p):
     p = str(p)
     if IS_WIN:

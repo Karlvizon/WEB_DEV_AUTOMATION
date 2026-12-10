@@ -57,7 +57,7 @@ COLS = [
     ("Claude's Notes", 50, "Claude's decisions (Decided: ...) and what each revision changed (Revision #N done: ...), dated. Written by Claude."),
     ("Claude Started", 17, "When Claude started building this MLP."),
     ("Claude Finished", 17, "When Claude finished building this MLP (files ready for you to upload / paste)."),
-    ("Platform", 24, "The dealer's CMS, from monday's 'Dealer Login and Setup' board (CMS column). Dealer Inspire = paste 3 CMS fields (HTML/CSS/JS); every other CMS = paste 1 file."),
+    ("Platform", 24, "The dealer's CMS, from monday's 'Dealer Login and Setup' board (CMS column). Every CMS, Dealer Inspire included, = paste 1 file (user, 2026-12-07)."),
     ("Revisions", 55, "Revisions QA requested on your Final MLP or Final Mobile Check subitem in monday (status 'Needs Revision', or a new comment after your 'ready for review' post), newest last. Claude picks them up and rebuilds."),
     ("Project Folder", 40, "Click to open the build folder on this PC."),
     ("Live URL", 34, "Page link from monday's Link column (once it exists)."),
@@ -387,7 +387,7 @@ def platform_for(dealer, platforms):
     """Best match of the MLP board's dealer name against the monday CMS directory (Settings overrides first)."""
     ov = _platform_overrides().get(dealer)
     if ov:
-        return f"{ov} (3 CMS fields)" if ov == "Dealer Inspire" else f"{ov} (1 file)"
+        return f"{ov} (1 file)"
     want = set(_norm(dealer))
     best, score = None, 0.0
     for words, cms in platforms:
@@ -400,7 +400,7 @@ def platform_for(dealer, platforms):
             best, score = cms, s
     if not best or score < 0.6:
         return "? (not in monday CMS list)"
-    return f"{best} (3 CMS fields)" if best == "Dealer Inspire" else f"{best} (1 file)"
+    return f"{best} (1 file)"
 
 
 def dealer_links(dealers):

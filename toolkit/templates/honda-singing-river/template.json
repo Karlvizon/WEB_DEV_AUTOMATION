@@ -1,0 +1,9 @@
+{
+ "name": "honda-singing-river",
+ "from": "2027 Honda Civic Hatchback, Singing River Honda (rulebook trial build, 2026-12-10; built on the CR-V page)",
+ "dealer": "Singing River Honda",
+ "font": "Nunito Sans",
+ "font_subs": {
+  "Avenir Next (headings, cards, buttons)": "Nunito Sans - Medium 500 -> 600, Bold 700 -> 700 (same as this dealer's Odyssey / CR-V / Civic pages)"
+ }
+}

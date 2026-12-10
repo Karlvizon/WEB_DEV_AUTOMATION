@@ -36,7 +36,7 @@ check("style=" not in re.sub(r"<style>.*?</style>", "", html, flags=re.S), "html
 check("<style" not in css and "<script" not in css and "<script" not in js and "<style" not in js and "<script" not in html, "a field carries another field's tags")
 if _P.get("fonts", "google") == "google":
     check("@font-face" not in css, "css: @font-face (this page loads its font from Google Fonts)")
-    check(re.match(r'<div class="main-div" id="{{ID}}">\r?\n<link rel="stylesheet" href="https://fonts\.googleapis\.com/css2\?family=[A-Za-z+]+:[^"<>]*&amp;display=swap">', html), "html: the Google Fonts <link> must be the first element inside the wrapper")
+    check(re.match(r'<div class="(?:{{ID}}-page|main-div)" id="{{ID}}">\r?\n<link rel="stylesheet" href="https://fonts\.googleapis\.com/css2\?family=[A-Za-z+]+:[^"<>]*&amp;display=swap">', html), "html: the Google Fonts <link> must be the first element inside the wrapper")
 check("MEDIA-LIBRARY-URL-PENDING" not in css + html + js, "fields: image URLs still use the placeholder media-library pattern (waiting for the Drive Philly upload URL)")
 check("@import" not in css, "css: @import (blocked by security filters; fonts are a <link> in the HTML field)")
 for pat, why in ((r"expression\s*\(|javascript:|behavior\s*:|-moz-binding|</?style|</?script", "css: security-filter trigger"),):
@@ -102,7 +102,7 @@ p = P(); p.feed(html)
 check(not p.bad and not p.stack, f"html: unbalanced tags {p.bad[:3]} {p.stack[:3]}")
 dup = [k for k, v in Counter(p.ids).items() if v > 1]
 check(not dup, f"html: duplicate ids {dup}")
-check(html.startswith('<div class="main-div" id="{{ID}}">') and html.rstrip().endswith("</div>"), "html: wrapper must open and close the field")
+check(html.startswith(('<div class="{{ID}}-page" id="{{ID}}">', '<div class="main-div" id="{{ID}}">')) and html.rstrip().endswith("</div>"), "html: wrapper must open and close the field")
 check(html.count("<h1") == 1, "html: exactly one h1")
 imgs = re.findall(r"<img [^>]*>", html)
 check(all('alt="' in i for i in imgs), "html: img without alt")

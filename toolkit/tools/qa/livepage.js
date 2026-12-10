@@ -14,7 +14,7 @@ const ROOT = path.resolve(process.argv[2]); const URL = process.argv[3];
 const PJ = path.join(ROOT, 'project.json');
 // older projects have no project.json: take the page id from the wrapper in preview.html
 const PROJ = fs.existsSync(PJ) ? JSON.parse(fs.readFileSync(PJ, 'utf8'))
-  : { id: (fs.readFileSync(path.join(ROOT, 'preview.html'), 'utf8').match(/class="main-div"\s+id="([^"]+)"|id="([^"]+)"\s+class="main-div"/) || []).slice(1).find(Boolean) };
+  : { id: (fs.readFileSync(path.join(ROOT, 'preview.html'), 'utf8').match(/class="(?:main-div|[\w-]+-page)"\s+id="([^"]+)"|id="([^"]+)"\s+class="(?:main-div|[\w-]+-page)"/) || []).slice(1).find(Boolean) };
 if (!PROJ.id) { console.log('no page id found (project.json / preview.html)'); process.exit(2); }
 const ID = PROJ.id;
 // dealer domain: project.json "site", else the domain most CTA buttons in preview.html point to (the live URL can be a

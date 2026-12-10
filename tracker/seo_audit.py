@@ -1,0 +1,977 @@
+"""SEO audits (user, 2026-12-09): one tool for ANY dealer's SEO audit spreadsheet - not built around one dealer.
+
+The only input is the audit spreadsheet (Google Sheets link). Everything else comes out of it:
+    SEO\\<Client>\\<title> (original).xlsx     the audit as downloaded - never changed
+    SEO\\<Client>\\<title> (with owners).xlsx  + "Who does it" and "Checklist #" on every tab, owner counts on Overview
+    SEO\\<Client>\\CMS Checklist.md            the CMS items, numbered, one per page
+    SEO\\<Client>\\CMS Worklist.html           steps + paste-ready copy for each item (copy taken from the audit)
+    SEO\\<Client>\\Vendor Ticket.txt           everything the platform vendor has to do, grouped
+    SEO\\<Client>\\Confirm First.md            what the audit says must be confirmed before it is done
+    SEO\\<Client>\\seo_audit.json              state for the tracker: rows, owners, tasks, ticks, verify results
+
+    python -I seo_audit.py fetch <google sheets link> [--root DIR]      public "anyone with the link" sheets only
+    python -I seo_audit.py import <saved download file> --link <link> [--name <title>] [--root DIR]
+                                    (a Google Drive download_file_content result saved to a file, or an .xlsx)
+    python -I seo_audit.py build <folder>       owners + all files (re-run after review.json changes)
+    python -I seo_audit.py review <folder>      the rows no rule could place, grouped by pattern (for Claude)
+    python -I seo_audit.py tick <folder> <n> [--undo]   item n done in the CMS: date into Implementation Date
+    python -I seo_audit.py verify <folder> [n ...]      check the live pages for the CMS items
+    python -I seo_audit.py list [--root DIR]    every audit, for the tracker
+Each command prints one JSON line last.
+"""
+import base64
+import copy
+import html
+import json
+import os
+import re
+import shutil
+import sys
+import time
+import urllib.error
+import urllib.request
+from collections import Counter, OrderedDict
+from datetime import datetime
+from html.parser import HTMLParser
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+RULES = HERE / "seo_rules.json"
+DEFAULT_ROOT = r"D:\WORK FOLDER\SEO"
+STATE = "seo_audit.json"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+
+ME, BOTH, MAYBE, VENDOR, HOLD, NONE, REVIEW = "cms", "both", "redirect", "vendor", "hold", "none", "review"
+OWNERS = [ME, BOTH, MAYBE, VENDOR, HOLD, NONE, REVIEW]
+FILL = {ME: "D9F2D0", BOTH: "D9F2D0", MAYBE: "FFF2CC", VENDOR: "DDEBF7", HOLD: "FCE4D6", NONE: "EDEDED", REVIEW: "F4CCCC"}
+
+
+def out(obj):
+    print(json.dumps(obj), flush=True)
+
+
+def read_json(p, default):
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(p, data):
+    p = Path(p)
+    tmp = p.with_suffix(p.suffix + ".tmp")
+    json.dump(data, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    os.replace(tmp, p)
+
+
+def rules():
+    return read_json(RULES, {"platforms": {}, "learned": []})
+
+
+def platform_info(platform):
+    """{'vendor': 'Team Velocity', 'cms': 'Apollo CMS', 'words': [...], 'redirect_tool': 'maybe'} for the audit's platform."""
+    pl = rules().get("platforms") or {}
+    key = next((k for k in pl if k.lower() in str(platform or "").lower() or
+                any(a.lower() in str(platform or "").lower() for a in pl[k].get("aliases", []))), None)
+    info = dict(pl.get(key) or {})
+    info.setdefault("vendor", (platform or "").strip() or "the platform vendor")
+    info.setdefault("cms", "the CMS")
+    info.setdefault("redirect_tool", "maybe")
+    info["words"] = [w for w in [info["vendor"], key or ""] + info.get("aliases", []) if w]
+    return info
+
+
+def label(owner, info):
+    v = info["vendor"]
+    return {ME: "Me (CMS)", BOTH: f"Me (CMS) + {v} ticket",
+            MAYBE: f"Me (CMS) if I have the Redirects tool, otherwise {v} ticket",
+            VENDOR: f"{v} ticket", HOLD: "Waiting on dealership", NONE: "No action", REVIEW: "Review"}[owner]
+
+
+# ------------------------------------------------------------------ reading the audit
+def load_audit(xlsx):
+    import openpyxl
+    wb = openpyxl.load_workbook(xlsx, data_only=True)
+    meta, rows = {}, []
+    for ws in wb:
+        head = [str(c.value).strip() if c.value is not None else "" for c in ws[1]]
+        if "Suggested Action" not in head:     # Overview (or any key/value tab): "Client | Wray Ford" pairs
+            for r in ws.iter_rows(values_only=True):
+                vals = [v for v in r if v not in (None, "")]
+                if len(vals) == 2 and isinstance(vals[0], str):
+                    meta.setdefault(vals[0].strip(), str(vals[1]).strip())
+            continue
+        for r in range(2, ws.max_row + 1):
+            rec = {h: ws.cell(r, i + 1).value for i, h in enumerate(head) if h}
+            if not any(v not in (None, "") for v in rec.values()):
+                continue
+            url = next((str(rec[h]).strip() for h in ("Page URL", "Link URL", "URL", "Sitemap URL") if rec.get(h)), "")
+            rows.append({"tab": ws.title, "row": r, "url": url, "action": str(rec.get("Suggested Action") or "").strip(),
+                         "notes": str(rec.get("Notes") or "").strip()})
+    return meta, rows
+
+
+def meta_get(meta, *keys):
+    for k in keys:
+        for mk, v in meta.items():
+            if mk.lower() == k.lower():
+                return v
+    return ""
+
+
+# ------------------------------------------------------------------ owners
+NONE_LINE = re.compile(r"^(no action|no change|no title change|no h1 action|no page-level|no separate action|no content change|"
+                       r"no url change|keep as-is|keep this page|nothing to do|leave as is)", re.I)
+CMS_LINE = re.compile(r"^(paste this content|update (the )?meta (title|description)|add (an |the )?h1|keep this h1 tag|"
+                      r"remove (the )?(duplicate )?h1|change (the )?h1|rewrite (the )?h1|add a contextual link|add a link|"
+                      r"add a '[^']+' (link|list)|add crawlable|on https?://\S+,? add|unpublish|copy the current|"
+                      r"on the (homepage|home page)|update (the )?(page )?(title|copy|content)|add (more |unique )?content|"
+                      r"add (an? )?(alt|image alt)|fix the (link|anchor)|change the link|replace the link|remove the link|"
+                      r"update the link|add internal links?|link to this page from)", re.I)
+REDIRECT_LINE = re.compile(r"^(also )?(301 redirect|then 301|redirect \S+ (here|to)|set up a 301|add a 301)", re.I)
+TEMPLATE = re.compile(r"\btemplate\b|\btheme\b|server html|server-rendered|rendered (client-side|by javascript)|angularjs|"
+                      r"javascript 'load more'|\bsitemap\b|<url> entry|canonical tag on|robots\.txt|pagination link", re.I)
+TEMPLATE_STRICT = re.compile(r"\btemplate\b|\btheme\b|server html|server-rendered|rendered (client-side|by javascript)|angularjs|"
+                             r"javascript 'load more'|pagination link", re.I)
+TEMPLATE_NOTE = re.compile(r"template (issue|fix|change)|not cms|not editable|theme (issue|fix)", re.I)
+HOLD_LINE = re.compile(r"^confirm\b|dealership (must|to|needs to) (confirm|decide)|ask the dealer(ship)?\b|on hold", re.I)
+PAGED = re.compile(r"[?&](page|pg|p)=\d|\bpage \d+\b", re.I)
+
+
+def norm(text):
+    """The pattern of an instruction: URLs, quoted text and numbers taken out, so 200 rows of one kind are one pattern."""
+    t = re.sub(r"https?://\S+", "<url>", text.split("\n")[0])
+    t = re.sub(r"'[^']*'|\"[^\"]*\"", "<q>", t)
+    t = re.sub(r"\d[\d,.]*", "<n>", t)
+    return re.sub(r"\s+", " ", t).strip()[:160]
+
+
+def classify(row, info, learned):
+    a, n = row["action"], row["notes"]
+    pat = norm(a)
+    for lr in learned:
+        if pat.startswith(lr["pattern"]) and (not lr.get("platform") or lr["platform"].lower() in info["vendor"].lower()):
+            return lr["owner"], "learned rule"
+    kinds = [k for k in (line_kind(ln, row, info) for ln in split_lines(a)) if k]
+    k = set(kinds) - {REVIEW} if set(kinds) - {REVIEW, NONE} or (kinds and kinds[0] == NONE) else set(kinds)
+    if HOLD in k:
+        return HOLD, "needs a confirmation"
+    if ME in k:
+        return (BOTH, "CMS part + vendor part") if VENDOR in k or TEMPLATE_NOTE.search(n) else (ME, "CMS edit")
+    if MAYBE in k:
+        return MAYBE, "redirect" + (" + template work" if VENDOR in k else "")
+    if VENDOR in k:
+        return VENDOR, "template / platform work"
+    if k == {NONE}:
+        return NONE, "audit says no action"
+    return REVIEW, "no rule fits"
+
+
+def split_lines(action):
+    return [x.strip(" -\u2022\t") for x in action.splitlines() if x.strip()]
+
+
+def line_kind(ln, row, info):
+    """What one instruction line is: cms / redirect / vendor / hold / none / review, or None (an 'If ...' option)."""
+    low = ln.lower()
+    strict = re.compile("|".join([TEMPLATE_STRICT.pattern] + [re.escape(w) for w in info["words"]]), re.I)
+    paged = PAGED.search(row["url"])
+    if HOLD_LINE.search(ln):
+        return HOLD
+    if re.search(r"\(see (the )?[^)]*\btabs?\)\.?$", ln, re.I) and not low.startswith(("paste", "update meta", "add ")) or re.match(r"^then 301 .*\bsee\b", low):
+        return NONE                                         # done on another tab's row
+    if NONE_LINE.match(ln) and re.search(r"\b301 redirect (it|this page) to\b", ln, re.I):
+        return VENDOR if strict.search(ln) else MAYBE       # "No content change. 301 redirect it to ..."
+    if REDIRECT_LINE.match(ln):
+        return VENDOR if strict.search(ln) or paged else MAYBE
+    if NONE_LINE.match(ln):
+        return VENDOR if strict.search(ln) else NONE      # "no page-level action ... fixed by the template change"
+    if CMS_LINE.match(ln):
+        if paged or (re.match(r"update (the )?meta", low) and PAGED.search(ln)):
+            return VENDOR                                   # page 2, 3 ... of a results page: set by the template
+        if strict.search(ln) and not low.startswith(("paste", "unpublish")):
+            return VENDOR
+        return ME
+    if low.startswith(("if ", "optional")):
+        return None
+    if strict.search(ln) or TEMPLATE.search(ln):
+        return VENDOR
+    return REVIEW
+
+
+def owners_for(rows, info, folder):
+    learned = rules().get("learned") or []
+    decided = read_json(Path(folder) / "review.json", {})
+    for r in rows:
+        key = f"{r['tab']}!{r['row']}"
+        pat = norm(r["action"])
+        d = decided.get(key) or decided.get(pat)
+        if d and d.get("owner") in OWNERS:
+            r["owner"], r["why"] = d["owner"], d.get("why") or "decided on review"
+        else:
+            r["owner"], r["why"] = classify(r, info, learned)
+        r["pattern"] = pat
+
+
+# ------------------------------------------------------------------ CMS tasks (one per page to edit)
+FROM_URL = re.compile(r"\b(?:from|on|On)\s+(https?://[^\s,)'\"]+)")
+ANCHOR = re.compile(r"anchor text '(.+?)'")
+A_TAG = re.compile(r"<a href=\"([^\"]+)\">([^<]+)</a>")
+
+
+def page_title(url, site):
+    path = re.sub(r"^https?://[^/]+", "", url).split("?")[0].rstrip("/") or "/"
+    return "Homepage" if path == "/" else path
+
+
+def lines_to_html(text):
+    """Audit copy -> HTML: 'H2 - x' / 'H3 - x' headings, "Link: 'A' -> url" lines as links at the end, rest <p>."""
+    body, links = [], []
+    for ln in [l.strip() for l in text.splitlines() if l.strip()]:
+        m = re.match(r"Link:\s*'(.+?)'\s*(?:→|->|-)\s*(\S+)", ln)
+        h = re.match(r"(H[1-4])\s*[-:–]\s*(.+)", ln)
+        if m:
+            links.append(f'<a href="{html.escape(m.group(2))}">{html.escape(m.group(1))}</a>')
+        elif h:
+            body.append(f"<{h.group(1).lower()}>{html.escape(h.group(2))}</{h.group(1).lower()}>")
+        else:
+            body.append(f"<p>{html.escape(ln)}</p>")
+    if links:
+        body.append("<p>" + " | ".join(links) + "</p>")
+    return "\n".join(body)
+
+
+def h1_text(ln):
+    """The new H1 text when the line gives one: '... (recommended rewrite: X)', 'Recommended H1 - X', 'Change the H1 to: X'."""
+    m = (re.search(r"recommended (?:rewrite|h1)\s*[:\-–]\s*(.+?)\)?\s*$", ln, re.I)
+         or re.match(r"(?:change|rewrite|update) (?:the )?h1 (?:text )?to\s*[:\-]?\s*['\"]?(.+?)['\"]?\.?$", ln, re.I))
+    return m.group(1).strip().strip("'\"") if m else None
+
+
+WORDS = {"suv": "SUV", "suvs": "SUVs", "ev": "EV", "evs": "EVs", "cpo": "CPO", "srw": "SRW", "drw": "DRW", "gmc": "GMC",
+         "bmw": "BMW", "awd": "AWD", "4wd": "4WD", "hd": "HD", "ltd": "LTD", "amg": "AMG", "and": "and", "for": "for", "of": "of"}
+GENERIC = {"inventory", "new", "used", "cpo", "certified", "blog", "vehicles", "new-vehicles", "used-vehicles", "research-models",
+           "research", "specials", "vehicle-specials", "models", "model"}
+
+
+def slug_label(url):
+    """A readable link text from a URL: /inventory/used/ford/escape -> 'Ford Escape', /research-models/2026/ford/f-150 -> '2026 Ford F-150'."""
+    segs = [x for x in re.sub(r"^https?://[^/]+", "", url).split("?")[0].strip("/").split("/") if x]
+    if not segs:
+        return "Home"
+    take = [segs[-1]]
+    for x in reversed(segs[:-1]):
+        if x.lower() in GENERIC or len(take) >= 3:
+            break
+        take.insert(0, x)
+
+    def word(w):
+        return WORDS.get(w.lower()) or (w.upper() if re.search(r"\d", w) else w.capitalize())
+    out = []
+    for seg in take:
+        ws = [w for w in re.split(r"[-_]", seg) if w]
+        i = 0
+        while i < len(ws):
+            if len(ws[i]) == 1 and ws[i].isalpha() and i + 1 < len(ws):   # f-150, e-transit stay joined
+                out.append(word(ws[i]) + "-" + word(ws[i + 1]))
+                i += 2
+            else:
+                out.append(word(ws[i]))
+                i += 1
+    return " ".join(out)
+
+
+def build_tasks(rows, site, info):
+    global INFO
+    INFO = info
+    tasks = OrderedDict()
+    redirects = []
+
+    def task(url, kind="cms"):
+        key = "redirects" if kind == "maybe" else url.rstrip("/").lower()
+        if key not in tasks:
+            tasks[key] = {"page": url, "title": "Redirects" if kind == "maybe" else page_title(url, site), "kind": kind,
+                          "steps": [], "snippets": [], "rows": [], "checks": [], "notes": [], "partial": [], "expect": {}, "_links": OrderedDict()}
+        return tasks[key]
+
+    for r in rows:
+        if r["owner"] not in (ME, BOTH, MAYBE):
+            continue
+        lines = split_lines(r["action"])
+        touched = []
+        i = 0
+        while i < len(lines):
+            ln = lines[i]
+            kind = line_kind(ln, r, INFO)
+            i += 1
+            if kind == MAYBE:
+                t = task(site, "maybe")
+                m = re.search(r"redirect\s+(?:it\s+|this page\s+)?(?:(https?://\S+)\s+)?(?:to|here)\s*(https?://[^\s,)]+)?", ln, re.I)
+                if m:
+                    src, dst = m.group(1) or r["url"], (m.group(2) or r["url"]).rstrip(".")
+                    if src != dst:
+                        redirects.append((src, dst))
+                touched.append(t)
+                continue
+            if kind != ME:
+                continue
+            m = FROM_URL.search(ln)
+            target = m.group(1).rstrip(".:;,") if m and not ln.lower().startswith("paste") else r["url"]
+            t = task(target)
+            touched.append(t)
+            if ln.lower().startswith("paste this content"):
+                body = "\n".join(x.strip() for x in r["action"].split("\n", 1)[1:])
+                where = re.split(r"(?<=\.)\s", ln, maxsplit=1)[0]
+                t["steps"].append(html.escape(where) + " Use the HTML below.")
+                t["snippets"].append(["Content block", lines_to_html(body)])
+                hs = re.findall(r"^\s*H[2-3]\s*[-:\u2013]\s*(.+)$", body, re.M)
+                if hs:
+                    t["expect"].setdefault("text", []).append(hs[0].strip())
+                break
+            mm = re.match(r"update (?:the )?meta (title|description) to (.+)", ln, re.I)
+            if mm:
+                kind_l = "Meta title" if mm.group(1).lower() == "title" else "Meta description"
+                val = mm.group(2).strip()
+                t["steps"].append(f"{kind_l}: <b>{html.escape(val)}</b>")
+                t["snippets"].append([kind_l, val])
+                t["expect"]["title" if kind_l == "Meta title" else "meta"] = val
+                continue
+            h1 = h1_text(ln)
+            if h1 is None and re.match(r"(add|change|rewrite) (an |the )?h1\b", ln, re.I):
+                h1 = next((x for x in map(h1_text, lines) if x), None)
+                if h1:
+                    t["steps"].append(html.escape(ln))
+            if h1:
+                t["steps"].append(f"H1: <b>{html.escape(h1)}</b>")
+                t["snippets"].append(["H1", f"<h1>{html.escape(h1)}</h1>"])
+                t["expect"]["h1"] = h1
+                continue
+            links, anchor = A_TAG.findall(ln), ANCHOR.search(ln)
+            linky = re.search(r"\blinks?\b|\blist\b", ln, re.I) and target.rstrip("/").lower() != r["url"].rstrip("/").lower()
+            if links or anchor or linky:
+                names = [q for q in re.findall(r"'([^']+)'", ln) if not anchor or q != anchor.group(1)]
+                where = re.findall(r"\(([^)]*)\)", re.sub(r"\(see [^)]*\)", "", ln))
+                group = names[0] if names else "Links to add"
+                if where and len(where[0]) < 60 and not where[0].startswith(("'", "http")):
+                    group += f" ({re.sub(chr(39) + '[^' + chr(39) + ']*' + chr(39), '', where[0]).strip(' ,')})"
+                group = re.sub(r"\s+", " ", group).strip()
+                how = re.sub(r"<a href=.*?</a>", "the links below", ln)
+                how = re.sub(r"this page", "each page below", how)
+                how = how.replace(target, "this page").replace(r["url"], "each page below")
+                how = re.sub(r"anchor text '.*?'", "the link text below", how)
+                pairs = [(l, u) for u, l in links] or [(anchor.group(1) if anchor else slug_label(r["url"]), r["url"])]
+                for lbl, u in pairs:
+                    g = t["_links"].setdefault(group, {"how": html.escape(how), "links": OrderedDict()})
+                    g["links"][u] = lbl
+                    t["expect"].setdefault("links", []).append(u)
+                continue
+            step = html.escape(ln)
+            if step not in t["steps"]:
+                t["steps"].append(step)
+            if ln.lower().startswith("unpublish"):
+                t["expect"]["gone"] = True
+        for t in OrderedDict((id(x), x) for x in touched).values():
+            if [r["tab"], r["row"]] not in t["rows"]:
+                t["rows"].append([r["tab"], r["row"]])
+            if r["owner"] == BOTH or (r["owner"] == MAYBE and r["why"].endswith("template work")):
+                vend = next((x for x in lines + [r["notes"]] if line_kind(x, r, INFO) == VENDOR or TEMPLATE_NOTE.search(x)), "")
+                t["partial"].append([r["tab"], r["row"], vend[:220]])
+            if r["notes"] and r["notes"] not in t["notes"] and t["kind"] != "maybe":
+                t["notes"].append(r["notes"])
+            for c in ([r["notes"]] if re.search(r"\b(check|confirm|verify)\b.*\b(before|publish|spec|number|hours)", r["notes"], re.I) else []):
+                if c not in t["checks"]:
+                    t["checks"].append(c)
+    for t in tasks.values():
+        for group, g in t.pop("_links").items():
+            t["steps"].append(f"<b>{html.escape(group)}</b>: {g['how']}")
+            lis = "\n".join(f'  <li><a href="{html.escape(u)}">{html.escape(l)}</a></li>' for u, l in g["links"].items())
+            t["snippets"].append([f"{group} - {len(g['links'])} link(s)", f"<ul>\n{lis}\n</ul>"])
+        if "links" in t["expect"]:
+            t["expect"]["links"] = list(OrderedDict.fromkeys(t["expect"]["links"]))
+    if "redirects" in tasks:
+        rd = list(OrderedDict.fromkeys(redirects))
+        t = tasks["redirects"]
+        t["steps"].append("Add these 301 redirects (from → to). If your CMS login has no redirect tool, these go in the vendor ticket.")
+        t["snippets"].append(["301 redirects", "\n".join(f"{a}  →  {b}" for a, b in rd)])
+        t["expect"]["redirects"] = rd
+    order = sorted([t for k, t in tasks.items() if k != "redirects"],
+                   key=lambda t: (t["title"] != "Homepage", t["title"].count("/"), t["title"].lower()))
+    if "redirects" in tasks:
+        order.append(tasks["redirects"])
+    for i, t in enumerate(order, 1):
+        t["n"] = i
+    return order
+
+
+# ------------------------------------------------------------------ files
+def write_owners_xlsx(src, dst, rows, tasks, info):
+    import openpyxl
+    from openpyxl.comments import Comment
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    num = {}
+    for t in tasks:
+        for tab, r in t["rows"]:
+            num.setdefault((tab, r), []).append(t["n"])
+    part = {(tab, r): why for t in tasks for tab, r, why in t["partial"]}
+    by = {(r["tab"], r["row"]): r for r in rows}
+    wb = openpyxl.load_workbook(src)
+    counts = Counter()
+    for ws in wb:
+        head = [c.value for c in ws[1]]
+        if "Suggested Action" not in head:
+            continue
+        last = len(head)
+        cw, cn = last + 1, last + 2
+        for col, name, width in ((cw, "Who does it", 30), (cn, "Checklist #", 12)):
+            c = ws.cell(1, col, name)
+            c._style = copy.copy(ws.cell(1, last)._style)
+            ws.column_dimensions[get_column_letter(col)].width = width
+        for r in range(2, ws.max_row + 1):
+            rec = by.get((ws.title, r))
+            if not rec:
+                continue
+            who = label(rec["owner"], info)
+            wc, nc = ws.cell(r, cw, who), ws.cell(r, cn, ", ".join(map(str, sorted(set(num.get((ws.title, r), []))))))
+            for c in (wc, nc):
+                c._style = copy.copy(ws.cell(r, last)._style)
+                c.alignment = Alignment(vertical="top", wrap_text=True)
+            wc.fill = PatternFill("solid", fgColor=FILL[rec["owner"]])
+            if (ws.title, r) in part and part[(ws.title, r)]:
+                wc.comment = Comment(f"{info['vendor']} part: {part[(ws.title, r)]}", "SEO audit")
+            counts[rec["owner"]] += 1
+        ws.auto_filter.ref = f"A1:{get_column_letter(cn)}{ws.max_row}"
+    ov = next((ws for ws in wb if "Suggested Action" not in [c.value for c in ws[1]]), None)
+    if ov is not None:
+        s = ov.max_row + 2
+        ov.cell(s, 1, "Who does it").font = Font(bold=True)
+        ov.cell(s, 2, "Rows").font = Font(bold=True)
+        for i, o in enumerate([x for x in OWNERS if counts.get(x)]):
+            ov.cell(s + 1 + i, 1, label(o, info)).fill = PatternFill("solid", fgColor=FILL[o])
+            ov.cell(s + 1 + i, 2, counts[o])
+        ov.cell(s + 2 + len([x for x in OWNERS if counts.get(x)]), 1,
+                "Instructions for every 'Me (CMS)' row: CMS Worklist.html and CMS Checklist.md (same numbers as Checklist #).")
+    wb.save(dst)
+    return counts
+
+
+def write_worklist(folder, client, info, tasks, hold_groups):
+    css = """body{font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif;margin:0;background:#f4f5f7;color:#1d2430}
+header{background:#102b4e;color:#fff;padding:20px 28px}header h1{margin:0 0 4px;font-size:22px}header p{margin:0;opacity:.85}
+main{max-width:1040px;margin:0 auto;padding:20px}.card{background:#fff;border:1px solid #dde1e7;border-radius:8px;margin:0 0 16px;padding:16px 18px}
+.card h2{margin:0 0 4px;font-size:17px}.url a{color:#1458b5;word-break:break-all;font-size:13px}ol{margin:10px 0 6px 20px;padding:0}li{margin:3px 0}
+.snip{margin:10px 0}.snip b{font-size:13px}.snip pre{background:#0f1720;color:#e6edf3;padding:10px 12px;border-radius:6px;overflow:auto;max-height:320px;font-size:12.5px;white-space:pre-wrap;margin:4px 0}
+button{font:inherit;font-size:12px;padding:3px 10px;border:1px solid #8a96a8;border-radius:4px;background:#fff;cursor:pointer}
+.check{background:#fff6e0;border-left:4px solid #e0a100;padding:6px 10px;margin:8px 0;font-size:13.5px}.rows{color:#5b6678;font-size:12.5px;margin-top:8px}
+.maybe{border-style:dashed}.tag{font-size:11px;background:#e6ebf2;border-radius:10px;padding:1px 8px;font-weight:500}
+section h2{font-size:16px;margin:26px 0 10px}table{border-collapse:collapse;width:100%;background:#fff}td,th{border:1px solid #dde1e7;padding:6px 8px;text-align:left;font-size:13.5px;vertical-align:top}"""
+    js = """document.querySelectorAll('button[data-copy]').forEach(function(b){b.onclick=function(){
+navigator.clipboard.writeText(document.getElementById(b.dataset.copy).innerText);b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1200)}});"""
+    o = [f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+         f"<title>{html.escape(client)} - CMS Worklist</title><style>{css}</style></head><body><header><h1>{html.escape(client)}: CMS worklist</h1>"
+         f"<p>Only what can be done in {html.escape(info['cms'])}: {len(tasks)} items. Copy is taken from the audit. "
+         f"Tick each item in the tracker (SEO audits tab) when it is saved.</p></header><main>"]
+    for t in tasks:
+        o.append(f"<div class='card{' maybe' if t['kind'] == 'maybe' else ''}'><h2>{t['n']}. {html.escape(t['title'])}"
+                 f"{' <span class=tag>only if you have a redirect tool</span>' if t['kind'] == 'maybe' else ''}</h2>"
+                 f"<div class='url'><a href='{html.escape(t['page'])}' target='_blank'>{html.escape(t['page'])}</a></div><ol>")
+        o += [f"<li>{s}</li>" for s in t["steps"]]
+        o.append("</ol>")
+        for j, (lbl, code) in enumerate(t["snippets"]):
+            sid = f"s{t['n']}-{j}"
+            o.append(f"<div class='snip'><b>{html.escape(lbl)}</b> <button data-copy='{sid}'>Copy</button><pre id='{sid}'>{html.escape(code)}</pre></div>")
+        for c in t["checks"]:
+            o.append(f"<div class='check'>Check first: {html.escape(c)}</div>")
+        other = [x for x in t.get("notes") or [] if x not in t["checks"]]
+        if other:
+            o.append("<details class='rows'><summary>Audit notes for this page (" + str(len(other)) + ")</summary><ul>"
+                     + "".join(f"<li>{html.escape(x)}</li>" for x in other[:30]) + "</ul></details>")
+        tabs = OrderedDict()
+        for tab, r in t["rows"]:
+            tabs.setdefault(tab, []).append(r)
+        o.append("<div class='rows'>Audit rows: " + "; ".join(f"{html.escape(tab)} row {', '.join(map(str, rs))}" for tab, rs in tabs.items()) + "</div>")
+        if t["partial"]:
+            o.append(f"<div class='rows'>The rest of these rows is in the {html.escape(info['vendor'])} ticket.</div>")
+        o.append("</div>")
+    if hold_groups:
+        o.append("<section><h2>Waiting on the dealership</h2><table><tr><th>What</th><th>Pages</th></tr>")
+        o += [f"<tr><td>{html.escape(g['action'])}</td><td>{'<br>'.join(map(html.escape, g['urls'][:8]))}</td></tr>" for g in hold_groups]
+        o.append("</table></section>")
+    o.append(f"</main><script>{js}</script></body></html>")
+    (folder / "CMS Worklist.html").write_text("\n".join(o), encoding="utf-8")
+
+
+def groups(rows, owners):
+    g = OrderedDict()
+    for r in rows:
+        if r["owner"] in owners:
+            x = g.setdefault((r["tab"], r["pattern"]), {"tab": r["tab"], "action": r["action"], "notes": r["notes"], "urls": [], "rows": []})
+            x["urls"].append(r["url"])
+            x["rows"].append(r["row"])
+    return list(g.values())
+
+
+def vendor_groups(rows, info):
+    """The vendor's part of every vendor / CMS+vendor row, grouped by the kind of fix (not by page)."""
+    def vnorm(x):
+        t = norm(x)
+        t = re.sub(r"^(update (the )?meta (title|description) to).*", r"\1 ...", t, flags=re.I)
+        return re.sub(r"\b(on|from|to|of|for) <url>.*", "", t)[:90]
+    g = OrderedDict()
+    for r in rows:
+        if r["owner"] not in (VENDOR, BOTH):
+            continue
+        vl = [ln for ln in split_lines(r["action"]) if line_kind(ln, r, info) == VENDOR]
+        if not vl:
+            vl = [s.strip() for s in re.split(r"(?<=\.)\s+", r["notes"]) if TEMPLATE_NOTE.search(s) or TEMPLATE_STRICT.search(s)][:1]
+        if not vl:
+            vl = split_lines(r["action"])[:1]
+        x = g.setdefault(tuple(vnorm(v) for v in vl), {"lines": vl, "urls": [], "tabs": OrderedDict()})
+        if r["url"] not in x["urls"]:
+            x["urls"].append(r["url"])
+        x["tabs"][r["tab"]] = 1
+    return sorted(g.values(), key=lambda x: -len(x["urls"]))
+
+
+def write_texts(folder, client, site, info, tasks, rows, audit_name):
+    ck = [f"# {client} - CMS Checklist", "", f"From: {audit_name}. Only what can be done in {info['cms']}. "
+          "Steps and paste-ready copy for each item: CMS Worklist.html (same numbers).", ""]
+    ck += [f"- [ ] {t['n']}. {t['title']} - {re.sub('<[^>]+>', '', t['steps'][0]) if t['steps'] else 'see worklist'}"
+           + (" (optional)" if t["kind"] == "maybe" else "") for t in tasks]
+    (folder / "CMS Checklist.md").write_text("\n".join(ck) + "\n", encoding="utf-8")
+
+    vg = vendor_groups(rows, info)
+    tk = [f"Subject: SEO fixes for {site or client} ({info['vendor']})", "",
+          f"Hi {info['vendor']} team,", "",
+          f"Our SEO audit of {site or client} found the items below. They need template or platform changes that we cannot make in the CMS. "
+          "Could you please make these changes?", ""]
+    for i, g in enumerate(vg, 1):
+        tk.append(f"{i}. {g['lines'][0]}")
+        tk += ["   " + ln for ln in g["lines"][1:4]]
+        tk.append(f"   Affects {len(g['urls'])} URL(s), e.g. " + ", ".join(g["urls"][:4]) + (f" (+{len(g['urls']) - 4} more)" if len(g["urls"]) > 4 else ""))
+        tk.append("")
+    rd = [r for r in rows if r["owner"] == MAYBE]
+    if rd:
+        tk += [f"Only if we cannot add redirects ourselves: {len(rd)} redirect(s) - the list is in the attached audit "
+               "(rows marked 'Redirects tool').", ""]
+    tk.append("Thank you!")
+    (folder / "Vendor Ticket.txt").write_text("\n".join(tk), encoding="utf-8")
+
+    hg = groups(rows, (HOLD,))
+    cf = [f"# {client} - Confirm first", "", "The audit says these need a confirmation or a decision before anything is changed.", ""]
+    for g in hg:
+        cf.append(f"- [{g['tab']}] {g['action'].splitlines()[0]}  ({len(g['urls'])} URL(s): {', '.join(g['urls'][:3])})")
+    checks = [(t["n"], c) for t in tasks for c in t["checks"]]
+    if checks:
+        cf += ["", "## Check before publishing (CMS items)", ""] + [f"- Item {n}: {c}" for n, c in checks]
+    if not hg and not checks:
+        cf.append("Nothing in this audit needs a confirmation.")
+    (folder / "Confirm First.md").write_text("\n".join(cf) + "\n", encoding="utf-8")
+    return vg, hg
+
+
+# ------------------------------------------------------------------ commands
+def find_original(folder):
+    st = read_json(folder / STATE, {})
+    if st.get("original") and (folder / st["original"]).is_file():
+        return folder / st["original"]
+    xs = sorted(folder.glob("*(original).xlsx"))
+    return xs[0] if xs else None
+
+
+def build(folder):
+    folder = Path(folder)
+    src = find_original(folder)
+    if not src:
+        return {"error": f"no '(original).xlsx' audit in {folder}"}
+    meta, rows = load_audit(src)
+    client = meta_get(meta, "Client", "Dealer", "Dealership") or folder.name
+    site = meta_get(meta, "Website", "Site", "Domain")
+    platform = meta_get(meta, "Platform", "CMS", "Website platform")
+    info = platform_info(platform)
+    owners_for(rows, info, folder)
+    tasks = build_tasks(rows, site, info)
+    owned = src.name.replace("(original)", "(with owners)")
+    old = read_json(folder / STATE, {})
+    try:
+        counts = write_owners_xlsx(src, folder / owned, rows, tasks, info)
+    except PermissionError:
+        return {"error": f"'{owned}' is open in Excel - close it and run again"}
+    write_worklist(folder, client, info, tasks, groups(rows, (HOLD,)))
+    vg, hg = write_texts(folder, client, site, info, tasks, rows, src.stem.replace(" (original)", ""))
+    done = old.get("done") or {}
+    by_page = {t["page"].rstrip("/").lower() + "|" + t["title"]: t["n"] for t in old.get("tasks") or []}
+    # keep ticks across a rebuild: matched by page, not by number (numbers can move when review.json changes)
+    new_done = {}
+    for t in tasks:
+        on = by_page.get(t["page"].rstrip("/").lower() + "|" + t["title"])
+        if on is not None and str(on) in done:
+            new_done[str(t["n"])] = done[str(on)]
+    st = {"client": client, "site": site, "platform": platform, "vendor": info["vendor"], "cms": info["cms"],
+          "crawl_date": meta_get(meta, "Crawl date", "Crawled", "Audit date"), "prepared": meta_get(meta, "Audit prepared", "Prepared"),
+          "link": old.get("link", ""), "original": src.name, "owners_file": owned, "built": datetime.now().strftime("%Y-%m-%d %H:%M"),
+          "created": old.get("created") or datetime.now().strftime("%Y-%m-%d %H:%M"),
+          "counts": {o: counts.get(o, 0) for o in OWNERS}, "labels": {o: label(o, info) for o in OWNERS},
+          "tasks": [{k: t[k] for k in ("n", "title", "page", "kind", "rows", "expect")} | {"steps": len(t["steps"]), "partial": bool(t["partial"])}
+                    for t in tasks],
+          "vendor_groups": len(vg), "hold_groups": len(hg),
+          "review": [{"tab": r["tab"], "row": r["row"], "url": r["url"], "pattern": r["pattern"]} for r in rows if r["owner"] == REVIEW],
+          "done": new_done, "verify": old.get("verify") or {}}
+    write_json(folder / STATE, st)
+    # full steps + paste-ready copy per item, for "Fix the code" (seo_codefix.py, 2026-12-10)
+    write_json(folder / "tasks.json", [{k: t.get(k) for k in ("n", "title", "page", "kind", "steps", "snippets", "checks", "notes", "rows")}
+                                       for t in tasks])
+    return {"ok": True, "folder": str(folder), "client": client, "rows": len(rows), "counts": st["counts"],
+            "tasks": len(tasks), "review": len(st["review"])}
+
+
+def review(folder):
+    folder = Path(folder)
+    src = find_original(folder)
+    meta, rows = load_audit(src)
+    info = platform_info(meta_get(meta, "Platform", "CMS"))
+    owners_for(rows, info, folder)
+    g = OrderedDict()
+    for r in rows:
+        if r["owner"] == REVIEW:
+            x = g.setdefault(r["pattern"], {"pattern": r["pattern"], "tab": r["tab"], "rows": [], "action": r["action"][:600], "notes": r["notes"][:300]})
+            x["rows"].append(r["row"])
+    return {"ok": True, "vendor": info["vendor"], "owners": OWNERS[:-1], "groups": list(g.values()),
+            "how": "write review.json in the audit folder: {\"<pattern>\": {\"owner\": one of owners, \"why\": \"...\"}} "
+                   "(or \"<tab>!<row>\" for one row), then run build again"}
+
+
+def set_date(folder, st, n, value):
+    """Implementation Date column of the owners copy, on every row of item n (value '' clears)."""
+    import openpyxl
+    t = next((t for t in st["tasks"] if t["n"] == n), None)
+    p = folder / st["owners_file"]
+    wb = openpyxl.load_workbook(p)
+    for tab, r in t["rows"]:
+        ws = wb[tab]
+        head = [c.value for c in ws[1]]
+        if "Implementation Date" in head:
+            ws.cell(r, head.index("Implementation Date") + 1, value or None)
+    wb.save(p)
+
+
+def tick(folder, n, undo=False):
+    folder = Path(folder)
+    st = read_json(folder / STATE, {})
+    if not any(t["n"] == n for t in st.get("tasks") or []):
+        return {"error": f"no item {n}"}
+    day = datetime.now().strftime("%Y-%m-%d")
+    try:
+        set_date(folder, st, n, "" if undo else day)
+    except PermissionError:
+        return {"error": f"'{st['owners_file']}' is open in Excel - close it and tick again"}
+    if undo:
+        st["done"].pop(str(n), None)
+    else:
+        st["done"][str(n)] = day
+    write_json(folder / STATE, st)
+    return {"ok": True, "n": n, "done": not undo, "date": day}
+
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.h1, self.title, self.meta, self.links, self.text = [], "", "", set(), []
+        self._in = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in ("h1", "title"):
+            self._in = tag
+            if tag == "h1":
+                self.h1.append("")
+        elif tag == "meta" and (a.get("name") or "").lower() == "description":
+            self.meta = a.get("content") or ""
+        elif tag == "a" and a.get("href"):
+            self.links.add(a["href"].strip())
+
+    def handle_endtag(self, tag):
+        if tag == self._in:
+            self._in = None
+
+    def handle_data(self, d):
+        if self._in == "h1":
+            self.h1[-1] += d
+        elif self._in == "title":
+            self.title += d
+        self.text.append(d)
+
+
+def squash(s):
+    return re.sub(r"\s+", " ", html.unescape(s or "")).strip().lower()
+
+
+def fetch_url(url, follow=True):
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+    opener = urllib.request.build_opener() if follow else urllib.request.build_opener(NoRedirect)
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html,*/*"})
+    try:
+        r = opener.open(req, timeout=25)
+        return r.status, r.headers, r.read(3_000_000).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers, ""
+
+
+BLOCKED = (401, 403, 429, 503)
+
+
+def verify_task(t, site):
+    ex, res = t.get("expect") or {}, []
+    if not ex:
+        return {"status": "manual", "detail": ["Nothing in this item can be checked automatically - check it by eye"]}
+    first = ex["redirects"][0][0] if "redirects" in ex and ex["redirects"] else t["page"]
+    code0, _, body0 = fetch_url(first, follow="redirects" not in ex)
+    if code0 in BLOCKED or "access denied" in body0[:3000].lower():
+        return {"status": "blocked", "detail": [f"The site refused the automatic check ({code0}). Open the page and check it by hand."]}
+    if "redirects" in ex:
+        for a, b in ex["redirects"]:
+            code, h, _ = fetch_url(a, follow=False)
+            loc = (h.get("Location") if h else "") or ""
+            ok = code in (301, 308) and loc.rstrip("/").lower().endswith(re.sub(r"^https?://[^/]+", "", b).rstrip("/").lower())
+            res.append((ok, f"{a} -> {code} {loc or ''}".strip()))
+            time.sleep(0.5)
+    else:
+        code, _, body = fetch_url(t["page"])
+        if ex.get("gone"):
+            res.append((code in (404, 410), f"page answers {code} (want 404/410)"))
+        else:
+            p = Page()
+            p.feed(body)
+            if code != 200:
+                res.append((False, f"page answers {code}"))
+            if "h1" in ex:
+                hs = [squash(h) for h in p.h1 if h.strip()]
+                res.append((hs == [squash(ex["h1"])] or (squash(ex["h1"]) in hs and len(hs) == 1),
+                            f"H1: {len(hs)} on the page ({'; '.join(hs[:3]) or 'none'})"))
+            if "title" in ex:
+                res.append((squash(p.title) == squash(ex["title"]), f"title: {p.title.strip()[:90]}"))
+            if "meta" in ex:
+                res.append((squash(p.meta) == squash(ex["meta"]), f"meta description: {p.meta.strip()[:90]}"))
+            if "links" in ex:
+                have = {re.sub(r"^https?://[^/]+", "", h).rstrip("/").lower() for h in p.links}
+                miss = [u for u in ex["links"] if re.sub(r"^https?://[^/]+", "", u).rstrip("/").lower() not in have]
+                res.append((not miss, f"links: {len(ex['links']) - len(miss)}/{len(ex['links'])} in the page source"
+                            + (f" (missing e.g. {miss[0]})" if miss else "")))
+            for s in ex.get("text") or []:
+                res.append((squash(s) in squash(" ".join(p.text)), f"new copy ('{s[:50]}')"))
+    ok = all(x for x, _ in res)
+    return {"status": "pass" if ok else "fail", "detail": [("OK  " if x else "NO  ") + d for x, d in res]}
+
+
+def verify(folder, only=None):
+    folder = Path(folder)
+    st = read_json(folder / STATE, {})
+    when = datetime.now().strftime("%Y-%m-%d %H:%M")
+    st.setdefault("verify", {})
+    for t in st.get("tasks") or []:
+        if only and t["n"] not in only:
+            continue
+        try:
+            r = verify_task(t, st.get("site"))
+        except Exception as e:   # a page that will not load is a fail, not a crash
+            r = {"status": "fail", "detail": [f"NO  could not load the page ({type(e).__name__}: {str(e)[:100]})"]}
+        if r["status"] == "blocked":   # the site refuses automatic checks: say it once, do not keep knocking
+            for t2 in st.get("tasks") or []:
+                if (not only or t2["n"] in only) and t2.get("expect"):
+                    st["verify"][str(t2["n"])] = dict(r, at=when)
+            break
+        r["at"] = when
+        st["verify"][str(t["n"])] = r
+        time.sleep(1)
+    write_json(folder / STATE, st)
+    c = Counter(v["status"] for k, v in st["verify"].items() if not only or int(k) in only)
+    return {"ok": True, "pass": c["pass"], "fail": c["fail"], "manual": c["manual"], "blocked": c["blocked"]}
+
+
+FIELDS = {"h1": "Page heading (H1)", "title": "Page title", "meta": "Meta description", "text": "Page copy",
+          "links": "Links on the page", "redirects": "Redirects", "gone": "Remove the page"}
+
+
+def hand_check(folder, n, ok, note=""):
+    """Sites that refuse the automatic check (user, 2026-12-10): the user looked at the live page and says it matches
+    (or not yet). Saved like an automatic check, marked 'by you'."""
+    folder = Path(folder)
+    st = read_json(folder / STATE, {})
+    if not any(t["n"] == n for t in st.get("tasks") or []):
+        return {"error": f"no item {n}"}
+    when = datetime.now().strftime("%Y-%m-%d %H:%M")
+    st.setdefault("verify", {})[str(n)] = {
+        "status": "pass" if ok else "fail", "by": "you", "at": when,
+        "detail": ["Checked by you on the live page: " + ("it matches" if ok else "not live yet")] + ([note] if note else [])}
+    write_json(folder / STATE, st)
+    return {"ok": True, "n": n, "status": "pass" if ok else "fail"}
+
+
+def platform_key(platform):
+    """The platform's name in seo_rules.json (Apollo -> 'Team Velocity'), or the audit's own text."""
+    pl = rules().get("platforms") or {}
+    low = str(platform or "").lower()
+    return next((k for k in pl if k.lower() in low or any(a.lower() in low for a in pl[k].get("aliases", []))),
+                (platform or "").strip() or "Other")
+
+
+def howto_for(platform):
+    """'Where is it in the CMS' notes (user, 2026-12-10): {field: note} for this platform, shared by every dealer on it."""
+    return dict((rules().get("howto") or {}).get(platform_key(platform)) or {})
+
+
+def howto_set(platform, field, text):
+    if field not in FIELDS:
+        return {"error": f"unknown field {field}"}
+    r = rules()
+    key = platform_key(platform)
+    h = r.setdefault("howto", {}).setdefault(key, {})
+    text = re.sub(r"\s+", " ", str(text or "")).strip()[:300]
+    if text:
+        h[field] = text
+    else:
+        h.pop(field, None)
+    write_json(RULES, r)
+    return {"ok": True, "platform": key, "field": field, "text": text}
+
+
+def safe_name(s):
+    return re.sub(r'[<>:"/\\|?*]+', "", s).strip().rstrip(".") or "SEO audit"
+
+
+def sheet_id(link):
+    m = re.search(r"/spreadsheets/d/([A-Za-z0-9_-]{20,})", link) or re.search(r"[?&]id=([A-Za-z0-9_-]{20,})", link)
+    return m.group(1) if m else None
+
+
+def place(data, link, name, root):
+    """Save a downloaded audit as <root>\\<Client>\\<name> (original).xlsx and build it."""
+    if not data.startswith(b"PK"):
+        return {"error": "that download is not an Excel file"}
+    root = Path(root)
+    tmp = root / "_incoming"
+    tmp.mkdir(parents=True, exist_ok=True)
+    tf = tmp / "audit.xlsx"
+    tf.write_bytes(data)
+    meta, rows = load_audit(tf)
+    if not rows:
+        return {"error": "no tab with a 'Suggested Action' column - is this an SEO audit sheet?"}
+    client = safe_name(meta_get(meta, "Client", "Dealer", "Dealership") or name or "SEO audit")
+    sid = sheet_id(link) or ""
+    folder = root / client
+    st = read_json(folder / STATE, {})
+    if folder.exists() and st and sid and sid not in st.get("link", ""):
+        folder = root / f"{client} ({datetime.now():%Y-%m-%d})"   # a second, different audit for the same dealer
+    folder.mkdir(parents=True, exist_ok=True)
+    title = safe_name(name or f"Technical SEO Audit - {client}")
+    dst = folder / f"{title} (original).xlsx"
+    if dst.exists() and dst.read_bytes() != data:
+        dst.rename(dst.with_name(f"{title} (original, replaced {datetime.now():%Y%m%d-%H%M}).xlsx"))
+    shutil.move(str(tf), dst)
+    st = read_json(folder / STATE, {})
+    st.update({"link": link, "original": dst.name})
+    write_json(folder / STATE, st)
+    return build(folder)
+
+
+def fetch(link, root):
+    sid = sheet_id(link)
+    if not sid:
+        return {"error": "that is not a Google Sheets link"}
+    url = f"https://docs.google.com/spreadsheets/d/{sid}/export?format=xlsx"
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=60)
+        data, cd = r.read(), r.headers.get("Content-Disposition") or ""
+    except Exception as e:
+        return {"error": "not public", "private": True, "detail": str(e)[:150]}
+    if not data.startswith(b"PK"):
+        return {"error": "not public", "private": True}
+    m = re.search(r"filename\*=UTF-8''([^;]+)", cd) or re.search(r'filename="([^"]+)"', cd)
+    name = urllib.request.unquote(m.group(1)).rsplit(".", 1)[0] if m else ""
+    return place(data, link, name, root)
+
+
+def import_download(path, link, name, root):
+    raw = Path(path).read_bytes()
+    if raw.startswith(b"PK"):
+        return place(raw, link, name, root)
+    txt = raw.decode("utf-8", "replace")
+    blobs = sorted(re.findall(r"[A-Za-z0-9+/=\\n]{2000,}", txt), key=len, reverse=True)
+    for b in blobs:
+        try:
+            data = base64.b64decode(b.replace("\\n", ""), validate=False)
+        except ValueError:
+            continue
+        if data.startswith(b"PK"):
+            return place(data, link, name, root)
+    return {"error": "no Excel file found in that download"}
+
+
+def list_audits(root):
+    root = Path(root)
+    res = []
+    for st_p in sorted(root.glob(f"*/{STATE}")):
+        st = read_json(st_p, {})
+        if not st.get("tasks") and not st.get("counts"):
+            continue
+        folder = st_p.parent
+        v = st.get("verify") or {}
+        res.append({"folder": str(folder), "name": folder.name, "client": st.get("client"), "site": st.get("site"),
+                    "platform": st.get("platform"), "vendor": st.get("vendor"), "crawl_date": st.get("crawl_date"),
+                    "created": st.get("created"), "built": st.get("built"), "link": st.get("link"),
+                    "counts": st.get("counts"), "labels": st.get("labels"), "review": len(st.get("review") or []),
+                    "done": st.get("done") or {}, "verify": v,
+                    "tasks": [{"n": t["n"], "title": t["title"], "page": t["page"], "kind": t["kind"], "rows": len(t["rows"]),
+                               "partial": t.get("partial"), "checkable": bool(t.get("expect")), "expect": t.get("expect") or {}}
+                              for t in st.get("tasks") or []],
+                    "platform_key": platform_key(st.get("platform")), "howto": howto_for(st.get("platform")), "fields": FIELDS,
+                    "files": {k: str(folder / f) for k, f in (("owners", st.get("owners_file")), ("original", st.get("original")),
+                                                               ("worklist", "CMS Worklist.html"), ("checklist", "CMS Checklist.md"),
+                                                               ("ticket", "Vendor Ticket.txt"), ("confirm", "Confirm First.md"))
+                              if f and (folder / f).exists()}})
+    res.sort(key=lambda a: a.get("created") or "", reverse=True)
+    return {"ok": True, "root": str(root), "audits": res}
+
+
+def main(argv):
+    if not argv:
+        print(__doc__)
+        return 1
+    root = DEFAULT_ROOT
+    if "--root" in argv:
+        i = argv.index("--root")
+        root = argv[i + 1]
+        del argv[i:i + 2]
+    try:
+        sys.path.insert(0, str(HERE))
+        import settings   # the tracker's settings: SEO folder
+        root = root if "--root" in sys.argv else (settings.get("seo_root") or root)
+    except Exception:
+        pass
+    cmd, args = argv[0], argv[1:]
+    opt = lambda k: args[args.index(k) + 1] if k in args else ""
+    if cmd == "fetch":
+        r = fetch(args[0], root)
+    elif cmd == "import":
+        r = import_download(args[0], opt("--link"), opt("--name"), root)
+    elif cmd == "build":
+        r = build(args[0])
+    elif cmd == "review":
+        r = review(args[0])
+    elif cmd == "tick":
+        r = tick(args[0], int(args[1]), "--undo" in args)
+    elif cmd == "verify":
+        r = verify(args[0], [int(x) for x in args[1:] if x.isdigit()] or None)
+    elif cmd == "list":
+        r = list_audits(root)
+    else:
+        print(__doc__)
+        return 1
+    out(r)
+    return 0 if r.get("ok") else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

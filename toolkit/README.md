@@ -8,7 +8,7 @@ Rules live in your own build rules (see `my build rules\HOW TO ADD YOUR BUILD ME
 
 1. Make `D:\WORK FOLDER\<year make model>, <Dealer>\project.json` (copy `project.example.json`):
    - `id` page-unique wrapper id (`hc-2026-blazer`), `prefix` class prefix (`blz`), `name` deliverable file name
-   - `platform`: `dealer-inspire` (three CMS fields, needs `cdn` media URL) or `one-file` (any other site: one HTML file)
+   - `platform`: `dealer-inspire` (needs `cdn` media URL; ships as ONE paste file like every CMS since 2026-12-07) or `one-file` (any other site: one HTML file)
    - `figma.file` / `figma.frame` (the 1920 page frame) / `figma.groups` (sub-section frames for text-position grouping)
 2. `python "<toolkit>/new_project.py" "<project folder>"`
    - copies `tools/` with the tokens filled in, the QA `node_modules`, creates the folders

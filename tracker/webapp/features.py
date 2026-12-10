@@ -385,7 +385,7 @@ def save_claude_usage(windows):
         f = plat.app_dir() / "claude_usage.json"
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"at": int(time.time()), **out, "model": "tracker run"}), encoding="utf-8")
+        tmp.write_text(json.dumps({"at": int(time.time()), **out, "model": "tracker run", "account": plat.claude_account()}), encoding="utf-8")
         os.replace(tmp, f)
     except OSError:
         pass
@@ -394,10 +394,14 @@ def save_claude_usage(windows):
 def claude_usage():
     """Claude plan usage (user, 2026-11-19: "how many percent is claude code before we reach the limit"): the % of the
     5-hour and weekly limits, saved by claude_usage_statusline.py (Claude Code's status line, the documented source).
-    A window whose reset time has passed counts as 0% (fresh). None until a Claude Code session has reported once."""
+    A window whose reset time has passed counts as 0% (fresh). None until a Claude Code session has reported once, and
+    None again after a switch of Claude account until the new account reports (2026-12-09)."""
     try:
         d = json.loads((plat.app_dir() / "claude_usage.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
+        return None
+    acct = plat.claude_account()   # numbers saved under another Claude account (or before accounts were saved) don't count
+    if acct and d.get("account") != acct:
         return None
     now, out = time.time(), {"at": d.get("at"), "age_min": int((time.time() - (d.get("at") or 0)) / 60)}
     for k in ("five_hour", "seven_day"):
@@ -407,6 +411,7 @@ def claude_usage():
         reset = w.get("resets_at")
         fresh = bool(reset and now >= float(reset))
         out[k] = {"used": 0.0 if fresh else float(w.get("used") or 0), "resets_at": reset, "reset_passed": fresh}
+    out["stop_at"] = stop_percent()
     return out if ("five_hour" in out or "seven_day" in out) else None
 
 
@@ -430,7 +435,8 @@ def claude_limit_hit(job=None):
             pass
         hit = bool(LIMIT_RE.search(txt))
     u = claude_usage() or {}
-    full = [(k, w) for k, w in u.items() if k in ("five_hour", "seven_day") and w.get("used", 0) >= 100 and not w.get("reset_passed")]
+    stop_at = stop_percent()   # user, 2026-12-09: stop the automation at 80%, not at the hard limit
+    full = [(k, w) for k, w in u.items() if k in ("five_hour", "seven_day") and w.get("used", 0) >= stop_at and not w.get("reset_passed")]
     if not (hit or full):
         return None
     k, w = full[0] if full else max(((k, w) for k, w in u.items() if k in ("five_hour", "seven_day")),
@@ -442,7 +448,16 @@ def claude_limit_hit(job=None):
             when = f" - it resets {datetime.fromtimestamp(float(w['resets_at'])):%b %d %I:%M %p}".replace(" 0", " ")
     except (TypeError, ValueError, OSError):
         pass
+    if full and not hit:
+        return f"Claude reached {w.get('used', 0):.0f}% of its {label} limit (stops at {stop_at}%){when}"
     return f"Claude hit its {label} limit{when}"
+
+
+def stop_percent():
+    try:
+        return max(50, min(100, int(settings.get("claude_stop_at") or 80)))
+    except (TypeError, ValueError):
+        return 80
 
 
 UPD = {"at": 0, "info": None}
@@ -1528,10 +1543,17 @@ def pack_summary(items):
                 if f.is_file() and not f.name.startswith("_") and f.name != "page-url.txt":   # no Copy page URL (user, 2026-12-02)
                     lab = PASTE_LABEL.get(f.suffix.lower()) or f.stem.replace("-", " ").capitalize()
                     files.append({"name": f.name, "label": lab, "kb": round(f.stat().st_size / 1024)})
-        batches = [{"name": b["name"], "count": len(b["files"]), "done": b["name"] in done,
-                    "files": [Path(x).name for x in b["files"]]} for b in p["batches"]]
-        img_dir = next((str(Path(x).parent.as_posix()) for b in p["batches"] for x in b["files"] if "/" in str(x)), "")
         nf, ch = p["note"], p["cms"]   # revision: which CMS fields changed (production.pack, 2026-11-25)
+        img_dir = next((str(Path(x).parent.as_posix()) for b in p["batches"] for x in b["files"] if "/" in str(x)), "")
+        # image batch list only for a revision that needs new images (user, 2026-12-04: "lets just put this when there is
+        # a revision that needed a new image to be input but if it is a new mlp no need"). New = not in the pack QA reviewed.
+        imgs = []
+        if ch.get("revision"):
+            kf = Path(i.get("folder") or "-") / "qa" / "cms-baseline" / "_images.txt"
+            known = set(kf.read_text(encoding="utf-8").splitlines()) if kf.is_file() else set()
+            imgs = [x for b in p["batches"] for x in b["files"] if Path(x).name not in known]
+        batches = [{"name": f"batch-{k // 8 + 1:02d}", "count": len(imgs[k:k + 8]), "done": f"batch-{k // 8 + 1:02d}" in done,
+                    "files": [Path(x).name for x in imgs[k:k + 8]]} for k in range(0, len(imgs), 8)]
         st = {r["file"]: r for r in ch.get("fields", [])} if ch.get("revision") else {}
         for f in files:
             if f["name"] in st:
@@ -1750,12 +1772,12 @@ SEO_SEEN = APP / "seo_reviewed.json"
 SEO_KEYS = ("seo", "meta", "title tag", "page title", "description", "url", "slug", "canonical", "h1", "h2", "h3", "h4",
             "heading", "header", "headline", "alt", "keyword", "schema", "capitaliz", "uppercase", "title case",
             "all caps", "link", "anchor", "redirect", "index")
-_OK_CAPS = set("ACTIV HEMI AWD FWD RWD SRT LED SUV SUVS MSRP CDJR GMC RAM USB GPS EPA MPG BMW AMG SRX XLT LTZ RST ZR2 TRX EV "
+_OK_CAPS = set("HPD ACTIV HEMI AWD FWD RWD SRT LED SUV SUVS MSRP CDJR GMC RAM USB GPS EPA MPG BMW AMG SRX XLT LTZ RST ZR2 TRX EV "
                "AT4 HD LB CPO VIN APR ADAS RV SXT GTS TPMS NHTSA IIHS II III IV VI HP DOHC SOHC CVT AM PM FAQ FAQS DDC CTA "
                "NAV AKG MOAB DSSV TNGA XSE XLE USA AL GA FL TX CA NY NJ PA MS AZ NV OH MI IL NC SC TN VA KY LA OK AR "
                "GLC GLE GLS GLA GLB CLA CLE EQS EQE EQB MBUX HVAC SEL XRT TRONIC DISTRONIC BRZ STI DNA WRX ZC15 TORSEN BOXER SUBARU IONIQ KONA HTRAC OTA SVM BVM FCA RCCA BCW LFA LKA DAW ROA SEW PDW HBA RSPA PCA SCC XSE XLE JBL DRL "
-               "STX SYNC BLIS FX4 XL AEB FLEXBED DIY MODE TFT HDMI LCD HUD LKAS ACC ABS CMBS RDM USB-C SOS".split())
-_OK_CAMEL = re.compile(r"^(my[A-Z]\w*|CarPlay|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|"
+               "STX SYNC BLIS FX4 XL AEB FLEXBED DIY MODE TFT HDMI LCD HUD LKAS ACC ABS CMBS RDM USB-C SOS GR SPORT PHEV NACS".split())
+_OK_CAMEL = re.compile(r"^(my[A-Z]\w*|CarPlay|TrailSport|HondaLink|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|"
                        r"QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|"
                        r"SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|"
                        r"McAllen|DeSoto|LaGrange|DeKalb|MBUX|eSUV|CarBravo|TurboMax|MultiStow|MultiPro|SubaruConnect|EyeSight|StarTex|VinFast)$")

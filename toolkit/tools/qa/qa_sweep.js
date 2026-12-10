@@ -99,6 +99,8 @@ async function sweep(b, dir) {
         const allTxt = wrap.innerText || '';
         res.mbr = [...new Set((allTxt.match(/\b(4MATIC|PRE-SAFE|DISTRONIC|Apple CarPlay|Android Auto|Burmester|Dolby Atmos)\b(?![\s\u00a0]*\u00ae)/g) || []))];
         res.msrpColon = (allTxt.match(/MSRP at\s*:/gi) || []).length;
+        // One Legacy Motors city pages 2026-12-08 (QA: "Change this to Mercedes-AMG"): never a bare "AMG" (text or alt)
+        res.amg = ((allTxt + ' ' + [...wrap.querySelectorAll('img[alt]')].map((i) => i.alt).join(' ')).match(/(?<!Mercedes-)\bAMG\b(?![\s ]*®?[\s ]*(?:Line|Night|wheel|design|body|twin|styling|Performance|Track|Dynamic|\d{2}s))/gi) || []).length; // OEM package/part names (AMG 22s = AMG 22-inch wheels, GLS FWB 2026-12-10) (AMG Line, AMG Night Package, AMG wheels) stay - passed QA on the FWB GLC page
         res.fnum = discs.filter((d) => /^\*\s*\d+\.\s/.test(d)).map((d) => d.slice(0, 40));
       }
       // MOBILE QA points (user 2026-11-13: "specially in mobile preview since we always have a revision in that part")
@@ -124,6 +126,9 @@ async function sweep(b, dir) {
               res.mtouch.push(`${kids[k - 1].className.split(' ')[0]} -> ${kids[k].className.split(' ')[0]}`); }
           if (d < 4) kids.forEach((k) => walk2(k, d + 1)); };
         walk2(wrap, 0);
+        // collapsed cards on phones (BRZ Koeppel 2026-12-07 "Please reduce spacing here"): desktop flex:1 1 0 items in a phone column shrink to 0px - empty block, content gone
+        res.mcollapsed = [...wrap.querySelectorAll('*')].filter((e) => { if (e.closest('[data-clone]') || e.children.length < 2) return false; const r = R2(e); if (r.height < 8) return false; const vis = [...e.children].filter((k) => getComputedStyle(k).display !== 'none' && getComputedStyle(k).position !== 'absolute'); return vis.length >= 2 && vis.every((k) => R2(k).height < 1 && k.textContent.trim()); })
+          .map((e) => '.' + String(e.className).split(' ')[0]).filter((v, k, a) => a.indexOf(v) === k);
         // heading -> content gap on phones (Blazer mobile 2026-11-13 "Reduce spacing here" on 8 heading gaps of 20-42px): keep about 12-16px
         res.hgap = [];
         wrap.querySelectorAll('h2').forEach((h) => { if (h.closest(`.${pre}-seo`) || h.closest(`.${pre}-hero`)) return;
@@ -146,7 +151,7 @@ async function sweep(b, dir) {
       // missing space in a heading (user 2026-11-13, Huston CDJR: H2 "Why Davenport Drivers ChooseHuston CDJR" -> "Choose Huston").
       // innerText (not textContent) so a <br> counts as a break. Brand camel-case words are allowed: anything followed by
       // (R)/TM, my* apps (myBuick, myChevrolet), and the list below (add a brand word here if it shows up as a false FIX).
-      const okCamel = /^(my[A-Z]\w*|CarPlay|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|McAllen|DeSoto|LaGrange|DeKalb|SmartKey|ExpertSOLUTIONS|EyeSight|StarTex|DriverFocus|MySubaru|SubaruConnect|VinFast)$/;
+      const okCamel = /^(my[A-Z]\w*|CarPlay|TrailSport|HondaLink|SofTex|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|McAllen|DeSoto|LaGrange|DeKalb|SmartKey|ExpertSOLUTIONS|EyeSight|StarTex|DriverFocus|MySubaru|SubaruConnect|VinFast|ProPILOT|NissanConnect|TailorFit)$/;
       res.glued = []; res.caps = [];
       if (w === 1920) wrap.querySelectorAll('h1,h2,h3,h4').forEach((h) => {
         const t = h.innerText.replace(/\s+/g, ' ').trim();
@@ -163,7 +168,7 @@ async function sweep(b, dir) {
         if (bad.length) res.glued.push(`${h.tagName} "${src}" (${[...new Set(bad)].join(', ')})`);
         // ALL-CAPS heading text in the source (user 2026-11-14, Durango: "use normal text styling for headings, then just use
         // CSS to make it uppercase"). Reads textContent, so CSS text-transform does not hide it. Acronyms/brand caps allowed below.
-        const okCaps = /^(ACTIV|HEMI|AWD|FWD|RWD|SRT|LED|SUV|SUVS|MSRP|CDJR|GMC|RAM|USB|GPS|EPA|MPG|BMW|AMG|SRX|XLT|LTZ|RST|ZR2|TRX|EV|AT4|HD|LB|CPO|VIN|APR|ADAS|RV|SXT|GTS|TPMS|NHTSA|IIHS|II|III|IV|VI|HP|DOHC|SOHC|CVT|GLC|GLE|GLS|GLA|GLB|CLA|CLE|EQS|EQE|EQB|MBUX|HVAC|SEL|XRT|CARE|TFT|HDMI|CMBS|RDM|ACC|LKAS|TSR|BSI|TRONIC|DISTRONIC|STX|SYNC|BLIS|FX4|XL|AEB|FLEXBED|DIY|MODE|BOXER|SUBARU|BRZ|STI|DNA|WRX|ZC15|TORSEN|IONIQ|KONA|HTRAC|OTA|XSE|XLE|JBL|DRL|SOS|AESA|RAEB|ALCA|ESA)$/;
+        const okCaps = /^(GR|HPD|SPORT|PHEV|NACS|RAV|ACTIV|HEMI|AWD|FWD|RWD|SRT|LED|SUV|SUVS|MSRP|CDJR|GMC|RAM|USB|GPS|EPA|MPG|BMW|AMG|SRX|XLT|LTZ|RST|ZR2|TRX|EV|AT4|HD|LB|CPO|VIN|APR|ADAS|RV|SXT|GTS|TPMS|NHTSA|IIHS|II|III|IV|VI|HP|DOHC|SOHC|CVT|GLC|GLE|GLS|GLA|GLB|CLA|CLE|EQS|EQE|EQB|MBUX|HVAC|SEL|XRT|CARE|TFT|HDMI|CMBS|RDM|ACC|LKAS|TSR|BSI|TRONIC|DISTRONIC|STX|SYNC|BLIS|FX4|XL|AEB|FLEXBED|DIY|MODE|BOXER|SUBARU|BRZ|STI|DNA|WRX|ZC15|TORSEN|IONIQ|KONA|HTRAC|OTA|XSE|XLE|JBL|DRL|SOS|AESA|RAEB|ALCA|ESA|RTL|MOLLE)$/;
         // "(FCA)" = an acronym in brackets after its full name keeps its caps (Santa Fe 2026-11-20); "(HDA 2)" with a version number too, IONIQ = Hyundai model spelling (Ioniq 5, 2026-11-26)
         const caps = (src.replace(/\([A-Z][A-Z0-9]{1,6}(?: \d)?\)/g, '').match(/\b[A-Z][A-Z'’]{2,}\b/g) || []).filter((x) => !okCaps.test(x.replace(/['’]/g, '')));
         if (caps.length) res.caps.push(`${h.tagName} "${src.slice(0, 60)}" (${caps.slice(0, 4).join(', ')})`); });
@@ -236,6 +241,21 @@ async function sweep(b, dir) {
     if (r.amp) { const fx = r.amp.filter((x) => x.s), ck = r.amp.filter((x) => !x.s);
       out.push(fx.length ? `FIX "&" splits a short phrase across lines @${w} (QA: "Put the Build & down") - keep it together (e.g. wrap "Build & Price" in a nowrap span or break before it): ${fx.slice(0, 4).map((x) => x.t).join('; ')}` : `OK  no short "&" phrase split in headings @${w}`);
       if (ck.length) out.push(`CHECK "&" at a line break in a long heading @${w} (fine if it reads well): ${ck.slice(0, 4).map((x) => x.t).join('; ')}`); }
+    // Wrapped label with a text underline = one underline per line (QA Sentra FMC 2026-12-08: "Please fix this") - labels use border-bottom
+    if (w < 1025) { const ul = await p.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => { if (e.closest('a')) return false; const t = (e.textContent || '').trim(); if (!t || t.length > 90) return false; const cs = getComputedStyle(e); if (!/underline/.test(cs.textDecorationLine) || cs.display === 'none') return false; const rg = document.createRange(); rg.selectNodeContents(e); return new Set([...rg.getClientRects()].filter((x) => x.width > 1).map((x) => Math.round(x.top))).size > 1; }).map((e) => (e.textContent || '').trim().slice(0, 50))).catch(() => []);
+      out.push(ul.length ? `FIX wrapped label with one underline per line @${w} (QA Sentra: "Please fix this") - use border-bottom on an inline-block box + a phone <br class="x-mbr"> at the break: ${ul.slice(0, 4).join('; ')}` : `OK  no wrapped text-underline labels @${w}`); }
+    // A button resting in another colour than its siblings = the Figma's HOVER state copied as a rest style (user rule
+    // Drive Philly Kia 2026-10-28, MB Fort Walton Beach 2026-11-24; CAME BACK 2027 Toyota C-HR, Toyota of FWB 2026-12-09:
+    // "why you keep on copying it? and not making it into hover effect?"). All rest in the siblings' colour; the odd colour is the shared hover.
+    if (w === 1920) { await p.mouse.move(0, 0); const odd = await p.evaluate(() => { const res = []; const grp = new Map();
+      document.querySelectorAll('a[class*="btn"], a[class*="cta"], button[class*="btn"]').forEach((a) => { if (!a.offsetWidth) return; const k = a.parentElement; if (!grp.has(k)) grp.set(k, []); grp.get(k).push(a); });
+      grp.forEach((list) => { if (list.length < 2) return; const bg = list.map((a) => getComputedStyle(a).backgroundColor); const cnt = {}; bg.forEach((c) => { cnt[c] = (cnt[c] || 0) + 1; }); const main = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])[0];
+        if (cnt[main] === list.length || (list.length === 2 && Object.keys(cnt).length === 2)) { if (list.length === 2 && Object.keys(cnt).length === 2) res.push('CHECK2 ' + list.map((a, i) => a.textContent.trim() + ' ' + bg[i]).join(' / ')); return; }
+        list.forEach((a, i) => { if (bg[i] !== main) res.push(`"${a.textContent.trim().slice(0, 30)}" ${bg[i]} vs ${main}`); }); });
+      return res; }).catch(() => []);
+      const fx = odd.filter((x) => !x.startsWith('CHECK2')), ck = odd.filter((x) => x.startsWith('CHECK2')).map((x) => x.slice(7));
+      out.push(fx.length ? `FIX button rests in a different colour from its siblings (that is the Figma HOVER - every button rests in the main colour, the odd colour becomes the hover for all; user 2026-10-28/11-24/12-09): ${fx.slice(0, 6).join('; ')}` : 'OK  sibling buttons share one rest colour');
+      if (ck.length) out.push(`CHECK pair of buttons in two colours - hover state copied from the Figma? ${ck.slice(0, 3).join('; ')}`); }
     // project.json "mlp_top_gap" (design px at 1920, desktop only) = a gap QA asked for on that page (Wray Ford Maverick
     // 2026-11-26: "Please slightly reduce the spacing here" above the MLP content -> 40); tablet/phone keep the left-margin rule.
     let qaGap = null; try { const v = JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8')).mlp_top_gap; if (v && w > 1024) qaGap = Math.round(v * w / 1920); } catch (e) { /* none */ }
@@ -245,6 +265,7 @@ async function sweep(b, dir) {
       if (r.wide) out.push(r.wide.length ? `FIX mobile zoom: wide photos shown small on phones (>2.5:1) - add a 2.15:1 to 3:2 -m crop around the subject: ${r.wide.slice(0, 6).join(', ')}` : 'OK  no wide photos shown small on phones');
       if (r.heroGap !== undefined) out.push(r.heroGap > 26 ? `FIX mobile hero: photo to title is ${r.heroGap}px (keep about 20px)` : `OK  mobile hero photo to title ${r.heroGap}px`);
       if (r.hgap) out.push(r.hgap.length ? `CHECK mobile heading-to-content gap over 22px (QA Blazer: "Reduce spacing here"; keep 12-16px): ${r.hgap.slice(0, 6).join('; ')}` : 'OK  mobile heading-to-content gaps');
+      if (r.mcollapsed) out.push(r.mcollapsed.length ? `FIX mobile: cards collapsed to 0px height (empty gap, content missing) - give the items flex:0 0 auto on phones: ${r.mcollapsed.slice(0, 4).join(', ')}` : 'OK  no collapsed cards on phones');
       if (r.mtouch) out.push(r.mtouch.length ? `FIX mobile spacing: block touching a coloured band (add 20px): ${[...new Set(r.mtouch)].slice(0, 4).join('; ')}` : 'OK  no block touching a band on phones');
     }
     if (r.kgap && r.kgap.some((x) => x[2]) && r.kgap.some((x) => !x[2])) { const v = r.kgap.filter((x) => !x[2]).map((x) => x[1]); const mode = v.sort((a, c) => v.filter((y) => y === c).length - v.filter((y) => y === a).length)[0];
@@ -271,6 +292,7 @@ async function sweep(b, dir) {
         if (d.mpg) out.push(d.epa ? 'OK  MPG shown + EPA disclaimer' : 'FIX MPG shown but no EPA disclaimer - add "*EPA estimated fuel economy. Compare the estimated mpg to the estimated mpg of other vehicles. You may get different mileage depending on how fast you drive, weather conditions and trip length. Your actual highway mileage will probably be less than the highway estimate." and a * on the MPG (QA Columbus GLB 250, 2026-11-24)'); }
       if (/mercedes/i.test(dir) && r.mbr) out.push(r.mbr.length ? `FIX Mercedes-Benz page: registered mark missing on ${r.mbr.join(', ')} - add ® to every instance in text (headings, copy, disclaimers; not alt) (QA Alexandria E-Class 2026-11-25)` : 'OK  ® on every 4MATIC / PRE-SAFE / DISTRONIC / Apple CarPlay / Android Auto / Burmester / Dolby Atmos');
       if (r.msrpColon !== undefined) out.push(r.msrpColon ? `FIX ${r.msrpColon} price label(s) "Starting MSRP at:" - remove the colon (QA Alexandria E-Class 2026-11-25: "Remove the colon in the trim prices")` : 'OK  no colon after "MSRP at"');
+      if (r.amg) out.push(`FIX ${r.amg} bare "AMG" in text/alt - write "Mercedes-AMG" (QA One Legacy Motors city pages 2026-12-08: "Change this to Mercedes-AMG")`);
       if (r.fnum && r.fnum.length) out.push(`FIX numbered footnote in the disclaimers - drop the number after the * (QA Alexandria E-Class 2026-11-25: "Remove this number"): ${r.fnum.join('; ')}`);
       // ANY page: fonts come from the Figma (user 2026-11-25: "the AI ... kept on using Roboto font ... always use the font that
       // the figma design uses"). Figma fonts = figma/layout.json "fonts" (or figma/node.json). Roboto on the page while the
@@ -335,12 +357,20 @@ async function figCompare(p, frame, w) {
       if (/carousel|slider|swiper|(^|[-_\s])gal(lery)?($|[-_\s])|-legal|-disc/.test(c)) return true;
       // the dealer vehicle carousel ("<pre>-car" with arrows/dots); a "-car" block without them is the page's own cards (Helms rh-car)
       if (/-car($|\s)/.test(c) && a.querySelector('[class*="__dot"],[class*="__arrow"],[class*="__nav"]')) return true; } return false; };
+    const wrapW = R(wrap).width;
+    const cardTop = (e) => { for (let a = e.parentElement; a && a !== wrap; a = a.parentElement) { const cs = getComputedStyle(a), c = cs.backgroundColor;
+      if (((c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') || cs.boxShadow !== 'none') && R(a).width < wrapW * 0.8) return R(a).top + scrollY; } return null; };
     for (const t of texts) { if (t.k.length < 6 || pc[t.k] !== 1 || fc[t.k] !== 1) continue;
       if (skipBlock(t.el) || /^[*†‡¹²³]/.test((t.el.innerText || '').trim())) continue;
       const f = frame.texts.find((x) => key(x.t) === t.k); if (f.gap === null || f.gap < 0) continue;
       const pg = gapAbove(t); if (pg === null || pg < 0) continue;
       const fg = f.gap * scale; if (fg > 400 || pg > 600) continue;   // very tall gaps = layout changes (sliders, galleries), not spacing
       if (pg >= 14 && pg <= 26 && fg > pg) continue;   // QA's 20px rhythm ("tighten spacing") beats the Figma
+      // rulebook D1/D2 (user, 2026-12-09): gaps over 60 design-px are tightened on purpose (40 after a CTA bar) - not a finding
+      if (fg > 60 && pg >= 14 && pg <= 62 && pg < fg) continue;
+      // a title inside a coloured card (narrower than the section): its space is the card padding, and the Figma side measures
+      // to a node outside the card - comparing them gave false alarms (Civic Hatchback rulebook trial, 2026-12-10)
+      const ct = cardTop(t.el); if (ct !== null && pg > t.y - ct + 1) continue;
       const diff = pg - fg; rows.push({ t: (t.el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 34), pg: Math.round(pg), fg: Math.round(fg), off: Math.abs(diff) >= Math.max(16, fg * 0.35) }); }
     return { n: rows.length, off: rows.filter((r) => r.off) };
   }, { frame, w });

@@ -234,6 +234,10 @@ def pack(project):
         steps.append("1. No new images to upload.")
     if one_file:
         steps.append(f"2. Paste cms-fields/{code[0].name} into the page (Text/HTML view).")
+        if base and any((base / n).exists() for n in (code[0].stem + ".js", code[0].stem + ".css")):
+            # page first posted as 3 fields, now ONE file (user, 2026-12-07: "always do a 1 file not 3 file separately in all the CMS")
+            steps.append("   This page was posted as 3 fields before: the JS now runs from this file, so replace the JS field with"
+                         " (function () { return; })(); - leave the CSS field as it is (Dealer Inspire does not output it).")
     elif code:
         steps.append("2. Paste the 3 fields from cms-fields: " + ", ".join(f.name for f in code) + " (HTML into HTML, CSS into CSS, JS into JS).")
     if (cms / "page-url.txt").exists():

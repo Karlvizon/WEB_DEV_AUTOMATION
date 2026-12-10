@@ -3,7 +3,8 @@
 1. Create the project folder and put a project.json in it (see project.example.json).
 2. python "<toolkit>/new_project.py" "<Work folder>/<year make model>, <Dealer>"
 
-It copies tools/ (tokens {{ID}} {{P}} {{NAME}} {{CDN}} filled in from project.json), the shared
+It copies tools/ (tokens {{ID}} {{P}} {{NAME}} {{CDN}} filled in from project.json) plus the dealer template when
+project.json has "template" (templates/<name>/), the shared
 node_modules for the QA scripts, makes assets/webp, cms-fields, figma, qa, and writes a starter
 preview.html: the component library (components/components.css + .js) inside the page wrapper,
 with an empty <div class="P-wrap"> for the markup. Re-running it refreshes tools/ only; it never
@@ -59,6 +60,22 @@ def main() -> None:
             dst.write_text(fill(f.read_text(encoding="utf8"), proj), encoding="utf8")
         else:
             shutil.copy2(f, dst)
+    # dealer template (user, 2026-12-10, rulebook trial fix): project.json "template": "<name>" -> _mlp-toolkit/templates/<name>/
+    # generator/CSS/JS copied once (never over the project's own); its qa/ scripts always replace the toolkit's, because they
+    # match the template's class names
+    if proj.get("template"):
+        tdir = KIT / "templates" / proj["template"]
+        assert tdir.is_dir(), f"template not found: {tdir}"
+        for f in tdir.rglob("*"):
+            if f.is_dir() or f.name in ("template.json", "README.md"):
+                continue
+            rel = f.relative_to(tdir)
+            dst = root / "tools" / rel
+            if dst.exists() and rel.parts[0] != "qa":
+                continue
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(fill(f.read_text(encoding="utf8"), proj), encoding="utf8")
+        print(f"template {proj['template']}: copied into tools/ (see {tdir / 'README.md'})")
     nm = root / "tools/qa/node_modules"
     if not nm.exists():
         shutil.copytree(KIT / "node_modules", nm)
@@ -72,7 +89,8 @@ def main() -> None:
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
             f"<title>{proj['title']}, {proj['dealer']} - preview</title>\n"
             "<style>html,body{margin:0;padding:0;}</style>\n</head>\n<body>\n"
-            f"<div class=\"main-div\" id=\"{proj['id']}\">\n"
+            # page-unique wrapper class (user rule 2026-11-13); Apollo keeps .main-div (its paste structure, apollo_style.py)
+            f"<div class=\"{'main-div' if proj.get('cms') == 'Apollo' else proj['id'] + '-page'}\" id=\"{proj['id']}\">\n"
             # Google Fonts link only for the Figma font when it is a Google font (project.json "font_google": true) - no Roboto default
             + (("<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=%s:wght@300;400;500;700&amp;display=swap\">\n"
                 % proj["font"].replace(" ", "+")) if proj.get("font") and proj.get("font_google") else "")

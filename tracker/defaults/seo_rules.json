@@ -1,0 +1,74 @@
+{
+ "note": "SEO audits (seo_audit.py): what each platform calls its CMS and vendor, and rules learned on review. Learned rules: {pattern: start of the normalised Suggested Action, owner: cms|both|redirect|vendor|hold|none, platform: optional}.",
+ "platforms": {
+  "Team Velocity": {
+   "aliases": [
+    "Apollo"
+   ],
+   "vendor": "Team Velocity",
+   "cms": "the Apollo CMS",
+   "redirect_tool": "maybe"
+  },
+  "Dealer Inspire": {
+   "aliases": [
+    "DealerInspire",
+    "DI"
+   ],
+   "vendor": "Dealer Inspire",
+   "cms": "WordPress (Dealer Inspire)",
+   "redirect_tool": "maybe"
+  },
+  "Dealer.com": {
+   "aliases": [
+    "DDC",
+    "Dealer dot com"
+   ],
+   "vendor": "Dealer.com",
+   "cms": "the Dealer.com CMS",
+   "redirect_tool": "maybe"
+  },
+  "DealerOn": {
+   "aliases": [],
+   "vendor": "DealerOn",
+   "cms": "the DealerOn CMS",
+   "redirect_tool": "maybe"
+  },
+  "Dealer eProcess": {
+   "aliases": [
+    "DEP"
+   ],
+   "vendor": "Dealer eProcess",
+   "cms": "the Dealer eProcess CMS",
+   "redirect_tool": "maybe"
+  },
+  "Sincro": {
+   "aliases": [
+    "CDK"
+   ],
+   "vendor": "Sincro",
+   "cms": "the Sincro CMS",
+   "redirect_tool": "maybe"
+  },
+  "Fox Dealer": {
+   "aliases": [],
+   "vendor": "Fox Dealer",
+   "cms": "the Fox Dealer CMS",
+   "redirect_tool": "maybe"
+  },
+  "Dealer Spike": {
+   "aliases": [],
+   "vendor": "Dealer Spike",
+   "cms": "the Dealer Spike CMS",
+   "redirect_tool": "maybe"
+  },
+  "WordPress": {
+   "aliases": [
+    "Elementor"
+   ],
+   "vendor": "the site developer",
+   "cms": "WordPress",
+   "redirect_tool": "maybe"
+  }
+ },
+ "learned": []
+}

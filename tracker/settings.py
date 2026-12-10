@@ -26,6 +26,7 @@ DEFAULTS = {
     "mlp_root": "",      # empty = <folder that holds MLP Automation>\MLP
     "city_root": "",     # empty = <folder that holds MLP Automation>\CITY PAGES
     "toolkit_root": "",  # empty = MLP Automation\toolkit
+    "seo_root": "",      # empty = <folder that holds MLP Automation>\SEO   # SEO audits tab (2026-12-09): one folder per audited dealer
     "platform_overrides": {},
     # auto-update + pop-ups (user, 2026-11-13: "build it with pop ups")
     "watch_enabled": True,
@@ -40,6 +41,11 @@ DEFAULTS = {
     "auto_qa": True,
     "qa_report_day": "Fri",     # weekly QA report is made after this day's shift (user 2026-11-14)            # run the QA sweep by itself on every ready page that changed (user 2026-11-14)
     "alert_claude_done": True,
+    # automation stops (no next page / no Start) once Claude's 5-hour or weekly usage reaches this % (user, 2026-12-09)
+    "claude_stop_at": 80,
+    # rulebook trial (user, 2026-12-09: "use the next one in the queue"): the next N fix/build runs read the page's
+    # RULES.md from _mlp-toolkit/rulebook/assemble.py instead of the old rule files; counts down per run
+    "rulebook_trial_runs": 0,
     # pop-ups only while the tracker page is open in a browser (user, 2026-11-24: "its sending notification even tho its not open")
     "popups_only_when_open": True,
     # "new version available" (user, 2026-11-19 #8): the shared folder (Google Drive for desktop / OneDrive / network)
@@ -49,16 +55,24 @@ DEFAULTS = {
     "setup_done": False,
     # other web developers (user, 2026-11-26): a page whose latest QA note / dev reply is theirs is their project -> Team revisions tab
     "team_devs": ["Aileen Olitoquit", "Ryan Paul Marcelino"],
+    # the user's own 20 dealerships (user, 2026-12-07): MLPs on these boards with no developer on the Final MLP are
+    # listed on the Assigned tab ("No developer yet"), see refresh_monday.unassigned_mlps()
+    "my_dealers": ["Bridgeton CDJR", "Bridgeton Chevrolet", "Bridgeton Cadillac", "Bridgeton GMC", "Bridgeton Auto Mall",
+                   "Drive Philly", "BMW of Fort Walton Beach", "Mazda of Fort Walton Beach",
+                   "Mercedes-Benz of Fort Walton Beach", "Toyota of Fort Walton Beach", "Singing River CDJR",
+                   "Singing River Honda", "Singing River Nissan", "Ron Carter CDJR", "Mercedes-Benz of South Orlando",
+                   "Parks Lincoln of Longwood", "Lithia Hyundai of Reno", "Geri Lynn Nissan", "Bayside Volkswagen",
+                   "Audi Stuart"],
     "github_repo": "Karlvizon/WEB_DEV_AUTOMATION",   # team updates from GitHub (2026-12-02): owner/name of the repo
     "updates_folder": "",  # pop-up when a Start / Fix it now run finishes or stops on its own     # "Fix it now" button on revision pop-ups (always asks before Claude starts)
 }
 
 # what the Settings tab may change, with a type check each
 TYPES = {"owner_name": str, "owner_id": int, "workspace_id": int, "skip_boards": list, "shift_start": int,
-         "shift_hours": int, "mlp_root": str, "city_root": str, "toolkit_root": str, "platform_overrides": dict,
+         "shift_hours": int, "mlp_root": str, "city_root": str, "toolkit_root": str, "seo_root": str, "platform_overrides": dict,
          "watch_enabled": bool, "watch_minutes": int, "watch_when": str, "alert_revision": bool, "alert_new": bool,
          "alert_approved": bool, "alert_due": bool, "alert_not_posted": bool, "fix_from_popup": bool, "alert_claude_done": bool, "popups_only_when_open": bool, "auto_qa": bool, "qa_report_day": str,
-         "updates_folder": str, "github_repo": str, "setup_done": bool, "team_devs": list}
+         "updates_folder": str, "github_repo": str, "claude_stop_at": int, "rulebook_trial_runs": int, "setup_done": bool, "team_devs": list, "my_dealers": list}
 PLATFORMS = ["Dealer Inspire", "DealerOn", "DDC", "Dealer.com", "Apollo", "Dealer eProcess", "Sincro", "Fox Dealer",
              "Dealer Spike", "Other"]
 
@@ -74,6 +88,7 @@ def load():
     out["toolkit_root"] = out.get("toolkit_root") or str(base / "toolkit")
     out["mlp_root"] = out.get("mlp_root") or str(base.parent / "MLP")
     out["city_root"] = out.get("city_root") or str(base.parent / "CITY PAGES")
+    out["seo_root"] = out.get("seo_root") or str(base.parent / "SEO")
     return out
 
 
@@ -113,6 +128,8 @@ def validate(changes):
             return None, "Check every 1, 2, 5, 10 or 15 minutes"
         if k == "watch_when" and v not in ("shift", "always"):
             return None, "Auto-update runs during your shift or always"
+        if k == "claude_stop_at" and not 50 <= v <= 100:
+            return None, "Stop Claude at a usage from 50% to 100%"
         if k == "owner_name" and not v:
             return None, "Your monday name can't be empty"
         clean[k] = v
