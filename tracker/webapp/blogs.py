@@ -181,7 +181,7 @@ def _monday(c, fresh=False):
             m = {}
         ws = c.get("monday_workspace")
         due_discover = time.time() - m.get("discovered_at", 0) >= DISCOVER_EVERY
-        if not ws or (not fresh and not due_discover and m.get("ws") == ws and time.time() - m.get("at", 0) < 1800):
+        if not ws or (not fresh and not due_discover and m.get("ws") == ws and time.time() - m.get("at", 0) < 600):   # 10 min (was 30; user 2026-12-10: "Why the blogs are not updating?")
             return m
         try:
             try:
@@ -357,17 +357,17 @@ def check_blog(name):
     noalt = re.findall(r"<img(?![^>]*\balt=[\"'][^\"']+)[^>]*>", t, re.I)
     add(noalt, f"FIX {len(noalt)} image(s) without alt text", "OK  every image has alt text")
     web = [u for u in imgs if u.startswith("http")]
-
-    def head(u):
-        try:
-            r = urllib.request.Request(u, method="HEAD", headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(r, timeout=10, context=ssl_ctx) as x:
-                return u, x.status
-        except Exception as e:
-            return u, getattr(e, "code", 0) or str(e)[:40]
-    with ThreadPoolExecutor(6) as ex:
-        bad = [(u, s) for u, s in ex.map(head, web[:40]) if s != 200]
-    add(bad, f"FIX {len(bad)} image(s) not loading: " + "; ".join(f"{u.split('/')[-1]} ({s})" for u, s in bad[:4]), f"OK  all {len(web)} hosted images load")
+    # online picture check (user, 2026-12-11: "make sure that it checks online"): each image is downloaded from the CMS and
+    # compared with the blog's own image - Apollo answers a wrong link with a "Photo Not Available" picture
+    try:
+        sys.path.insert(0, str(HERE.parent))
+        import ddc_links
+        ck = ddc_links.check(f)
+        bad = [(b["url"], b["why"]) for b in ck["broken"]]
+        add(bad, f"FIX {len(bad)} image(s) wrong online: " + "; ".join(f"{ddc_links.fname(u)} ({w.split(' (')[0]})" for u, w in bad[:4])
+            + " - use Image links", f"OK  all {ck['total']} hosted images load and show the right picture (checked online)")
+    except Exception as e:
+        out.append(f"CHECK image check failed ({type(e).__name__}) - open the images in the browser")
     links = re.findall(r"<a[^>]+href=[\"']([^\"']*)", t, re.I)
     badl = [h for h in links if not h or h == "#" or not re.match(r"(https?:|mailto:|tel:|/)", h)]
     add(badl, f"FIX {len(badl)} empty or broken link(s): {', '.join(h or '(empty)' for h in badl[:4])}", f"OK  {len(links)} links look right")
@@ -499,6 +499,9 @@ def build_prompt(url):
         "writer instruction lines ('Note:', 'Image Alt Text:'), but use the Image Alt Text lines as the images' alt text.\n"
         "- Images: take them from the .docx (word/media) or from images/original if the user put them there; save originals in "
         "images/original and upload-ready WebP (max 1920x1080) in images/webp.\n"
+        "- Apollo dealers (service.secureoffersites.com links): NEVER use the file-name form fileNameOrId=<name>.jpg - Apollo shows a "
+        "'Photo Not Available' placeholder for it. Leave the images as images/webp/<name> in cms.html; after the upload the user "
+        "fills the Image ID links with Image links in the tracker.\n"
         f"- Hosted image URLs: copy the upload URL pattern from another built blog of {x['dealer']} in {c['folder']} (its cms.html), "
         f"or from the *media-url.md memory files under {home / '.claude' / 'projects'} (folders named d--WORK-FOLDER-Blogs-*). "
         "Use this month's upload path and the WebP file names.\n"

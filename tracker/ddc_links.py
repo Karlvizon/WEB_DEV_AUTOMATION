@@ -23,6 +23,7 @@ import shutil
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -31,7 +32,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LOCAL = "assets/webp/"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-URL_RE = re.compile(r"https?://[^\s\"'<>,)]+?\.(?:webp|jpe?g|png|gif|avif)(?:\?[^\s\"'<>,)]*)?", re.I)
+# Apollo (user, 2026-12-11): images are served as GetLibraryImage?fileNameOrId=<Image ID or file name> - no extension needed
+APOLLO = "https://service.secureoffersites.com/images/GetLibraryImage?fileNameOrId="
+URL_RE = re.compile(r"https?://service\.secureoffersites\.com/images/GetLibraryImage\?fileNameOrId=[^\s\"'<>,)&]+"
+                    r"|https?://[^\s\"'<>,)]+?\.(?:webp|jpe?g|png|gif|avif)(?:\?[^\s\"'<>,)]*)?", re.I)
 PIC_OK, PIC_MARGIN = 0.035, 0.02   # thumbnail difference (0-1) to accept, and how much better than the runner-up
 
 
@@ -53,7 +57,8 @@ def lay(proj):
     if (proj / "cms.html").is_file() and not (proj / "cms-fields").is_dir():
         return {"blog": True, "local": "images/webp/", "img": proj / "images" / "webp", "code": [proj / "cms.html"]}
     cms = proj / "cms-fields"
-    return {"blog": False, "local": LOCAL, "img": proj / "assets" / "webp",
+    jpg = proj / "assets" / "jpg"   # Apollo: the JPEG copies are what gets uploaded - compare with those
+    return {"blog": False, "local": LOCAL, "img": proj / "assets" / "webp", "jpg": jpg if jpg.is_dir() and any(jpg.glob("*.jpg")) else None,
             "code": [f for f in sorted(cms.glob("*.*")) if f.suffix.lower() in (".html", ".css", ".js")] if cms.is_dir() else []}
 
 
@@ -76,6 +81,9 @@ def page_images(proj):
     prev = Path(proj) / "preview.html"
     if prev.is_file():
         names = dict.fromkeys(re.findall(re.escape(L["local"]) + r"([\w.-]+)", prev.read_text(encoding="utf-8", errors="ignore")))
+        if L.get("jpg"):   # Apollo: assets/jpg/<name>.jpg when there is one
+            return [(L["jpg"] / (n.rsplit(".", 1)[0] + ".jpg")) if (L["jpg"] / (n.rsplit(".", 1)[0] + ".jpg")).is_file()
+                    else webp / n for n in names if (webp / n).is_file() or (L["jpg"] / (n.rsplit(".", 1)[0] + ".jpg")).is_file()]
         return [webp / n for n in names if (webp / n).is_file()]
     return sorted(webp.glob("*.webp")) if webp.is_dir() else []
 
@@ -109,6 +117,20 @@ def thumb(path):
         return None
 
 
+def fine(path):
+    """64x64 colour thumbnail (flat list) - only for close calls between similar pictures (e.g. trims of one model)."""
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            return list(im.convert("RGB").resize((64, 64)).tobytes())
+    except Exception:
+        return None
+
+
+def fdiff(a, b):
+    return sum(abs(x - y) for x, y in zip(a, b)) / (255 * len(a))
+
+
 def diff(a, b):
     return sum(abs(x - y) for x, y in zip(a[0], b[0])) / (255 * len(a[0]))
 
@@ -122,13 +144,17 @@ def original(u):
 
 
 def fname(u):
+    if "fileNameOrId=" in u:   # Apollo: the file name (or Image ID) is the query value
+        return urllib.parse.unquote(u.split("fileNameOrId=", 1)[1].split("&")[0])
     return u.split("?")[0].rstrip("/").rsplit("/", 1)[-1]
 
 
 def variants(name):
     """The names WordPress may give an upload: as is, -1/-2/-3 when the name was taken, -scaled when it was resized."""
     stem, dot, ext = name.rpartition(".")
-    return [name] + [f"{stem}{x}.{ext}" for x in ("-1", "-2", "-3", "-scaled", "-1-scaled")]
+    # + the other image types (Apollo uploads are JPEG copies of the page's WebP files)
+    return [name] + [f"{stem}{x}.{ext}" for x in ("-1", "-2", "-3", "-scaled", "-1-scaled")] + [
+        f"{stem}.{e}" for e in ("jpg", "jpeg", "png", "webp") if e != ext.lower()][:3]
 
 
 def same_picture(path, local):
@@ -196,6 +222,8 @@ def match(proj, text):
                         wrong.append(u)
         # 2. the folder of a pasted (non-DDC) link, plus the page's own CDN folder, tried for every image still without a link
         bases = [u.rsplit("/", 1)[0] + "/" for u in links if "pictures.dealer.com" not in u and "/uploads/" in u]
+        if any(u.startswith(APOLLO) and not fname(u).isdigit() for u in links):   # Apollo by name: same for every image
+            bases.append(APOLLO)
         cdn = str(pj.get("cdn") or "")
         if cdn.startswith("http") and "dealer.com" not in cdn:
             bases.append(cdn if cdn.endswith("/") else cdn + "/")
@@ -245,9 +273,18 @@ def match(proj, text):
                                 if tl and n not in res and abs(t[1] - tl[1]) / tl[1] < 0.03)
                 best = scores[0] if scores else None
                 second = scores[1][0] if len(scores) > 1 else 1.0
+                close = [n for sc, n in scores[:4] if sc <= PIC_OK * 1.5]
                 if best and best[0] <= PIC_OK and second - best[0] >= PIC_MARGIN:
                     res[best[1]] = {"url": u, "how": "picture", "score": round(best[0], 4)}
                     used.add(u)
+                elif len(close) >= 2 and (fu := fine(got[u])):   # close call: compare sharper colour thumbnails
+                    fl = {n: local[n].setdefault("fine", fine(local[n]["path"])) for n in close}
+                    fs = sorted((fdiff(fu, f), n) for n, f in fl.items() if f)
+                    if len(fs) >= 2 and fs[0][0] <= 0.06 and fs[0][0] <= fs[1][0] * 0.6:
+                        res[fs[0][1]] = {"url": u, "how": "picture", "score": round(fs[0][0], 4)}
+                        used.add(u)
+                        continue
+                    unsure.append({"url": u, "why": "no clear match", "closest": [n for _, n in scores[:2]]})
                 elif fname(u).lower() not in {v.lower() for n in local for v in variants(n)}:
                     # only list links that could be this page's: same size as one of its images, or nothing close
                     if best and best[0] <= PIC_OK * 3:
@@ -297,30 +334,54 @@ def match(proj, text):
 
 
 def check(proj):
-    """Do the image links in the paste files load? (any CMS) - {total, loading, broken: [{url, why}], local: [names]}"""
+    """Do the image links in the code show the RIGHT picture ONLINE? (user, 2026-12-11: "make sure that it checks online not
+    locally"). Every link is downloaded from the CMS and compared with the page's own image - an answer is not enough:
+    Apollo answers a wrong link with a "Photo Not Available" picture, a reused name can show an older image.
+    {total, loading (right picture), broken: [{url, why}], local: [names still a local path]}"""
+    proj = Path(proj)
     L = lay(proj)
     text = code_text(L)
     urls = links_in(text)
+    imgs = page_images(proj)
+    local = {f.name: {"path": f, "sha": sha(f.read_bytes())} for f in imgs}
+    saved = {u: n for n, u in (read_json(store(proj), {}).get("cdn_urls") or {}).items()}
+    names = {v.lower(): n for n in local for v in variants(n)}
+    thumbs = {}
+    tmp = Path(tempfile.mkdtemp(prefix="imgcheck-"))
 
-    def head(u):
+    def one(k_u):
+        k, u = k_u
+        p = tmp / f"{k}.img"
         req = urllib.request.Request(u, headers={"User-Agent": UA})
-        for attempt in range(2):
-            try:
-                with urllib.request.urlopen(req, timeout=30) as r:
-                    ct = r.headers.get("Content-Type", "")
-                    r.read(64)
-                    return None if ct.startswith("image/") or not ct else f"not an image ({ct.split(';')[0]})"
-            except urllib.error.HTTPError as e:
-                if attempt:
-                    return f"{e.code} - not on the CMS" if e.code in (403, 404) else f"error {e.code}"
-            except Exception as e:
-                if attempt:
-                    return f"could not load ({type(e).__name__})"
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        res = list(ex.map(head, urls))
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                ct = r.headers.get("Content-Type", "")
+                p.write_bytes(r.read())
+        except urllib.error.HTTPError as e:
+            return f"{e.code} - not on the CMS" if e.code in (403, 404, 406, 410) else f"error {e.code}"
+        except Exception as e:
+            return f"could not load ({type(e).__name__})"
+        if ct and not ct.startswith("image/"):
+            return f"not an image ({ct.split(';')[0]})"
+        if not thumb(p):
+            return "not a readable image"
+        n = saved.get(u) or names.get(fname(u).lower())
+        if n in local:   # we know which picture it must be
+            return None if same_picture(p, local[n]) else f"shows a different picture than {n} (wrong link, or a placeholder like 'Photo Not Available')"
+        t = thumb(p)   # unknown name (e.g. an ID link added by hand): it must look like one of the page's images
+        for m, v in local.items():
+            tl = thumbs.setdefault(m, thumb(v["path"]))
+            if tl and abs(t[1] - tl[1]) / tl[1] < 0.03 and diff(t, tl) <= PIC_OK:
+                return None
+        return "loads, but the picture is not one of this page's images (wrong link, or a placeholder like 'Photo Not Available')" if local else None
+    try:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            res = list(ex.map(one, enumerate(urls)))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     broken = [{"url": u, "why": w} for u, w in zip(urls, res) if w]
-    local = sorted(set(re.findall(r"(?:" + re.escape(L["local"]) + r"|IMAGE-LINK/)([\w.-]+)", text)))
-    return {"ok": True, "total": len(urls), "loading": len(urls) - len(broken), "broken": broken, "local": local}
+    left = sorted(set(re.findall(r"(?:" + re.escape(L["local"]) + r"|IMAGE-LINK/)([\w.-]+)", text)))
+    return {"ok": True, "total": len(urls), "loading": len(urls) - len(broken), "broken": broken, "local": left, "online": True}
 
 
 def apply(proj, old=None):
@@ -333,9 +394,10 @@ def apply(proj, old=None):
     L = lay(proj)
     if not urls or not L["code"]:
         return []
-    LOC, webp = L["local"], L["img"]
-    stale = {n for n, h in hashes.items() if (webp / n).is_file() and sha((webp / n).read_bytes()) != h}
-    prefixes = [LOC, "IMAGE-LINK/"] + ([pj["cdn"]] if pj.get("cdn") and "dealer.com" not in str(pj.get("cdn")) else [])
+    LOC = L["local"]
+    dirs = [d for d in (L["img"], L.get("jpg")) if d]
+    stale = {n for n, h in hashes.items() for d in dirs if (d / n).is_file() and sha((d / n).read_bytes()) != h}
+    prefixes = [LOC, "IMAGE-LINK/", APOLLO]   # APOLLO: a file-name link shows "Photo Not Available" - the ID link replaces it + ([pj["cdn"]] if pj.get("cdn") and "dealer.com" not in str(pj.get("cdn")) else [])
     left = set()
     for f in L["code"]:
         t = f.read_text(encoding="utf-8")
@@ -344,8 +406,10 @@ def apply(proj, old=None):
             if n in stale:   # the file changed since it was matched: its old link shows the old picture - back to the local path
                 new = new.replace(u, LOC + n)
                 continue
+            stem = n.rsplit(".", 1)[0]
             for pre in prefixes:
-                new = re.sub(re.escape(pre + n) + r"(?![\w.-])", lambda m, u=u: u, new)
+                for a in dict.fromkeys([n] + [f"{stem}.{e}" for e in ("webp", "jpg", "jpeg", "png")]):
+                    new = re.sub(re.escape(pre + a) + r"(?![\w.-])", lambda m, u=u: u, new)
             # the same file under another CDN folder (e.g. last month's uploads/2026/11/) -> the checked link
             new = re.sub(r"https?://[^\s\"'()<>]+/" + re.escape(n) + r"(?![\w.-])", lambda m, u=u: u, new)
             o = (old or {}).get(n)

@@ -27,6 +27,7 @@ import plat  # noqa: E402   (Windows / Mac differences, 2026-11-19)
 sys.path.insert(0, str(APP))
 import features  # noqa: E402
 import blogs  # noqa: E402   (Blogs tab, 2026-11-17)
+import linkcheck  # noqa: E402   (CMS links checked before they are shown, 2026-12-10)
 import buildmemory  # noqa: E402   (Settings > My build memory, 2026-11-19)
 import batch  # noqa: E402   (batch city pages: sample first, then copy, 2026-11-20)
 import lean  # noqa: E402   (leaner Claude runs, same quality, 2026-12-02)
@@ -1144,6 +1145,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, chat.api(body))
         if u.path == "/api/ddc-links":   # DDC image links, free matching (2026-12-10): start / status
             return self.send(200, ddc_api(body))
+        if u.path == "/api/cms-links":   # CMS link check (2026-12-10): status / run - links only, no logins
+            return self.send(200, cmslinks_api(body))
         if u.path == "/api/creds":   # CMS logins backup (2026-12-10): POST only (Origin checked above) + Host must be this PC
             if (self.headers.get("Host") or "").split(":")[0] not in ("127.0.0.1", "localhost"):
                 return self.send(403, {"error": "not allowed"})
@@ -1331,6 +1334,69 @@ chat.HOOKS.update({
               "city": str(settings.get("city_root") or ""), "seo": str(settings.get("seo_root") or "")}})
 
 
+LINKCHK = {"running": False, "sig": ""}
+
+
+def cms_link_urls():
+    """Every CMS link the tracker shows: dealer line (monday Dealer Login and Setup) + each backup login's Link."""
+    urls = []
+    try:
+        st = json.loads(STATE.read_text(encoding="utf-8"))
+        urls += [v.get("cms") for v in (st.get("dealer_links") or {}).values() if v.get("cms")]
+    except (OSError, ValueError):
+        pass
+    try:
+        data = creds.load() or {}
+        urls += [l.get("link") for d in data.get("dealers", []) for l in d.get("logins", []) if l.get("link")]
+    except Exception:
+        pass
+    return [u for u in dict.fromkeys(urls) if u]
+
+
+def linkcheck_run(force=False):
+    if LINKCHK["running"]:
+        return False
+    urls = cms_link_urls()
+    sig = str(hash(tuple(sorted(urls))))
+    if not force and sig == LINKCHK.get("sig") and not linkcheck.due():
+        return False
+    LINKCHK.update(running=True, sig=sig)
+    try:
+        d = linkcheck.run(urls)
+        bad = [r for r in d["links"].values() if r["status"] == "broken"]
+        fixed = [r for r in d["links"].values() if r.get("note")]
+        log_history(f"CMS links checked: {len(d['links'])} links, {len(bad)} broken, {len(fixed)} fixed by the tracker")
+    except Exception as e:
+        print("link check failed:", type(e).__name__, flush=True)
+    finally:
+        LINKCHK["running"] = False
+    return True
+
+
+def linkcheck_loop():
+    """Check the CMS links on start, then whenever monday gives new links or once a day (user, 2026-12-10: "try them
+    first before putting the link on the tracker")."""
+    import time as _t
+    old = linkcheck.load().get("links") or {}
+    LINKCHK["sig"] = str(hash(tuple(sorted(old)))) if old else ""
+    while True:
+        try:
+            linkcheck_run()
+        except Exception:
+            pass
+        _t.sleep(600)
+
+
+def cmslinks_api(body):
+    if body.get("op") == "run":
+        if LINKCHK["running"]:
+            return {"error": "Already checking the links"}
+        threading.Thread(target=linkcheck_run, kwargs={"force": True}, daemon=True).start()
+        return {"ok": True, "msg": "Checking every CMS link - about a minute"}
+    d = linkcheck.load()
+    return {"ok": True, "running": LINKCHK["running"], "at": d.get("at", 0), "links": d.get("links") or {}}
+
+
 def creds_api(body):
     """status / get (one dealer's logins) / sync (Update now). Values go only to the tracker page - never logged."""
     op = str(body.get("op") or "")
@@ -1356,6 +1422,7 @@ def creds_api(body):
                 CREDS_SYNC.update(running=False, result=dict(r, at=datetime.now().strftime("%H:%M:%S")))
                 if r.get("ok"):
                     log_history(f"CMS logins backup updated: {r['logins']} logins, {r['dealers']} dealers")
+                    threading.Thread(target=linkcheck_run, daemon=True).start()   # new links: check them
             threading.Thread(target=go, daemon=True).start()
             return {"ok": True, "msg": "Updating the logins backup from monday"}
     except Exception as e:
@@ -1385,6 +1452,7 @@ if __name__ == "__main__":
                      daemon=True).start()              # auto-update from monday + pop-ups (Settings tab)
     threading.Thread(target=chain_loop, daemon=True).start()   # Start queue: next run when one ends (2026-11-25)
     threading.Thread(target=blogs.watch_loop, args=(features, settings), daemon=True).start()   # blog pop-ups (2026-11-17)
+    threading.Thread(target=linkcheck_loop, daemon=True).start()   # CMS links checked before they are shown (2026-12-10)
     threading.Thread(target=features.auto_qa_loop, args=(STATE, lambda: job_state()["running"] and JOB.get("claude")),
                      daemon=True).start()              # QA sweep by itself on ready pages that changed (2026-11-14)
     print(f"Web Dev Tracker web app on http://127.0.0.1:{PORT}  (Ctrl+C to stop)", flush=True)
