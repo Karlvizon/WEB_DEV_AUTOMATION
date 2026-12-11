@@ -834,6 +834,33 @@ html[data-theme="dark"] #tabs input{background:#111827 url("data:image/svg+xml,%
 .bmeta>*{white-space:nowrap}
 .lkb{font-size:11px;font-weight:600;border:1px solid var(--line);border-radius:6px;padding:0 6px;color:var(--muted);white-space:nowrap}.lkb.ok{color:#067647;border-color:#ABEFC6;background:#ECFDF3}.lkb.bad{color:#B42318;border-color:#FECDCA;background:#FEF3F2}
 .lkbad{color:#B42318!important;border-color:#FDA29B!important}
+
+/* Help tab (2026-12-11): the tracker bible - content in webapp/help/help.js */
+.hlp{display:grid;grid-template-columns:250px 1fr;gap:18px;align-items:start}
+.hlp .htoc{position:sticky;top:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;max-height:calc(100vh - 40px);overflow:auto}
+.hlp .htoc input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;font:inherit;background:var(--card);color:inherit}
+.hlp .htoc .hg{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:10px 4px 4px}
+.hlp .htoc a{display:block;padding:4px 8px;border-radius:6px;color:inherit;text-decoration:none;font-size:13px}
+.hlp .htoc a:hover,.hlp .htoc a.on{background:rgba(105,65,198,.12);color:#6941C6}
+.hlp .hbody{min-width:0}
+.hlp .hsec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:14px;line-height:1.55;scroll-margin-top:12px}
+.hlp .hsec h2{margin:0 0 8px;font-size:19px}.hlp .hsec h4{margin:12px 0 4px}
+.hlp .hsec .hgrp{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6941C6}
+.hlp .hsec table{border-collapse:collapse;width:100%;margin:8px 0;font-size:13.5px}
+.hlp .hsec td,.hlp .hsec th{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+.hlp .hsec th{background:rgba(127,127,127,.08)}
+.hlp .hsec figure{margin:10px 0}.hlp .hsec figure img{max-width:100%;border:1px solid var(--line);border-radius:8px;box-shadow:0 2px 8px rgba(16,24,40,.08)}
+.hlp .hsec figcaption{font-size:12px;color:var(--muted);font-style:italic;margin-top:3px}
+.hlp .hsec figure.hside{float:right;margin:0 0 8px 16px}
+.hlp .hsec code{background:rgba(127,127,127,.12);padding:1px 5px;border-radius:4px;font-size:12.5px}
+.hlp .hsec kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:12px}
+.hlp .htip{background:rgba(105,65,198,.08);border-left:4px solid #6941C6;padding:8px 12px;border-radius:4px;margin:8px 0}
+.hlp .hwarn{background:rgba(247,144,9,.1);border-left:4px solid #F79009;padding:8px 12px;border-radius:4px;margin:8px 0}
+.hlp .hcols{display:flex;gap:16px;flex-wrap:wrap}.hlp .hcols>div{flex:1;min-width:220px}
+.hlp .hflow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--muted)}.hlp .hflow span{background:rgba(127,127,127,.12);color:inherit;border-radius:14px;padding:3px 10px;font-weight:600;font-size:13px}
+.hlp mark{background:#FEF0C7;color:inherit;border-radius:2px}
+.hlp .hhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+@media(max-width:900px){.hlp{grid-template-columns:1fr}.hlp .htoc{position:static;max-height:none}.hlp .hsec figure.hside{float:none;margin:8px 0}}
 </style>
 </head>
 <body>
@@ -894,6 +921,7 @@ const ICON={teamrev:SV('<circle cx="5.5" cy="5.5" r="2.3"/><circle cx="11" cy="6
  activity:SV('<path d="M2 14h12M4 11V7M8 11V3M12 11V8"/>'),settings:SV('<path d="M3 4h10M3 8h10M3 12h10"/><circle cx="6" cy="4" r="1.4" fill="currentColor"/><circle cx="10" cy="8" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/>'),
  qareport:SV('<rect x="3" y="2.5" width="10" height="12" rx="1.5"/><path d="M6 2.5h4v2H6zM5.5 8l1.5 1.5L10.5 6M5.5 12h5"/>'),
  assigned:SV('<rect x="2.5" y="3" width="11" height="11" rx="1.5"/><path d="M5 3V1.8h6V3M5 7h6M5 10h4"/>'),
+ help:SV('<path d="M3 2.5h7.5a2 2 0 0 1 2 2V14H5a2 2 0 0 1-2-2z"/><path d="M3 12a2 2 0 0 1 2-2h7.5M6.5 5.5h3.5"/>'),
  golive:SV('<circle cx="8" cy="8" r="6.3"/><path d="M1.7 8h12.6M8 1.7c1.8 1.8 2.6 3.9 2.6 6.3S9.8 12.5 8 14.3M8 1.7C6.2 3.5 5.4 5.6 5.4 8s.8 4.5 2.6 6.3"/>'),
  blogs:SV('<path d="M3 2.5h10v11H3z"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/>'),
  seo:SV('<circle cx="7" cy="7" r="4.3"/><path d="M10.2 10.2L14 14M5 7.2l1.4 1.4L9 6"/>'),
@@ -1043,7 +1071,7 @@ function notStartedView(){
 // too); City Pages tab -> "City pages only" filter on every list; revision tabs say where QA asked (each row says whose turn).
 const TABS=[["dash","Dashboard",null],["all","All",i=>true],["post","👤 Your turn · post",i=>doneNotPosted(i)],["notstarted","🤖 Claude's turn",claudeTurn],
  ["review","🔍 With QA",i=>i.status==="Waiting for Review"],["revision","Revisions · Final MLP",isMlpRev],["mobile","Revisions · Mobile",isMobRev],["hold","⏸ On hold",i=>turnOf(i)==="hold"],
- ["approved","Approved",null],["assigned","Assigned",null],["golive","Go live",null],["blogs","Blogs",null],["seo","SEO review",null],["seoaudit","SEO audits",null],["teamrev","Team revisions",null],["qareport","QA report",null],["calendar","Calendar",null],["activity","Activity",null],["settings","Settings",null]];
+ ["approved","Approved",null],["assigned","Assigned",null],["golive","Go live",null],["blogs","Blogs",null],["seo","SEO review",null],["seoaudit","SEO audits",null],["teamrev","Team revisions",null],["qareport","QA report",null],["calendar","Calendar",null],["activity","Activity",null],["help","Help",null],["settings","Settings",null]];
 async function load(){const r=await fetch("/api/state");D=await r.json();V=D.v;splitTeam();updNotice();usageChip();if(!BLOGS)loadBlogs().then(()=>{if(BLOGS)render()});if(!LCK||Date.now()-LCK_AT>10*60e3)lckLoad().then(()=>{if(LCK)render()});loadAsg().then(()=>{if(ASG)render()});loadSeo().then(()=>{if(SEO)render()});loadTrev().then(()=>{if(TREV)render()});render();if(openSid)openItem(openSid,true);loadSince()}
 let JOBST=null;
 // user 2026-11-18: when Claude finishes building a blog, the Blogs tab shows it (VS Code, Preview, Copy HTML) without a refresh
@@ -1391,7 +1419,7 @@ function render(){
  const tiles=[];   // only Overdue, only when something is late (user, 2026-11-16)
  $("#tiles").innerHTML=["qareport","calendar"].includes(tab)?`<div class="rsw">${[["qareport","QA report"],["calendar","Calendar"]].map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="go('${k}')">${l}</button>`).join("")}</div>`:tiles.map(t=>`<div class="tile${t[1]?"":" zero"}" style="--c:${t[2]}" title="${t[4]||""}" onclick="go('${t[3]}')"><div class="n">${t[1]}</div><div class="l">${t[0]}</div></div>`).join("");
  showUnplaced();
- const side=["approved","assigned","golive","blogs","seo","seoaudit","teamrev","qareport","calendar","activity","settings"];
+ const side=["approved","assigned","golive","blogs","seo","seoaudit","teamrev","qareport","calendar","activity","help","settings"];
  // to-do tabs fold away when empty, with one "nothing to post or fix" note; a tab that comes back gets NEW (user, 2026-11-17)
  const cnt=k=>{const t=TABS.find(x=>x[0]===k);return t&&t[2]?items.filter(t[2]).length:0};
  if(!TSEEN){TSEEN={};try{TSEEN=JSON.parse(localStorage.tseen||"null")}catch(e){}if(!TSEEN){TSEEN={};FOLD.forEach(k=>TSEEN[k]=cnt(k));saveSeen()}}
@@ -1406,7 +1434,7 @@ function render(){
  // 2026-12-07: Approved lives in Assigned (its Done fold links to it); QA report + Calendar = one "Reports" item
  const repB=`<button class="ib ${["qareport","calendar"].includes(tab)?"on":""}" title="Reports: QA report and Calendar" onclick="go('qareport')">${ICON.qareport}<span class="ibl">Reports</span></button>`;
  const dashB=`<button class="dashb ${tab==="dash"?"on":""}" onclick="go('dash')" title="Dashboard - the whole picture at a glance">${ICON.dash}<span>Dashboard</span></button>`;
- $("#tabs").innerHTML=`<input placeholder="Search dealer, MLP, notes..." value="${esc(q)}" oninput="searchIn(this)">`+'<div class="tabbar">'+dashB+grp("Work")+shown.map(tb).join("")+note+'</div><div class="side">'+grp("Views")+sb(["assigned","golive","blogs","seo","seoaudit","teamrev"])+grp("Reports")+repB+sb(["activity"])+'<span class="ngap"></span>'+sb(["settings"])+'</div>';
+ $("#tabs").innerHTML=`<input placeholder="Search dealer, MLP, notes..." value="${esc(q)}" oninput="searchIn(this)">`+'<div class="tabbar">'+dashB+grp("Work")+shown.map(tb).join("")+note+'</div><div class="side">'+grp("Views")+sb(["assigned","golive","blogs","seo","seoaudit","teamrev"])+grp("Reports")+repB+sb(["activity"])+'<span class="ngap"></span>'+sb(["help","settings"])+'</div>';
  if(tab!=="settings"||!$("#settings"))renderView();   // never redraw the Settings form under your typing
 }
 function go(k){if(tab==="settings"&&k!=="settings"&&SDIRTY&&!confirm("You have unsaved settings. Leave without saving?"))return;
@@ -1422,6 +1450,7 @@ function renderView(){
  if(tab==="approved")return approvedView(st.approved||[]);
  if(tab==="activity")return activityView();
  if(tab==="settings")return settingsView();
+ if(tab==="help")return helpView();
  if(tab==="calendar")return calendarView();
  if(tab==="qareport")return qaReportView();
  if(tab==="assigned")return assignedView();
@@ -1795,7 +1824,7 @@ const HOWTO=[
 <li><b>Claude is doing the wrong thing</b> - press <b>Stop</b>. Nothing is posted to monday by Claude.</li>
 <li><b>Data looks wrong</b> - Backups (below) can put yesterday's tracker back.</li>
 <li>You can also ask Claude in VS Code: <i>summary</i> gives your shift's monday work; <i>start</i> / <i>stop</i> work there too.</li></ul>`]];
-const howtoBox=()=>`<div class="sbox howto"><h2>How to use</h2><p class="hint">The tracker in plain words. Click a topic to open it.</p>
+const howtoBox=()=>`<div class="sbox howto"><h2>How to use</h2><p class="hint">The tracker in plain words. Click a topic to open it. Everything in detail, with pictures and search: <a href="#" onclick="event.preventDefault();go('help')">the Help tab</a>.</p>
  ${HOWTO.map(([t,b],n)=>`<details class="ht"${n===0?" open":""}><summary>${t}</summary><div class="htb">${b}</div></details>`).join("")}</div>`;
 // Copy image links bookmark (user, 2026-12-10): one click on the CMS Media Library (Dealer.com, WordPress / Dealer Inspire) copies every image link
 const DDC_BM="javascript:(()=>{const re=/(?:https?:)?\\/\\/[^\\s\"'<>()\\\\,]+?\\.(?:webp|jpe?g|png|gif|avif)/gi,ap=/https?:\\/\\/service\\.secureoffersites\\.com\\/images\\/GetLibraryImage\\?fileNameOrId=[^\\s\"'<>,)&]+/gi,AP='https://service.secureoffersites.com/images/GetLibraryImage?fileNameOrId=',ok=/pictures\\.dealer\\.com\\/|\\/uploads\\/\\d{4}\\/\\d{2}\\//i,s=new Set();const add=u=>{if(u.startsWith('//'))u='https:'+u;if(!ok.test(u))return;if(!/pictures\\.dealer\\.com/i.test(u))u=u.replace(/-\\d{2,5}x\\d{2,5}(?=\\.\\w+$)/,'');s.add(u)};const grab=d=>{try{const h=d.documentElement.outerHTML;(h.match(re)||[]).forEach(add);(h.match(ap)||[]).forEach(u=>s.add(u));const t=d.body?d.body.innerText:'';let m;const idr=/Image ID:\\s*(\\d{3,})/gi;while((m=idr.exec(t)))s.add(AP+m[1]);d.querySelectorAll('input,textarea').forEach(i=>(String(i.value).match(re)||[]).forEach(add));d.querySelectorAll('iframe').forEach(f=>{try{grab(f.contentDocument)}catch(e){}})}catch(e){}};grab(document);if(!s.size){alert('No CMS image links found on this page - open the Media Library (Dealer.com folder, WordPress Media in grid view, or Apollo Image Manager)');return}const a=document.createElement('textarea');a.value=[...s].join('\\n');document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();alert(s.size+' image links copied - in the tracker: Image links > Import from clipboard')})();";
@@ -2226,6 +2255,33 @@ async function goLiveView(){
  h+=block("Marked Done","you set Site Live to Done - waiting for approval on monday",marked,false);
  h+=block("Approved","live and approved",appr,false);
  $("#view").innerHTML=h}
+// Help tab (user, 2026-12-11: "make the tracker like a bible of the tracker so that everything that they want to know is
+// there"): every topic from webapp/help/help.js (served at /help/), a contents list by group, search that keeps only the
+// topics with your words (highlighted), links between topics (data-h), and Print / save as PDF of what is shown.
+let HELPQ="",HELPAT="";
+function loadHelp(){return new Promise(res=>{if(window.HELP)return res();const sc=document.createElement("script");sc.src="/help/help.js?v="+Date.now();sc.onload=()=>res();sc.onerror=()=>res();document.head.appendChild(sc)})}
+function helpGo(id){HELPAT=id;if(tab!=="help"){HELPQ="";go("help");return}const e=document.getElementById("h-"+id);if(e)e.scrollIntoView({behavior:"smooth",block:"start"})}
+function helpText(h){const d=document.createElement("div");d.innerHTML=h;return d.textContent}
+async function helpView(){
+ if(!window.HELP){$("#view").innerHTML='<div class="small">Loading Help...</div>';await loadHelp();if(tab!=="help")return;if(!window.HELP){$("#view").innerHTML='<div class="card">Help could not be loaded (webapp/help/help.js is missing - run SETUP again).</div>';return}}
+ const words=HELPQ.toLowerCase().split(/\s+/).filter(Boolean);
+ const hit=t=>!words.length||words.every(w=>(t[2]+" "+helpText(t[3])).toLowerCase().includes(w));
+ const shown=HELP.filter(hit),groups=[...new Set(HELP.map(t=>t[1]))];
+ const toc=groups.map(g=>{const ts=shown.filter(t=>t[1]===g);return ts.length?`<div class="hg">${esc(g)}</div>`+ts.map(t=>`<a href="#" data-h="${t[0]}">${esc(t[2])}</a>`).join(""):""}).join("")||'<div class="small">No topic has those words.</div>';
+ const mark=h=>{if(!words.length)return h;const d=document.createElement("div");d.innerHTML=h;const re=new RegExp("("+words.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|")+")","gi");
+  const w=document.createTreeWalker(d,NodeFilter.SHOW_TEXT),ns=[];let n;while((n=w.nextNode()))ns.push(n);
+  ns.forEach(n=>{if(!re.test(n.nodeValue))return;re.lastIndex=0;const sp=document.createElement("span");sp.innerHTML=esc(n.nodeValue).replace(re,"<mark>$1</mark>");n.replaceWith(...sp.childNodes)});return d.innerHTML};
+ const body=shown.map(t=>`<section class="hsec" id="h-${t[0]}"><div class="hgrp">${esc(t[1])}</div><h2>${esc(t[2])}</h2>${mark(t[3])}</section>`).join("")||`<div class="card">Nothing in Help has "${esc(HELPQ)}". Try fewer words, or ask in <b>Ask Claude</b>.</div>`;
+ $("#view").innerHTML=`<div class="hhead"><span class="small">The tracker bible: ${HELP.length} topics on every tab, button, status and fix${words.length?` · <b>${shown.length}</b> match "${esc(HELPQ)}"`:""} · updated ${esc(window.HELP_UPDATED||"")}</span><button class="sbtn alt" onclick="helpPrint()" title="Print the topics shown, or choose Save as PDF">Print / save as PDF</button><button class="sbtn alt" onclick="openGuide()" title="The 5 Start here cards">Start here cards</button></div>
+  <div class="hlp"><div class="htoc"><input id="hq" placeholder="Search Help (e.g. image links, revision, login)" value="${esc(HELPQ)}" oninput="HELPQ=this.value;clearTimeout(window._hqT);window._hqT=setTimeout(()=>{helpView().then(()=>{const i=$('#hq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}})},250)">${toc}</div><div class="hbody">${body}</div></div>`;
+ $("#view").querySelectorAll("[data-h]").forEach(a=>a.onclick=e=>{e.preventDefault();const id=a.dataset.h;if(!document.getElementById("h-"+id)){HELPQ="";HELPAT=id;helpView();return}helpGo(id)});
+ if(HELPAT){const id=HELPAT;HELPAT="";setTimeout(()=>{const e=document.getElementById("h-"+id);if(e)e.scrollIntoView({block:"start"})},60)}}
+function helpPrint(){const css=[...document.querySelectorAll("style")].map(s=>s.textContent).join("\n");const w=window.open("","_blank");if(!w){toast("Allow pop-ups for the tracker to print Help");return}
+ w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Web Dev Tracker - Help</title><base href="${location.origin}/"><style>${css}
+ body{background:#fff!important;color:#1d2433!important;font-family:"Segoe UI",Inter,Arial,sans-serif;margin:0;padding:0}.hlp{display:block}.hlp .htoc{display:none}
+ .hlp .hsec{border:none;border-bottom:1px solid #ddd;border-radius:0;page-break-inside:auto;padding:10px 0}.hlp .hsec figure{page-break-inside:avoid}
+ h1{font-size:26px;margin:0 0 4px}@page{size:Letter;margin:14mm}</style></head><body><h1>Web Dev Tracker - Help</h1><p style="color:#667085">The tracker bible · ${esc(window.HELP_UPDATED||"")}</p><div class="hlp">${$(".hlp .hbody").innerHTML}</div></body></html>`);
+ w.document.close();setTimeout(()=>w.print(),900)}
 // "No developer yet" (user, 2026-12-07: "if there are no assigned developer under those dealership in their MLP show them
 // to the tracker"): MLPs in the user's 20 dealerships (settings my_dealers) whose Final MLP has no person on monday.
 // webapp/unassigned.json from refresh_monday.unassigned_mlps(). Folded (open state kept), never in Claude's queue.
@@ -2798,7 +2854,7 @@ const GUIDE=[
  ["🔎","Before you post",`<ul><li>Open <b>Preview</b> and look at desktop and phone.</li><li><b>QA ✓ clean</b> = Claude's automatic check passed. QA can still find things - use your eyes.</li>
   <li><b>Claude's notes</b> say what changed and any "Decided: …" choices Claude made.</li><li>Files are behind <b>Upload pack</b> on the row (opens the project folder).</li>
   <li>Something looks wrong? Use <b>Fix it now</b>, or the <b>&gt;_</b> icon to open the page in Claude Code and tell Claude.</li></ul>
-  <p class="gtip">You can open this guide again with the <b>?</b> button at the top.</p>`]];
+  <p class="gtip">You can open this guide again with the <b>?</b> button at the top. Everything else - every tab, button, status and fix - is on the <b>Help</b> tab (left menu, above Settings).</p>`]];
 let GSTEP=0;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#guide")&&$("#guide").style.display==="flex")closeGuide()});
 function maybeGuide(){let seen=false;try{seen=!!localStorage.getItem("guideSeen")}catch(e){}if(!seen)openGuide()}

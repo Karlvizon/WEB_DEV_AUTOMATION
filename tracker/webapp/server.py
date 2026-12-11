@@ -1107,6 +1107,13 @@ class H(BaseHTTPRequestHandler):
                                    "figma_key": features.figma_key_status()})
         if u.path == "/api/item":
             return self.send(200, item_detail(q.get("sid", [""])[0]))
+        if u.path.startswith("/help/"):   # Help tab (2026-12-11): webapp/help/help.js + its pictures, nothing else
+            rel = u.path[len("/help/"):]
+            f = APP / "help" / rel
+            if re.fullmatch(r"[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)?\.(js|webp|png|css)", rel) and f.is_file():
+                ctype = {"js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "webp": "image/webp", "png": "image/png"}[rel.rsplit(".", 1)[1]]
+                return self.send(200, f.read_bytes(), ctype)
+            return self.send(404, {"error": "not found"})
         if u.path == "/file":
             p = q.get("p", [""])[0]
             if not allowed(p):

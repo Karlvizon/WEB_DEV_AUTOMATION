@@ -129,6 +129,12 @@ async function sweep(b, dir) {
         // collapsed cards on phones (BRZ Koeppel 2026-12-07 "Please reduce spacing here"): desktop flex:1 1 0 items in a phone column shrink to 0px - empty block, content gone
         res.mcollapsed = [...wrap.querySelectorAll('*')].filter((e) => { if (e.closest('[data-clone]') || e.children.length < 2) return false; const r = R2(e); if (r.height < 8) return false; const vis = [...e.children].filter((k) => getComputedStyle(k).display !== 'none' && getComputedStyle(k).position !== 'absolute'); return vis.length >= 2 && vis.every((k) => R2(k).height < 1 && k.textContent.trim()); })
           .map((e) => '.' + String(e.className).split(' ')[0]).filter((v, k, a) => a.indexOf(v) === k);
+        // photo -> its card title on phones (Toyota CH-R FWB 2026-12-10 "Please add some space here": 8 white cards at 0px): under 8px = FIX
+        res.mphototitle = [];
+        wrap.querySelectorAll('img').forEach((im) => { if (im.closest('[data-clone]') || im.closest('[aria-hidden="true"]')) return;
+          const nx = im.nextElementSibling; if (!nx || nx.tagName === 'IMG') return; const t = nx.querySelector('h2,h3,h4,p'); if (!t || !t.textContent.trim()) return;
+          const a = R2(im), c = R2(t); if (a.height < 20 || c.height < 2 || a.width < 100) return; const g = c.top - a.bottom;
+          if (g > -3 && g < 8) res.mphototitle.push(`"${t.textContent.trim().slice(0, 30)}" ${Math.round(g)}px`); });
         // heading -> content gap on phones (Blazer mobile 2026-11-13 "Reduce spacing here" on 8 heading gaps of 20-42px): keep about 12-16px
         res.hgap = [];
         wrap.querySelectorAll('h2').forEach((h) => { if (h.closest(`.${pre}-seo`) || h.closest(`.${pre}-hero`)) return;
@@ -265,6 +271,7 @@ async function sweep(b, dir) {
       if (r.wide) out.push(r.wide.length ? `FIX mobile zoom: wide photos shown small on phones (>2.5:1) - add a 2.15:1 to 3:2 -m crop around the subject: ${r.wide.slice(0, 6).join(', ')}` : 'OK  no wide photos shown small on phones');
       if (r.heroGap !== undefined) out.push(r.heroGap > 26 ? `FIX mobile hero: photo to title is ${r.heroGap}px (keep about 20px)` : `OK  mobile hero photo to title ${r.heroGap}px`);
       if (r.hgap) out.push(r.hgap.length ? `CHECK mobile heading-to-content gap over 22px (QA Blazer: "Reduce spacing here"; keep 12-16px): ${r.hgap.slice(0, 6).join('; ')}` : 'OK  mobile heading-to-content gaps');
+      if (r.mphototitle) out.push(r.mphototitle.length ? `FIX mobile: card title touching its photo (QA CH-R: "Please add some space here") - padding-top 20px on the text box on phones: ${r.mphototitle.slice(0, 6).join('; ')}` : 'OK  photo -> card title space on phones');
       if (r.mcollapsed) out.push(r.mcollapsed.length ? `FIX mobile: cards collapsed to 0px height (empty gap, content missing) - give the items flex:0 0 auto on phones: ${r.mcollapsed.slice(0, 4).join(', ')}` : 'OK  no collapsed cards on phones');
       if (r.mtouch) out.push(r.mtouch.length ? `FIX mobile spacing: block touching a coloured band (add 20px): ${[...new Set(r.mtouch)].slice(0, 4).join('; ')}` : 'OK  no block touching a band on phones');
     }
