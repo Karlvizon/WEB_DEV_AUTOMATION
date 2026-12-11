@@ -752,6 +752,109 @@ def set_date(folder, st, n, value):
     wb.save(p)
 
 
+# Link from a checklist item to its row in the spreadsheet (user, 2026-12-11: "a link there going to their row in excel")
+ROW_PS = r"""
+$ErrorActionPreference = 'Stop'
+$p = $env:SEO_XL_PATH; $tab = $env:SEO_XL_TAB; $row = [int]$env:SEO_XL_ROW
+try { $xl = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application') }
+catch { $xl = New-Object -ComObject Excel.Application }
+$xl.Visible = $true; $xl.UserControl = $true
+$wb = $null
+foreach ($w in $xl.Workbooks) { if ($w.FullName -ieq $p) { $wb = $w } }
+if (-not $wb) { $wb = $xl.Workbooks.Open($p) }
+$wb.Activate()
+$ws = $wb.Worksheets.Item($tab); $ws.Activate()
+$ws.Rows($row).Select() | Out-Null
+$xl.ActiveWindow.ScrollRow = [Math]::Max(1, $row - 3)
+$xl.ActiveWindow.ScrollColumn = 1
+Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);'
+[W.U]::SetForegroundWindow([System.IntPtr]$xl.Hwnd) | Out-Null
+"ok"
+"""
+
+
+def open_row(folder, tab, row):
+    """Open the owners copy at one audit row: Excel jumps to the tab and selects the row."""
+    import subprocess
+    import plat
+    folder = Path(folder)
+    st = read_json(folder / STATE, {})
+    row = int(row)
+    if not any([tab, row] == list(r) for t in st.get("tasks") or [] for r in t["rows"]):
+        return {"error": "that row is not in this audit"}
+    p = folder / (st.get("owners_file") or "")
+    if not st.get("owners_file") or not p.is_file():
+        return {"error": "the spreadsheet is missing - click Rebuild"}
+    if sys.platform == "win32":
+        env = dict(os.environ, SEO_XL_PATH=str(p.resolve()), SEO_XL_TAB=str(tab), SEO_XL_ROW=str(row))
+        try:
+            r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ROW_PS], env=env,
+                               capture_output=True, text=True, timeout=60, creationflags=0x08000000)
+            if r.stdout.strip().endswith("ok"):
+                return {"ok": True}
+        except Exception:
+            pass
+    try:   # no Excel to drive (Mac, or Excel not installed): save the tab + row as the selection, then open the file
+        import openpyxl
+        wb = openpyxl.load_workbook(p)
+        ws = wb[tab]
+        if not wb.views:
+            from openpyxl.workbook.views import BookView
+            wb.views = [BookView()]
+        wb.active = wb.worksheets.index(ws)
+        wb.views[0].activeTab = wb.worksheets.index(ws)
+        for w in wb.worksheets:
+            w.sheet_view.tabSelected = w is ws
+        if not ws.sheet_view.selection:
+            from openpyxl.worksheet.views import Selection
+            ws.sheet_view.selection = [Selection()]
+        ws.sheet_view.selection[0].activeCell = f"A{row}"
+        ws.sheet_view.selection[0].sqref = f"A{row}:{openpyxl.utils.get_column_letter(max(ws.max_column, 1))}{row}"
+        ws.sheet_view.topLeftCell = f"A{max(2, row - 3)}"
+        wb.save(p)
+    except PermissionError:
+        return {"error": f"'{p.name}' is open - go to the '{tab}' tab, row {row}"}
+    except Exception as e:
+        return {"error": f"could not open the spreadsheet: {str(e)[:120]}"}
+    plat.open_path(str(p))
+    return {"ok": True}
+
+
+DATE_PS = r"""
+$ErrorActionPreference = 'Stop'
+$p = $env:SEO_XL_PATH; $val = $env:SEO_XL_VAL
+$xl = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application')
+$wb = $null
+foreach ($w in $xl.Workbooks) { if ($w.FullName -ieq $p) { $wb = $w } }
+if (-not $wb) { throw 'not open here' }
+foreach ($cell in ($env:SEO_XL_ROWS -split "`n")) {
+  if (-not $cell) { continue }
+  $tab, $row = $cell -split "`t"
+  $ws = $wb.Worksheets.Item($tab)
+  $col = $ws.Rows(1).Find('Implementation Date', [Type]::Missing, -4163, 1)
+  if ($col) { $ws.Cells([int]$row, $col.Column).Value2 = $(if ($val) { $val } else { $null }) }
+}
+$wb.Save()
+"ok"
+"""
+
+
+def set_date_excel(folder, st, n, value):
+    """set_date for a spreadsheet that is open in Excel on Windows: write through Excel and save there."""
+    if sys.platform != "win32":
+        return False
+    import subprocess
+    t = next((t for t in st["tasks"] if t["n"] == n), None)
+    env = dict(os.environ, SEO_XL_PATH=str((folder / st["owners_file"]).resolve()), SEO_XL_VAL=value or "",
+               SEO_XL_ROWS="\n".join(f"{tab}\t{r}" for tab, r in t["rows"]))
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", DATE_PS], env=env,
+                           capture_output=True, text=True, timeout=60, creationflags=0x08000000)
+        return r.stdout.strip().endswith("ok")
+    except Exception:
+        return False
+
+
 def tick(folder, n, undo=False):
     folder = Path(folder)
     st = read_json(folder / STATE, {})
@@ -760,8 +863,9 @@ def tick(folder, n, undo=False):
     day = datetime.now().strftime("%Y-%m-%d")
     try:
         set_date(folder, st, n, "" if undo else day)
-    except PermissionError:
-        return {"error": f"'{st['owners_file']}' is open in Excel - close it and tick again"}
+    except PermissionError:   # open in Excel (e.g. from a row link): write the date in the open workbook and save it there
+        if not set_date_excel(folder, st, n, "" if undo else day):
+            return {"error": f"'{st['owners_file']}' is open in Excel - close it and tick again"}
     if undo:
         st["done"].pop(str(n), None)
     else:
@@ -1049,7 +1153,7 @@ def list_audits(root):
                     "created": st.get("created"), "built": st.get("built"), "link": st.get("link"),
                     "counts": st.get("counts"), "labels": st.get("labels"), "review": len(st.get("review") or []),
                     "done": st.get("done") or {}, "verify": v,
-                    "tasks": [{"n": t["n"], "title": t["title"], "page": t["page"], "kind": t["kind"], "rows": len(t["rows"]),
+                    "tasks": [{"n": t["n"], "title": t["title"], "page": t["page"], "kind": t["kind"], "rows": len(t["rows"]), "rowlist": t["rows"],
                                "partial": t.get("partial"), "checkable": bool(t.get("expect")), "expect": t.get("expect") or {},
                                "todo": wl.get(t["n"]) or {}}
                               for t in st.get("tasks") or []],

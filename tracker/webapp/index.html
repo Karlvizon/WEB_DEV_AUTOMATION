@@ -1671,30 +1671,14 @@ let S=null,SDIRTY=false;
 const hourLabel=h=>{const x=h%12||12;return x+(h<12?" AM":" PM")};
 // Settings > How to use was removed 2026-12-11 (user: "I think we can remove the how to use") - the Help tab (webapp/help/help.js) is the guide now.
 // SEO audits: plain step-by-step guide (user, 2026-12-11: "the instruction in easy way to understand")
+// Simplified 2026-12-11 (user: "can you simplify the SEO audit? Im getting overwhelm"): 4 short steps, closed by default
 const SEOA_GUIDE=`<ol style="margin:6px 0 0 18px;padding:0;line-height:1.7">
-<li><b>Start the audit.</b> Paste the audit's Google Sheets link in the box above and click <b>Start</b>. The tracker reads every row and decides who does it.</li>
-<li><b>See who does what</b> (the coloured labels):
- <ul style="margin:2px 0 2px 16px;padding:0">
- <li><span style="background:#D9F2D0;color:#1d2430;border-radius:99px;padding:0 7px;font-weight:700">Me (CMS)</span> you fix it yourself in the CMS.</li>
- <li><span style="background:#D9F2D0;color:#1d2430;border-radius:99px;padding:0 7px;font-weight:700">Me + vendor</span> you do the CMS part; the rest is in the vendor ticket.</li>
- <li><span style="background:#FFF2CC;color:#1d2430;border-radius:99px;padding:0 7px;font-weight:700">Redirects</span> you add them if the CMS has a Redirects tool; if not, the vendor does.</li>
- <li><span style="background:#DDEBF7;color:#1d2430;border-radius:99px;padding:0 7px;font-weight:700">Vendor ticket</span> only the website vendor can fix it - it goes in the ticket.</li>
- <li><span style="background:#FCE4D6;color:#1d2430;border-radius:99px;padding:0 7px;font-weight:700">Waiting on dealership</span> the dealership must say yes first (see <b>Confirm first</b>).</li>
- <li><span style="background:#EDEDED;color:#1d2430;border-radius:99px;padding:0 7px;font-weight:700">No action</span> nothing to do.</li>
- </ul></li>
-<li><b>Send the other people their part.</b> <b>Copy vendor ticket</b> copies everything the vendor must do - paste it into their ticket or email yourself. <b>Confirm first</b> is the list to ask the dealership about.</li>
-<li><b>Do your CMS items.</b> Click <b>Login</b> for the CMS username and password. Open the <b>Worklist</b> - it has the exact text to paste for every item. Then go down the <b>CMS checklist</b>:
- <ul style="margin:2px 0 2px 16px;padding:0">
- <li>Click the page name to open the live page.</li>
- <li>Change it in the CMS as the Worklist says. If the change is inside the page's content (heading, copy, links), click <b>Fix the code</b>, paste the page's content block and copy back the fixed one.</li>
- <li>Tick the box when it is saved in the CMS (the date goes into the spreadsheet).</li>
- <li>Tip: <b>+ where is the ... ?</b> lets you write down where that field is in this CMS - it shows for every dealer on the same CMS next time.</li>
- </ul></li>
-<li><b>Check that it is live.</b> Click <b>Verify live pages</b> - the tracker opens each page and checks it (<b>Live ✓</b> or <b>Not live yet</b>). If the dealer's site blocks the check, click <b>Check N by hand</b>: each page opens, you compare it and click <b>Matches</b> or <b>Not yet</b>.</li>
-<li><b>Red "need a decision" label?</b> Some rows fit no rule - <b>Let Claude sort them</b> (uses Claude tokens).</li>
-</ol><div class="small" style="margin-top:6px">Done when the bar is full and every page shows <b>Live ✓</b>. <b>Spreadsheet</b> is the audit copy with who does each row; <b>Folder</b> opens all the files.</div>`;
-function seoaGuideCard(){const hid=localStorage.getItem("seoaGuide")==="closed";
- return `<div class="card"><details ${hid?"":"open"} ontoggle="localStorage.setItem('seoaGuide',this.open?'open':'closed')"><summary style="cursor:pointer;font-weight:800;font-size:15px">What to do - SEO audit step by step</summary>${SEOA_GUIDE}</details></div>`}
+<li>Click <b>Login</b> and log in to the dealer's CMS.</li>
+<li>Do the item in the <b>Now</b> box: open the page, follow the steps, paste the copy.</li>
+<li>Click <b>Done - next item</b>. The date goes into the spreadsheet and the next item shows.</li>
+<li>When every item is done, click <b>Verify live pages</b>.</li>
+</ol><div class="small" style="margin-top:6px">That's all your part. What the vendor and the dealership must do is under <b>More</b> (Copy vendor ticket, Confirm first).</div>`;
+function seoaGuideCard(){return localStorage.getItem("seoaGuide")==="open"?`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px">How it works</b><button class="ghost" onclick="localStorage.setItem('seoaGuide','closed');renderView()">Hide</button></div>${SEOA_GUIDE}</div>`:""}
 // Copy image links bookmark (user, 2026-12-10): one click on the CMS Media Library (Dealer.com, WordPress / Dealer Inspire) copies every image link
 const DDC_BM="javascript:(()=>{const re=/(?:https?:)?\\/\\/[^\\s\"'<>()\\\\,]+?\\.(?:webp|jpe?g|png|gif|avif)/gi,ap=/https?:\\/\\/service\\.secureoffersites\\.com\\/images\\/GetLibraryImage\\?fileNameOrId=[^\\s\"'<>,)&]+/gi,AP='https://service.secureoffersites.com/images/GetLibraryImage?fileNameOrId=',ok=/pictures\\.dealer\\.com\\/|\\/uploads\\/\\d{4}\\/\\d{2}\\//i,s=new Set();const add=u=>{if(u.startsWith('//'))u='https:'+u;if(!ok.test(u))return;if(!/pictures\\.dealer\\.com/i.test(u))u=u.replace(/-\\d{2,5}x\\d{2,5}(?=\\.\\w+$)/,'');s.add(u)};const grab=d=>{try{const h=d.documentElement.outerHTML;(h.match(re)||[]).forEach(add);(h.match(ap)||[]).forEach(u=>s.add(u));const t=d.body?d.body.innerText:'';let m;const idr=/Image ID:\\s*(\\d{3,})/gi;while((m=idr.exec(t)))s.add(AP+m[1]);d.querySelectorAll('input,textarea').forEach(i=>(String(i.value).match(re)||[]).forEach(add));d.querySelectorAll('iframe').forEach(f=>{try{grab(f.contentDocument)}catch(e){}})}catch(e){}};grab(document);if(!s.size){alert('No CMS image links found on this page - open the Media Library (Dealer.com folder, WordPress Media in grid view, or Apollo Image Manager)');return}const a=document.createElement('textarea');a.value=[...s].join('\\n');document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();alert(s.size+' image links copied - in the tracker: Image links > Import from clipboard')})();";
 function ddcBmCopy(){navigator.clipboard.writeText(DDC_BM).then(()=>toast("Bookmark code copied - paste it as the bookmark's URL",6000),()=>toast("Could not copy - drag the Copy image links button to the bookmarks bar instead",6000))}
@@ -2345,6 +2329,7 @@ async function seoMark(sids,done){const revs=sids.map(id=>(SEO.pages.find(x=>x.s
 // Paste the Google Sheets link of any dealer's SEO audit -> seo_audit.py builds the owners copy, CMS checklist, CMS worklist,
 // vendor ticket and confirm-first list in the SEO folder. You make the CMS edits and tick each item here; Verify checks the live pages.
 let SEOA=null,SEOA_T=null,SEOA_LAST="",SEOARUN="";
+let SEOA_NEW=0;const SEOA_CUR={},SEOA_LIST=new Set();   // simplified view (2026-12-11): new-audit box, current item per audit, list open
 async function loadSeoa(){try{SEOA=await (await fetch("/api/seo-audits")).json()}catch(e){SEOA=null}}
 async function seoaPost(body){const r=await fetch("/api/seo-audit",{method:"POST",body:JSON.stringify(body)});return r.json()}
 function seoaWatch(){clearTimeout(SEOA_T);SEOA_T=setTimeout(async()=>{await loadSeoa();
@@ -2370,48 +2355,79 @@ function seoaChip(v){if(!v||v.status==="blocked")return"";const m={pass:["ok",v.
 async function seoAuditView(){const v=$("#view");if(!CREDIX)credIndex().then(()=>{if(tab==="seoaudit")seoAuditView()});if(!SEOA){v.innerHTML='<div class="card"><span class="grey">Reading the SEO audits…</span></div>';await loadSeoa();if(tab!=="seoaudit")return}
  if(!SEOA){v.innerHTML='<div class="card">Could not read the SEO audits folder.</div>';return}
  const b=SEOA.busy||{},ql=q.toLowerCase();
- let h=`<div class="card"><div class="sh" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+ const allA=SEOA.audits||[],newOpen=!allA.length||SEOA_NEW,guide=localStorage.getItem("seoaGuide")==="open";
+ let h=`<div style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><b style="font-size:20px;flex:1">SEO audits</b>
+  ${newOpen?"":`<button class="ghost" onclick="SEOA_NEW=1;renderView()">+ New audit</button>`}${guide?"":`<button class="ghost" onclick="localStorage.setItem('seoaGuide','open');renderView()">How it works</button>`}</div>`;
+ if(newOpen)h+=`<div class="card"><div class="sh" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
   <b style="font-size:15px">New SEO audit</b>
-  <input id="seoalink" placeholder="Paste the Google Sheets link of the audit" style="flex:1;min-width:280px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit" onkeydown="if(event.key==='Enter')seoaStart()">
-  <button class="sbtn" onclick="seoaStart()" ${b.op?"disabled":""}>Start</button></div>
-  <div class="small" style="margin-top:6px">The audit is saved in <b>${esc(SEOA.root)}</b>, with the owners copy, CMS checklist, worklist, vendor ticket and confirm-first list. A sheet shared as "anyone with the link" is read directly. A private sheet is downloaded by Claude through your Google Drive connection, which uses tokens.</div>
-  ${b.op?`<div style="margin-top:8px"><span class="slv qa">Working</span> ${esc(b.msg)}… <span class="small">(since ${esc(b.started)})</span></div>`:b.result&&(b.result.msg||b.result.error)?`<div class="small" style="margin-top:8px">Last: ${esc(b.result.msg||b.result.error)} <span class="grey">(${esc(b.result.at)})</span></div>`:""}</div>`;
+  <input id="seoalink" placeholder="Paste the Google Sheets link of one dealer's audit" style="flex:1;min-width:280px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit" onkeydown="if(event.key==='Enter')seoaStart()">
+  <button class="sbtn" onclick="seoaStart()" ${b.op?"disabled":""}>Start</button>${allA.length?`<button class="ghost" onclick="SEOA_NEW=0;renderView()">Cancel</button>`:""}</div>
+  <div class="small" style="margin-top:6px">The tracker reads every row and picks out what you change in the CMS. A private sheet is downloaded by Claude through Google Drive (uses tokens).</div></div>`;
+ if(b.op)h+=`<div class="card"><span class="slv qa">Working</span> ${esc(b.msg)}… <span class="small">(since ${esc(b.started)})</span></div>`;
  h+=seoaGuideCard();
- const A=(SEOA.audits||[]).filter(a=>!ql||JSON.stringify([a.client,a.site,a.platform]).toLowerCase().includes(ql));
+ const A=allA.filter(a=>!ql||JSON.stringify([a.client,a.site,a.platform]).toLowerCase().includes(ql));
  if(!A.length)h+=`<div class="card small">${ql?"Nothing matches the search.":"No SEO audits yet - paste a Google Sheets link above."}</div>`;
- for(const a of A){const F=JSON.stringify(a.folder).replace(/"/g,"&quot;"),ts=a.tasks||[],done=ts.filter(t=>a.done[String(t.n)]).length,pct=ts.length?Math.round(done*100/ts.length):0;
-  const c=a.counts||{},chips=Object.keys(SEOA_SHORT).filter(k=>c[k]).map(k=>`<span title="${esc((a.labels||{})[k]||"")}" style="background:${SEOA_C[k]};color:#1d2430;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700">${SEOA_SHORT[k]} ${c[k]}</span>`).join(" ");
+ for(const a of A){const F=JSON.stringify(a.folder).replace(/"/g,"&quot;"),ts=a.tasks||[],isDone=t=>!!a.done[String(t.n)],done=ts.filter(isDone).length,pct=ts.length?Math.round(done*100/ts.length):0;
   const vs=Object.values(a.verify||{}),vp=vs.filter(x=>x.status==="pass").length,vb=vs.filter(x=>x.status==="blocked").length,blk=vb>0;
-  const handList=ts.filter(t=>a.done[String(t.n)]&&t.checkable&&!((a.verify[String(t.n)]||{}).status==="pass")).map(t=>t.n);
-  const btn=(what,l,t)=>a.files[what]?`<button class="ghost" title="${esc(t)}" onclick="seoaOpen(${F},'${what}')">${l}</button>`:"";
-  const rowsH=ts.map(t=>{const d=a.done[String(t.n)];return `<li style="display:flex;gap:8px;align-items:baseline;padding:4px 0;border-top:1px dashed var(--line)">
-   <input type="checkbox" ${d?"checked":""} onchange="seaTickBox(this,${F},${t.n})" title="${d?"Done on "+esc(d)+" - untick to undo":"Tick when it is saved in the CMS (the date goes into Implementation Date)"}">
-   <span style="min-width:24px;font-weight:800">${t.n}.</span><span style="flex:1;${d?"opacity:.6":""}"><a href="${esc(t.page)}" target="_blank" title="Open the live page">${esc(t.title)}</a>${t.kind==="maybe"?' <span class="small">(only if you have a redirect tool)</span>':""}${t.partial?' <span class="small" title="Part of these rows is in the vendor ticket">+ vendor part</span>':""} <span class="small">· ${t.rows} row${t.rows===1?"":"s"}</span>${seoaTodo(a,t,F)}${d?"":seoaHow(a,t)}</span>
-   ${seoaChip(a.verify[String(t.n)])}${d&&t.checkable&&!blk?`<button class="cpy" onclick="seoaVerify(${F},${t.n})" title="Check this page on the live site">Check</button>`:""}${d&&t.checkable?`<button class="cpy" onclick="seohStart(${F},[${t.n}])" title="Open the live page and compare it with what should be there yourself">By hand</button>`:""}${t.kind!=="maybe"?seocBtn(a,t,F):""}</li>`}).join("");
+  const handList=ts.filter(t=>isDone(t)&&t.checkable&&!((a.verify[String(t.n)]||{}).status==="pass")).map(t=>t.n);
+  const mi=(what,l,t)=>a.files[what]?`<button class="ghost" style="width:100%;text-align:left" title="${esc(t)}" onclick="seoaOpen(${F},'${what}')">${l}</button>`:"";
+  const it=credItemFor(a.client||a.name);
+  const more=`<details class="seoamore" style="position:relative"><summary class="ghost" style="list-style:none;cursor:pointer;padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-weight:700;font-size:13px">More ▾</summary>
+   <div style="position:absolute;right:0;top:110%;z-index:5;background:var(--card,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0002;padding:8px;display:grid;gap:6px;min-width:190px;white-space:nowrap">
+   ${mi("worklist","Worklist","Steps and paste-ready copy for every CMS item")}
+   ${a.files.ticket?`<button class="ghost" style="width:100%;text-align:left" onclick="seoaTicket(${F},this)" title="Everything the vendor (${esc(a.vendor||"")}) has to do, ready to paste">Copy vendor ticket</button>`:""}
+   ${mi("confirm","Confirm first","What the dealership must confirm first")}
+   <button class="ghost" style="width:100%;text-align:left" onclick="seoaOpen(${F},'folder')">Open folder</button>
+   </div></details>`;
+  const todo=ts.filter(t=>!isDone(t)),cur=ts.find(t=>t.n===SEOA_CUR[a.folder]&&!isDone(t))||todo[0];
+  let now;
+  if(!cur)now=`<div style="border:2px solid var(--approved,#12B76A);border-radius:12px;padding:14px;margin:12px 0"><b style="font-size:16px">All ${ts.length} CMS items done ✓</b><div class="small" style="margin-top:4px">Next: click <b>Verify live pages</b> to check them on the live site.</div></div>`;
+  else{const i=todo.indexOf(cur),nxt=todo[(i+1)%todo.length];
+   now=`<div style="border:2px solid var(--accent,#2f6fed);border-radius:12px;padding:14px 16px;margin:12px 0">
+    <div class="small" style="font-weight:700;letter-spacing:.04em;text-transform:uppercase">Now · item ${cur.n} of ${ts.length}</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 2px"><span style="font-size:18px;font-weight:800;flex:1">${esc(cur.title)}${cur.kind==="maybe"?' <span class="small">(only if the CMS has a redirect tool)</span>':""}</span>
+     <a class="ghost" href="${esc(cur.page)}" target="_blank" style="padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-weight:700;font-size:13px;text-decoration:none">Open page ↗</a></div>
+    <div>${seoaRows(a,cur,F).replace(/^ <span class="small">· /,' <span class="small">')}${cur.partial?' <span class="small" title="Part of these rows is in the vendor ticket">· the vendor does the rest</span>':""}</div>
+    ${seoaTodoBody(a,cur,F)}${seoaHow(a,cur)}
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px">
+     <button class="sbtn" onclick="seoaTick(${F},${cur.n},true)" title="It is saved in the CMS - the date goes into the spreadsheet">Done - next item</button>
+     ${cur.kind!=="maybe"?seocBtn(a,cur,F):""}
+     ${todo.length>1?`<button class="ghost" onclick="SEOA_CUR[${F}]=${nxt.n};renderView()" title="Leave this one for later">Skip for now</button>`:""}</div></div>`}
+  const rowsH=ts.map(t=>{const d=a.done[String(t.n)],on=cur&&t.n===cur.n;return `<li style="display:flex;gap:8px;align-items:center;padding:5px 6px;border-top:1px dashed var(--line);${on?"background:var(--bg2,rgba(47,111,237,.08));border-radius:6px":""}">
+   <input type="checkbox" ${d?"checked":""} onchange="seaTickBox(this,${F},${t.n})" title="${d?"Done on "+esc(d)+" - untick to undo":"Tick when it is saved in the CMS"}">
+   <span style="min-width:24px;font-weight:800">${t.n}.</span>
+   <a href="#" style="flex:1;${d?"opacity:.55;text-decoration:line-through":""}" onclick="event.preventDefault();SEOA_CUR[${F}]=${t.n};renderView();window.scrollTo({top:0,behavior:'smooth'})" title="${d?"Done":"Work on this one now"}">${esc(t.title)}</a>
+   ${seoaChip(a.verify[String(t.n)])}${d&&t.checkable&&!blk?`<button class="cpy" onclick="seoaVerify(${F},${t.n})" title="Check this page on the live site">Check</button>`:""}</li>`}).join("");
   h+=`<div class="card"><div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
    <div style="flex:1;min-width:240px"><div style="font-size:16px;font-weight:800">${esc(a.client||a.name)}</div>
-    <div class="small">${a.site?`<a href="${esc(a.site)}" target="_blank">${esc(a.site)}</a> · `:""}${esc(a.platform||"platform not given")}${a.crawl_date?" · crawl "+esc(a.crawl_date):""}${a.link?` · <a href="${esc(a.link)}" target="_blank">audit sheet</a>`:""}</div></div>
-   <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${btn("worklist","Worklist","Steps and paste-ready copy for every CMS item")}${btn("owners","Spreadsheet","The audit copy with Who does it and Checklist #")}${btn("confirm","Confirm first","What the dealership must confirm first")}${a.files.ticket?`<button class="ghost" onclick="seoaTicket(${F},this)" title="Everything the vendor (${esc(a.vendor||"")}) has to do, ready to paste">Copy vendor ticket</button>`:""}<button class="ghost" onclick="seoaOpen(${F},'folder')">Folder</button>${(()=>{const it=credItemFor(a.client||a.name);return it?`<button class="ghost" onclick="credOpen('${esc(it)}')" title="CMS username and password for ${esc(a.client||a.name)} from the encrypted backup on this PC">Login</button>`:CREDIX?`<button class="ghost" disabled title="No CMS login for ${esc(a.client||a.name)} in the monday logins - add it there and it shows here after the next sync">No login</button>`:""})()}</div></div>
-   <div style="margin:10px 0 6px;display:flex;gap:6px;flex-wrap:wrap">${chips}</div>
-   ${a.review?`<div style="margin:6px 0"><span class="slv fix">${a.review} row${a.review>1?"s":""} need a decision</span> <button class="ghost" onclick="seoaReview(${F},${a.review})">Let Claude sort them</button></div>`:""}
-   <div style="display:flex;align-items:center;gap:10px;margin:8px 0"><div style="flex:1;height:8px;background:var(--line);border-radius:99px;overflow:hidden"><div style="width:${pct}%;height:100%;background:var(--approved,#12B76A)"></div></div>
-    <span class="small"><b>${done}/${ts.length}</b> CMS items done${vs.length&&vb<vs.length?` · ${vp} live ✓`:""}${vb?` · <span title="The dealer's site refused the automatic check (${esc((vs.find(x=>x.status==="blocked")||{}).at||"")}). Click a page name to open it and check it by hand.">site blocks the live check - check by hand</span>`:""}</span>
-    <button class="ghost" onclick="seoaVerify(${F})" ${b.op?"disabled":""} title="Open every CMS item's page on the live site and check the H1, title, meta, new copy and links">Verify live pages</button>${handList.length?`<button class="ghost" onclick="seohStart(${F},[${handList.join(",")}])" title="Go through the ticked items one by one: the live page opens, you compare it with what should be there and click Matches or Not yet">Check ${handList.length} by hand</button>`:""}</div>
-   <details${done<ts.length?" open":""}><summary class="small" style="cursor:pointer">CMS checklist (${ts.length})</summary><ul style="list-style:none;margin:6px 0 0;padding:0">${rowsH}</ul></details></div>`}
+    <div class="small">${a.site?`<a href="${esc(a.site)}" target="_blank">${esc(a.site)}</a> · `:""}${esc(a.platform||"platform not given")}</div></div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center">${it?`<button class="ghost" onclick="credOpen('${esc(it)}')" title="CMS username and password for ${esc(a.client||a.name)} from the encrypted backup on this PC">Login</button>`:CREDIX?`<button class="ghost" disabled title="No CMS login for ${esc(a.client||a.name)} in the monday logins">No login</button>`:""}${a.files.owners?`<button class="ghost" onclick="seoaOpen(${F},'owners')" title="The audit copy in Excel, with who does each row">Spreadsheet</button>`:""}${more}</div></div>
+   ${a.review?`<div style="margin:8px 0 0"><span class="slv fix">${a.review} row${a.review>1?"s":""} need a decision</span> <button class="ghost" onclick="seoaReview(${F},${a.review})">Let Claude sort them</button></div>`:""}
+   <div style="display:flex;align-items:center;gap:10px;margin:12px 0 0;flex-wrap:wrap"><div style="flex:1;min-width:160px;height:8px;background:var(--line);border-radius:99px;overflow:hidden"><div style="width:${pct}%;height:100%;background:var(--approved,#12B76A)"></div></div>
+    <span class="small"><b>${done} of ${ts.length}</b> done${vs.length&&vb<vs.length?` · ${vp} live ✓`:""}</span>
+    ${done?`<button class="ghost" onclick="seoaVerify(${F})" ${b.op?"disabled":""} title="${blk?"This site blocked the automatic check last time - use Check by hand":"Open every done item's page on the live site and check it"}">Verify live pages</button>`:""}${handList.length?`<button class="ghost" onclick="seohStart(${F},[${handList.join(",")}])" title="The live page opens, you compare it and click Matches or Not yet">Check ${handList.length} by hand</button>`:""}</div>
+   ${now}
+   <details ${SEOA_LIST.has(a.folder)?"open":""} ontoggle="this.open?SEOA_LIST.add(${F}):SEOA_LIST.delete(${F})"><summary class="small" style="cursor:pointer;font-weight:700">All items (${done} of ${ts.length} done) - click one to work on it</summary><ul style="list-style:none;margin:6px 0 0;padding:0">${rowsH}</ul></details></div>`}
  v.innerHTML=h;if(b.op)seoaWatch()}
 function seaTickBox(el,folder,n){seoaTick(folder,n,el.checked)}
+// Each checklist item links to its rows in the spreadsheet - opens in Excel on that tab and row (user, 2026-12-11)
+const SEOA_ROWS=new Set();
+function seoaRows(a,t,F){const L=t.rowlist||[];if(!L.length)return` <span class="small">· ${t.rows} row${t.rows===1?"":"s"}</span>`;
+ const key=a.folder+"|"+t.n,all=SEOA_ROWS.has(key)||L.length<=4,K=JSON.stringify(key).replace(/"/g,"&quot;");
+ const one=([tab,r])=>`<a href="#" data-tab="${esc(tab)}" data-row="${r}" onclick="event.preventDefault();seoaRow(${F},this)" title="Open the spreadsheet in Excel at the '${esc(tab)}' tab, row ${r}">${esc(tab)} · row ${r}</a>`;
+ return ` <span class="small">· 📊 ${(all?L:L.slice(0,3)).map(one).join(", ")}${all?"":`, <a href="#" onclick="event.preventDefault();SEOA_ROWS.add(${K});renderView()">+${L.length-3} more</a>`}</span>`}
+async function seoaRow(folder,el){const j=await seoaPost({op:"row",folder,tab:el.dataset.tab,row:+el.dataset.row});
+ if(j.error)toast(j.error,5000);else toast(`Opening the spreadsheet at ${el.dataset.tab}, row ${el.dataset.row}`,2500)}
 // "Where is it in the CMS" notes (user, 2026-12-10): per platform + field, shared by every dealer on that CMS
 // What to do for one checklist item, from the Worklist (user, 2026-12-11: "the one in the checklist")
-const SEOA_OPEN=new Set();
+document.addEventListener("click",e=>{document.querySelectorAll("details.seoamore[open]").forEach(d=>{if(!d.contains(e.target))d.open=false})});   // More menu closes on an outside click
 function seoaTxt(x){return esc(x).replace(/\x01/g,"<b>").replace(/\x02/g,"</b>")}
-function seoaTodo(a,t,F){const w=t.todo||{};if(!(w.steps||[]).length&&!(w.snippets||[]).length)return"";const key=a.folder+"|"+t.n,K=JSON.stringify(key).replace(/"/g,"&quot;");
- return `<details ${SEOA_OPEN.has(key)?"open":""} ontoggle="this.open?SEOA_OPEN.add(${K}):SEOA_OPEN.delete(${K})" style="margin:3px 0 2px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--accent,#2f6fed)">What to do</summary>
-  <div style="margin:4px 0 6px;padding:8px 10px;border-left:3px solid var(--line);font-size:13px;line-height:1.55">
+function seoaTodoBody(a,t,F){const w=t.todo||{};if(!(w.steps||[]).length&&!(w.snippets||[]).length)return"";
+ return `<div style="margin:10px 0 4px;font-size:14px;line-height:1.6">
   <ol style="margin:0 0 0 18px;padding:0">${(w.steps||[]).map(x=>`<li style="margin:2px 0">${seoaTxt(x)}</li>`).join("")}</ol>
   ${(w.snippets||[]).map((sn,i)=>`<div style="margin-top:6px"><b>${esc(sn[0])}</b> <button class="cpy" onclick="seoaSnip(${F},${t.n},${i},this)">Copy</button><pre style="margin:3px 0 0;max-height:120px;overflow:auto;white-space:pre-wrap;font-size:12px;background:var(--bg2,rgba(127,127,127,.08));padding:6px 8px;border-radius:6px">${esc(sn[1])}</pre></div>`).join("")}
   ${(w.checks||[]).map(x=>`<div style="margin-top:6px;background:#FFF4E5;color:#5c3b00;border-radius:6px;padding:5px 8px"><b>Check first:</b> ${seoaTxt(x)}</div>`).join("")}
-  ${(w.issues||[]).length?`<div class="small" style="margin-top:6px">Fixes these audit issues: ${esc(w.issues.join(", "))}</div>`:""}
-  <div class="small" style="margin-top:4px">When it is saved in the CMS, tick the box on the left.</div></div></details>`}
+  </div>`}
 async function seoaSnip(folder,n,i,btn){const a=(SEOA.audits||[]).find(x=>x.folder===folder),t=a&&a.tasks.find(x=>x.n===n),sn=t&&((t.todo||{}).snippets||[])[i];if(!sn)return;
  try{await navigator.clipboard.writeText(sn[1]);btn.textContent="Copied ✓";setTimeout(()=>btn.textContent="Copy",1500)}catch(e){toast("Could not copy - select the text and press Ctrl+C",4000)}}
 function seoaHow(a,t){const ks=Object.keys(t.expect||{}).filter(k=>(a.fields||{})[k]);if(!ks.length)return"";const F=JSON.stringify(a.folder).replace(/"/g,"&quot;"),P=esc(a.platform_key||"this CMS");

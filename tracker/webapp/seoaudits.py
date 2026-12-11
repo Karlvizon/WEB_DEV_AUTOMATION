@@ -263,6 +263,8 @@ def post(body, claude):
     if op == "ticket":
         p = f / "Vendor Ticket.txt"
         return {"ok": True, "text": p.read_text(encoding="utf-8")} if p.is_file() else {"error": "no vendor ticket yet"}
+    if op == "row":   # checklist item -> its row in the spreadsheet (2026-12-11)
+        return seo_audit.open_row(f, str(body.get("tab") or ""), int(body.get("row") or 0))
     if op == "open":
         what = str(body.get("what") or "folder")
         st = seo_audit.read_json(f / seo_audit.STATE, {})

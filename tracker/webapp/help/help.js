@@ -162,13 +162,13 @@ window.HELP=[
 
 ["seoaudit","Every tab","SEO audits",`
 <figure><img src="/help/img/seoaudit.webp"></figure>
-<ol><li><b>Start the audit.</b> Paste the audit's Google Sheets link and click <b>Start</b>. The tracker reads every row and decides who does it. (A sheet shared "anyone with the link" is read directly; a private one is downloaded by Claude through Google Drive, which uses tokens.)</li>
-<li><b>See who does what</b> - the coloured labels: <b>Me (CMS)</b> you fix it in the CMS · <b>Me + vendor</b> you do the CMS part, the rest is in the vendor ticket · <b>Redirects</b> you add them if the CMS has a Redirects tool, else the vendor · <b>Vendor ticket</b> only the website vendor can fix it · <b>Waiting on dealership</b> the dealership must say yes first · <b>No action</b>.</li>
-<li><b>Send the other people their part.</b> <b>Copy vendor ticket</b> copies everything the vendor must do. <b>Confirm first</b> is the list to ask the dealership about.</li>
-<li><b>Do your CMS items.</b> <b>Login</b> gives the CMS login. The <b>Worklist</b> has the exact text to paste for every item. In the <b>CMS checklist</b>: click the page name to open it live, change it in the CMS, and if the change is inside the page content click <b>Fix the code</b> (paste the content block, copy back the fixed one). Tick the box when saved - the date goes into the spreadsheet. <i>+ where is the …?</i> notes where a field is in that CMS, for every dealer on it next time.</li>
-<li><b>Check that it is live.</b> <b>Verify live pages</b> opens each page and checks it (<b>Live ✓</b> / <b>Not live yet</b>). If the site blocks it, <b>Check N by hand</b>: each page opens, you click <b>✓ Matches</b> or <b>✗ Not yet</b>.</li>
-<li>Red <b>need a decision</b> label: rows that fit no rule - <b>Let Claude sort them</b> (uses tokens).</li></ol>
-<p>Done when the bar is full and every page shows Live ✓. <b>Spreadsheet</b> = the audit copy with who does each row; <b>Folder</b> opens all the files (in your SEO folder).</p>`],
+<p>One item at a time. The tracker reads the audit and keeps only what <b>you</b> change in the CMS.</p>
+<ol><li><b>New audit</b> (top right): paste the audit's Google Sheets link and click <b>Start</b>. (A private sheet is downloaded by Claude through Google Drive, which uses tokens.)</li>
+<li>Click <b>Login</b> for the CMS username and password.</li>
+<li>Do the item in the <b>Now</b> box: <b>Open page ↗</b>, follow the steps, <b>Copy</b> the text and paste it in the CMS. The 📊 link opens the spreadsheet in Excel at that item's row. If the change is inside the page content, <b>Fix the code</b> gives you the fixed content block.</li>
+<li>Click <b>Done - next item</b>. The date goes into the spreadsheet (even while it is open in Excel) and the next item shows. <b>Skip for now</b> leaves it for later.</li>
+<li>When everything is done, click <b>Verify live pages</b>. If the site blocks the check, <b>Check N by hand</b>: each page opens and you click <b>✓ Matches</b> or <b>✗ Not yet</b>.</li></ol>
+<p><b>All items</b> (under the Now box) lists every item - click one to work on it, or tick/untick it there. <b>More</b> has the Worklist (every item on one page), <b>Copy vendor ticket</b> (what the website vendor must do), <b>Confirm first</b> (what to ask the dealership) and the folder. <b>How it works</b> shows the 4 steps. A red <b>need a decision</b> label means some rows fit no rule - <b>Let Claude sort them</b> (uses tokens).</p>`],
 
 ["teamrev","Every tab","Team revisions",`
 <figure><img src="/help/img/teamrev.webp"></figure>
