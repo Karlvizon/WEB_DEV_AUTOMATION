@@ -894,6 +894,7 @@ const ICON={teamrev:SV('<circle cx="5.5" cy="5.5" r="2.3"/><circle cx="11" cy="6
  activity:SV('<path d="M2 14h12M4 11V7M8 11V3M12 11V8"/>'),settings:SV('<path d="M3 4h10M3 8h10M3 12h10"/><circle cx="6" cy="4" r="1.4" fill="currentColor"/><circle cx="10" cy="8" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/>'),
  qareport:SV('<rect x="3" y="2.5" width="10" height="12" rx="1.5"/><path d="M6 2.5h4v2H6zM5.5 8l1.5 1.5L10.5 6M5.5 12h5"/>'),
  assigned:SV('<rect x="2.5" y="3" width="11" height="11" rx="1.5"/><path d="M5 3V1.8h6V3M5 7h6M5 10h4"/>'),
+ golive:SV('<circle cx="8" cy="8" r="6.3"/><path d="M1.7 8h12.6M8 1.7c1.8 1.8 2.6 3.9 2.6 6.3S9.8 12.5 8 14.3M8 1.7C6.2 3.5 5.4 5.6 5.4 8s.8 4.5 2.6 6.3"/>'),
  blogs:SV('<path d="M3 2.5h10v11H3z"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/>'),
  seo:SV('<circle cx="7" cy="7" r="4.3"/><path d="M10.2 10.2L14 14M5 7.2l1.4 1.4L9 6"/>'),
  seoaudit:SV('<rect x="2.5" y="2" width="11" height="12.5" rx="1.5"/><path d="M5 5.5h6M5 8.5h3M5 11.5h2.5"/><circle cx="10.6" cy="10.6" r="1.8"/><path d="M11.9 11.9l1.6 1.6"/>'),
@@ -1042,7 +1043,7 @@ function notStartedView(){
 // too); City Pages tab -> "City pages only" filter on every list; revision tabs say where QA asked (each row says whose turn).
 const TABS=[["dash","Dashboard",null],["all","All",i=>true],["post","👤 Your turn · post",i=>doneNotPosted(i)],["notstarted","🤖 Claude's turn",claudeTurn],
  ["review","🔍 With QA",i=>i.status==="Waiting for Review"],["revision","Revisions · Final MLP",isMlpRev],["mobile","Revisions · Mobile",isMobRev],["hold","⏸ On hold",i=>turnOf(i)==="hold"],
- ["approved","Approved",null],["assigned","Assigned",null],["blogs","Blogs",null],["seo","SEO review",null],["seoaudit","SEO audits",null],["teamrev","Team revisions",null],["qareport","QA report",null],["calendar","Calendar",null],["activity","Activity",null],["settings","Settings",null]];
+ ["approved","Approved",null],["assigned","Assigned",null],["golive","Go live",null],["blogs","Blogs",null],["seo","SEO review",null],["seoaudit","SEO audits",null],["teamrev","Team revisions",null],["qareport","QA report",null],["calendar","Calendar",null],["activity","Activity",null],["settings","Settings",null]];
 async function load(){const r=await fetch("/api/state");D=await r.json();V=D.v;splitTeam();updNotice();usageChip();if(!BLOGS)loadBlogs().then(()=>{if(BLOGS)render()});if(!LCK||Date.now()-LCK_AT>10*60e3)lckLoad().then(()=>{if(LCK)render()});loadAsg().then(()=>{if(ASG)render()});loadSeo().then(()=>{if(SEO)render()});loadTrev().then(()=>{if(TREV)render()});render();if(openSid)openItem(openSid,true);loadSince()}
 let JOBST=null;
 // user 2026-11-18: when Claude finishes building a blog, the Blogs tab shows it (VS Code, Preview, Copy HTML) without a refresh
@@ -1390,7 +1391,7 @@ function render(){
  const tiles=[];   // only Overdue, only when something is late (user, 2026-11-16)
  $("#tiles").innerHTML=["qareport","calendar"].includes(tab)?`<div class="rsw">${[["qareport","QA report"],["calendar","Calendar"]].map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="go('${k}')">${l}</button>`).join("")}</div>`:tiles.map(t=>`<div class="tile${t[1]?"":" zero"}" style="--c:${t[2]}" title="${t[4]||""}" onclick="go('${t[3]}')"><div class="n">${t[1]}</div><div class="l">${t[0]}</div></div>`).join("");
  showUnplaced();
- const side=["approved","assigned","blogs","seo","seoaudit","teamrev","qareport","calendar","activity","settings"];
+ const side=["approved","assigned","golive","blogs","seo","seoaudit","teamrev","qareport","calendar","activity","settings"];
  // to-do tabs fold away when empty, with one "nothing to post or fix" note; a tab that comes back gets NEW (user, 2026-11-17)
  const cnt=k=>{const t=TABS.find(x=>x[0]===k);return t&&t[2]?items.filter(t[2]).length:0};
  if(!TSEEN){TSEEN={};try{TSEEN=JSON.parse(localStorage.tseen||"null")}catch(e){}if(!TSEEN){TSEEN={};FOLD.forEach(k=>TSEEN[k]=cnt(k));saveSeen()}}
@@ -1400,12 +1401,12 @@ function render(){
  const empty=FOLD.filter(k=>!cnt(k)&&tab!==k),names=empty.map(k=>TABS.find(x=>x[0]===k)[1]);
  const shown=TABS.filter(t=>t[0]!=="dash"&&!side.includes(t[0])&&(SHOWEMPTY||!empty.includes(t[0])));
  const note=empty.length?`<button class="foldnote" onclick="SHOWEMPTY=!SHOWEMPTY;render()" title="${SHOWEMPTY?"Hide the empty tabs again":"Empty right now: "+esc(names.join(", "))+" - click to show them"}">${SHOWEMPTY?"hide empty tabs":empty.length===FOLD.length?"nothing to post or fix ✓":"nothing else to post or fix ✓"}</button>`:"";
- const ib=([k,l])=>{const on=tab===k||(k==="assigned"&&tab==="approved");const n=k==="approved"?(st.approved||[]).length:k==="assigned"&&ASG?asgCount():k==="blogs"&&BLOGS&&BLOGS.your_turn?BLOGS.your_turn:k==="seo"&&SEO&&SEO.to_review?SEO.to_review:k==="teamrev"?(TREV?trevOpen().length:0)+teamOpen().length||"":"";return `<button class="ib ${on?"on":""}${n!==""?" lab":""}" title="${l}${n!==""?" ("+n+")":""}" onclick="go('${k}')">${ICON[k]}<span class="ibl">${l}</span>${n!==""?`<span class="ct">${n}</span>`:""}</button>`};
+ const ib=([k,l])=>{const on=tab===k||(k==="assigned"&&tab==="approved");const n=k==="approved"?(st.approved||[]).length:k==="assigned"&&ASG?asgCount():k==="golive"&&ASG?(liveCount()||""):k==="blogs"&&BLOGS&&BLOGS.your_turn?BLOGS.your_turn:k==="seo"&&SEO&&SEO.to_review?SEO.to_review:k==="teamrev"?(TREV?trevOpen().length:0)+teamOpen().length||"":"";return `<button class="ib ${on?"on":""}${n!==""?" lab":""}" title="${l}${n!==""?" ("+n+")":""}" onclick="go('${k}')">${ICON[k]}<span class="ibl">${l}</span>${n!==""?`<span class="ct">${n}</span>`:""}</button>`};
  const grp=t=>`<span class="ngl">${t}</span>`,sb=ks=>TABS.filter(t=>ks.includes(t[0])).map(ib).join("");   // group labels show in the wide-screen sidebar (2026-11-20)
  // 2026-12-07: Approved lives in Assigned (its Done fold links to it); QA report + Calendar = one "Reports" item
  const repB=`<button class="ib ${["qareport","calendar"].includes(tab)?"on":""}" title="Reports: QA report and Calendar" onclick="go('qareport')">${ICON.qareport}<span class="ibl">Reports</span></button>`;
  const dashB=`<button class="dashb ${tab==="dash"?"on":""}" onclick="go('dash')" title="Dashboard - the whole picture at a glance">${ICON.dash}<span>Dashboard</span></button>`;
- $("#tabs").innerHTML=`<input placeholder="Search dealer, MLP, notes..." value="${esc(q)}" oninput="searchIn(this)">`+'<div class="tabbar">'+dashB+grp("Work")+shown.map(tb).join("")+note+'</div><div class="side">'+grp("Views")+sb(["assigned","blogs","seo","seoaudit","teamrev"])+grp("Reports")+repB+sb(["activity"])+'<span class="ngap"></span>'+sb(["settings"])+'</div>';
+ $("#tabs").innerHTML=`<input placeholder="Search dealer, MLP, notes..." value="${esc(q)}" oninput="searchIn(this)">`+'<div class="tabbar">'+dashB+grp("Work")+shown.map(tb).join("")+note+'</div><div class="side">'+grp("Views")+sb(["assigned","golive","blogs","seo","seoaudit","teamrev"])+grp("Reports")+repB+sb(["activity"])+'<span class="ngap"></span>'+sb(["settings"])+'</div>';
  if(tab!=="settings"||!$("#settings"))renderView();   // never redraw the Settings form under your typing
 }
 function go(k){if(tab==="settings"&&k!=="settings"&&SDIRTY&&!confirm("You have unsaved settings. Leave without saving?"))return;
@@ -1424,6 +1425,7 @@ function renderView(){
  if(tab==="calendar")return calendarView();
  if(tab==="qareport")return qaReportView();
  if(tab==="assigned")return assignedView();
+ if(tab==="golive")return goLiveView();
  if(tab==="blogs")return blogsView();
  if(tab==="seo")return seoView();
  if(tab==="seoaudit")return seoAuditView();
@@ -1645,6 +1647,31 @@ async function openF(sid,what){const r=await fetch("/api/open",{method:"POST",bo
 let S=null,SDIRTY=false;
 const hourLabel=h=>{const x=h%12||12;return x+(h<12?" AM":" PM")};
 // "How to use" (2026-11-19): first section of Settings, every topic folded. Keep it in step with the page when features change.
+// SEO audits: plain step-by-step guide (user, 2026-12-11: "the instruction in easy way to understand")
+const SEOA_GUIDE=`<ol style="margin:6px 0 0 18px;padding:0;line-height:1.7">
+<li><b>Start the audit.</b> Paste the audit's Google Sheets link in the box above and click <b>Start</b>. The tracker reads every row and decides who does it.</li>
+<li><b>See who does what</b> (the coloured labels):
+ <ul style="margin:2px 0 2px 16px;padding:0">
+ <li><span style="background:#D9F2D0;color:#1d2430;border-radius:99px;padding:0 7px;font-weight:700">Me (CMS)</span> you fix it yourself in the CMS.</li>
+ <li><span style="background:#D9F2D0;color:#1d2430;border-radius:99px;padding:0 7px;font-weight:700">Me + vendor</span> you do the CMS part; the rest is in the vendor ticket.</li>
+ <li><span style="background:#FFF2CC;color:#1d2430;border-radius:99px;padding:0 7px;font-weight:700">Redirects</span> you add them if the CMS has a Redirects tool; if not, the vendor does.</li>
+ <li><span style="background:#DDEBF7;color:#1d2430;border-radius:99px;padding:0 7px;font-weight:700">Vendor ticket</span> only the website vendor can fix it - it goes in the ticket.</li>
+ <li><span style="background:#FCE4D6;color:#1d2430;border-radius:99px;padding:0 7px;font-weight:700">Waiting on dealership</span> the dealership must say yes first (see <b>Confirm first</b>).</li>
+ <li><span style="background:#EDEDED;color:#1d2430;border-radius:99px;padding:0 7px;font-weight:700">No action</span> nothing to do.</li>
+ </ul></li>
+<li><b>Send the other people their part.</b> <b>Copy vendor ticket</b> copies everything the vendor must do - paste it into their ticket or email yourself. <b>Confirm first</b> is the list to ask the dealership about.</li>
+<li><b>Do your CMS items.</b> Click <b>Login</b> for the CMS username and password. Open the <b>Worklist</b> - it has the exact text to paste for every item. Then go down the <b>CMS checklist</b>:
+ <ul style="margin:2px 0 2px 16px;padding:0">
+ <li>Click the page name to open the live page.</li>
+ <li>Change it in the CMS as the Worklist says. If the change is inside the page's content (heading, copy, links), click <b>Fix the code</b>, paste the page's content block and copy back the fixed one.</li>
+ <li>Tick the box when it is saved in the CMS (the date goes into the spreadsheet).</li>
+ <li>Tip: <b>+ where is the ... ?</b> lets you write down where that field is in this CMS - it shows for every dealer on the same CMS next time.</li>
+ </ul></li>
+<li><b>Check that it is live.</b> Click <b>Verify live pages</b> - the tracker opens each page and checks it (<b>Live ✓</b> or <b>Not live yet</b>). If the dealer's site blocks the check, click <b>Check N by hand</b>: each page opens, you compare it and click <b>Matches</b> or <b>Not yet</b>.</li>
+<li><b>Red "need a decision" label?</b> Some rows fit no rule - <b>Let Claude sort them</b> (uses Claude tokens).</li>
+</ol><div class="small" style="margin-top:6px">Done when the bar is full and every page shows <b>Live ✓</b>. <b>Spreadsheet</b> is the audit copy with who does each row; <b>Folder</b> opens all the files.</div>`;
+function seoaGuideCard(){const hid=localStorage.getItem("seoaGuide")==="closed";
+ return `<div class="card"><details ${hid?"":"open"} ontoggle="localStorage.setItem('seoaGuide',this.open?'open':'closed')"><summary style="cursor:pointer;font-weight:800;font-size:15px">What to do - SEO audit step by step</summary>${SEOA_GUIDE}</details></div>`}
 const HOWTO=[
 ["Your shift in 5 steps",`<ol>
 <li><b>Open the tracker</b> (desktop shortcut <i>Web Dev Tracker</i>). It is already up to date - it reads monday by itself.</li>
@@ -1679,6 +1706,7 @@ const HOWTO=[
 <li><b>Ask</b> only reads and answers. It works while a Start run is going. <b>Do</b> lets Claude change that page's files, then it runs the page checks and rebuilds the upload pack, like a Fix run. Do waits while a Start / Fix run is going, and Start waits while a Do chat runs.</li>
 <li>Follow-up messages continue the same conversation. Old chats stay in the list at the top of the chat. Paste a screenshot with Ctrl+V.</li>
 <li>Each reply shows the steps Claude took and the tokens it used. Claude never changes monday, contacts anyone or posts anything.</li></ul>`],
+["SEO audits: what to do",SEOA_GUIDE],
 ["Image links: copy all at once",`<p>After you upload a page's images, <b>Image links</b> (on the page's row) puts the CMS links into the code and checks that every image loads. Free - no Claude. It works on every CMS:</p><ul>
 <li><b>Dealer Inspire / WordPress</b> keep your file names: paste <b>one</b> link of an image you uploaded and press <b>Match links</b>. The tracker tries that folder (e.g. <i>uploads/2026/12/</i>) for every image, also WordPress's <i>-1 / -2 / -scaled</i> names when a name was taken.</li>
 <li><b>Dealer.com (DDC)</b> renames every image: import all the links with the bookmark below - each is matched to its image by picture.</li>
@@ -2160,9 +2188,43 @@ async function assignedView(){
  h+=unassignedBlock(ql,chip,today);
  h+=`<div class="bgrid">${dl.map(x=>`<div class="bcard"><h3><span class="dlink" onclick="openDealer(${esc(JSON.stringify(x.d))})">${esc(x.d)}</span><span class="ct">${x.a.length}</span></h3>${x.a.map(row).join("")}</div>`).join("")}</div>`;
  if(!open.length)h+=`<div class="card small">${ql?"Nothing matches the search.":"Nothing open on monday - everything assigned to you is approved ✓"}</div>`;
- if(live.length)h+=`<details class="card" style="margin-top:12px"${ql?" open":""}><summary><b>Waiting to go live</b> <span class="small">(${live.length}) - everything else is done; only Site Live is left, with no status on monday yet</span></summary><div style="margin-top:8px">${live.sort((a,b)=>a.dealer.localeCompare(b.dealer)||a.project.localeCompare(b.project)).map(p=>`<div class="arow"><div class="atl"><b>${esc(p.project)}</b><span class="small">${esc(p.dealer)}</span><a class="mlink" href="${mon(p)}" target="_blank" rel="noopener">monday ↗</a></div></div>`).join("")}</div></details>`;
+ if(live.length)h+=`<details class="card" style="margin-top:12px"${ql?" open":""}><summary><b>Waiting to go live</b> <span class="small">(${live.length}) - everything else is done; only Site Live is left, with no status on monday yet · <a href="#" onclick="event.preventDefault();go('golive')">Go live tab ↗</a></span></summary><div style="margin-top:8px">${live.sort((a,b)=>a.dealer.localeCompare(b.dealer)||a.project.localeCompare(b.project)).map(p=>`<div class="arow"><div class="atl"><b>${esc(p.project)}</b><span class="small">${esc(p.dealer)}</span><a class="mlink" href="${mon(p)}" target="_blank" rel="noopener">monday ↗</a></div></div>`).join("")}</div></details>`;
  h+=`<div class="small" style="margin-top:12px"><a href="#" onclick="event.preventDefault();go('approved')">Every approved page (${((D&&D.state&&D.state.approved)||[]).length}) ↗</a> - was the Approved tab in the menu</div>`;
  if(done.length)h+=`<details class="card" style="margin-top:12px"${ql?" open":""}><summary><b>Done</b> <span class="small">(${done.length}) - every step approved or done</span></summary><div style="margin-top:8px">${done.sort((a,b)=>a.dealer.localeCompare(b.dealer)||a.project.localeCompare(b.project)).map(p=>`<div class="arow"><div class="atl"><b>${esc(p.project)}</b><span class="small">${esc(p.dealer)}</span><a class="mlink" href="${mon(p)}" target="_blank" rel="noopener">monday ↗</a></div></div>`).join("")}</div></details>`;
+ $("#view").innerHTML=h}
+// Go live tab (user, 2026-12-11: "add a tab in the tracker for a task in making the page live and its assigned to me"):
+// every "Site Live" subitem assigned to you on monday (same assigned.json, no extra monday call), split into
+// Ready (your Final MLP + other steps all Approved/Done), Not your page (Final MLP is someone else's: check first), Waiting on the page,
+// and Marked Done (waiting for approval). Approved ones fold away. Live URL comes from the Approved list when known.
+const liveTask=p=>p.subitems.find(s=>s.name==="Site Live");
+const liveOpen=p=>{const t=liveTask(p);return t&&!asgFin(t)};
+const liveMine=p=>p.subitems.some(s=>s.name==="Final MLP");   // the page itself is yours (else: built by someone else)
+const liveReady=p=>liveOpen(p)&&liveMine(p)&&p.subitems.every(s=>s.name==="Site Live"||asgFin(s));
+const liveCount=()=>(ASG.projects||[]).filter(liveReady).length;
+async function goLiveView(){
+ if(!ASG){$("#view").innerHTML='<div class="small">Reading your monday projects...</div>';await loadAsg();if(!ASG||!ASG.projects){$("#view").innerHTML='<div class="card">No list yet - it is made on the next full monday refresh (every 30 minutes in your shift, or Settings &gt; Check monday now).</div>';return}if(tab!=="golive")return}
+ const ql=q.toLowerCase(),today=ymd(new Date());
+ const ps=ASG.projects.filter(liveTask).filter(p=>!ql||JSON.stringify([p.dealer,p.project]).toLowerCase().includes(ql));
+ const urls={};(((D&&D.state&&D.state.approved)||[])).forEach(a=>{if(a.live_url)urls[a.item_id]=a.live_url});
+ const ready=ps.filter(liveReady),solo=ps.filter(p=>liveOpen(p)&&!liveMine(p));
+ const wait=ps.filter(p=>liveOpen(p)&&!liveReady(p)&&!solo.includes(p));
+ const marked=ps.filter(p=>liveTask(p).status==="Done"),appr=ps.filter(p=>liveTask(p).status==="Approved");
+ const mon=p=>`https://a3-brands.monday.com/boards/${p.board_id}/pulses/${p.item_id}`;
+ const due=p=>liveTask(p).due||"9999";
+ const srt=a=>a.sort((x,y)=>due(x).localeCompare(due(y))||x.dealer.localeCompare(y.dealer)||x.project.localeCompare(y.project));
+ const row=p=>{const t=liveTask(p),late=t.due&&t.due<today&&!asgFin(t),others=p.subitems.filter(s=>s.name!=="Site Live");
+  const op=others.filter(s=>!asgFin(s)),tp=p.subitems.find(s=>s.claude),u=urls[p.item_id];
+  const tip=p.subitems.map(s=>`${s.name}: ${s.status||"no status"}${s.due?" · due "+fmtDate(s.due):""}`).join(String.fromCharCode(10));
+  return `<div class="arow"><div class="atl"><b${tp?` class="dlink" style="cursor:pointer" title="Open this page on the tracker" onclick="openItem(${tp.subitem_id})"`:""}>${esc(p.project)}</b><span class="small">${esc(p.dealer)}</span><a class="mlink" href="${mon(p)}" target="_blank" rel="noopener" title="Open on monday">monday ↗</a>${u?`<a class="mlink" href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">live page ↗</a>`:""}</div>
+   <div class="achips"><span class="achip${late?" late":""}" style="--mc:${MC[t.status]||"#98A2B3"}" title="${esc(tip)}">Site Live · ${esc(t.status||"no status")}${t.due?" · "+esc(fmtDate(t.due)):""}${late?" · late":""}</span>${op.length?`<span class="achip" style="--mc:#98A2B3" title="${esc(tip)}">waiting on ${esc(op.map(s=>(ASHORT[s.name]||s.name)+" ("+(s.status||"no status")+")").join(", "))}</span>`:others.length?`<span class="adone" title="${esc(tip)}">✓ ${esc(others.map(s=>ASHORT[s.name]||s.name).join(", "))} done</span>`:""}</div></div>`};
+ const block=(title,note,a,open)=>a.length?`<details class="card" style="margin-top:12px"${open||ql?" open":""}><summary><b>${title}</b> <span class="small">(${a.length}) - ${note}</span></summary><div style="margin-top:8px">${srt(a).map(row).join("")}</div></details>`:"";
+ let h=`<div class="tabtools"><span class="small">${ready.length} page${ready.length===1?"":"s"} ready for you to make live · Site Live tasks assigned to you on monday · read ${esc(String(ASG.refreshed_at||"").slice(5))}</span></div>`;
+ h+=ready.length?`<div class="card"><h3 style="margin:0 0 6px">Ready to make live <span class="ct">${ready.length}</span></h3><div class="small" style="margin-bottom:6px">Your Final MLP and your other steps on these projects are all approved or done - put the page live, then set Site Live to Done on monday.</div>${srt(ready).map(row).join("")}</div>`
+  :`<div class="card small">${ql?"Nothing ready matches the search.":"Nothing ready to make live right now ✓"}</div>`;
+ h+=block("Check first - not your page","the Final MLP is not assigned to you, so check on monday that the page is approved before making it live",solo,true);
+ h+=block("Waiting on the page","Site Live is assigned to you, but other steps are still open",wait,false);
+ h+=block("Marked Done","you set Site Live to Done - waiting for approval on monday",marked,false);
+ h+=block("Approved","live and approved",appr,false);
  $("#view").innerHTML=h}
 // "No developer yet" (user, 2026-12-07: "if there are no assigned developer under those dealership in their MLP show them
 // to the tracker"): MLPs in the user's 20 dealerships (settings my_dealers) whose Final MLP has no person on monday.
@@ -2380,7 +2442,7 @@ const SEOA_C={cms:"#D9F2D0",both:"#D9F2D0",redirect:"#FFF2CC",vendor:"#DDEBF7",h
 const SEOA_SHORT={cms:"Me (CMS)",both:"Me + vendor",redirect:"Redirects",vendor:"Vendor ticket",hold:"Waiting on dealership",none:"No action",review:"Needs review"};
 function seoaChip(v){if(!v||v.status==="blocked")return"";const m={pass:["ok",v.by==="you"?"Live ✓ (you)":"Live ✓"],fail:["fix","Not live yet"],blocked:["qa","Check by hand"],manual:["qa","Check by eye"]}[v.status]||["qa",v.status];
  return `<span class="slv ${m[0]}" title="${esc((v.detail||[]).join("\n")+"\n"+(v.at||""))}">${m[1]}</span>`}
-async function seoAuditView(){const v=$("#view");if(!SEOA){v.innerHTML='<div class="card"><span class="grey">Reading the SEO audits…</span></div>';await loadSeoa();if(tab!=="seoaudit")return}
+async function seoAuditView(){const v=$("#view");if(!CREDIX)credIndex().then(()=>{if(tab==="seoaudit")seoAuditView()});if(!SEOA){v.innerHTML='<div class="card"><span class="grey">Reading the SEO audits…</span></div>';await loadSeoa();if(tab!=="seoaudit")return}
  if(!SEOA){v.innerHTML='<div class="card">Could not read the SEO audits folder.</div>';return}
  const b=SEOA.busy||{},ql=q.toLowerCase();
  let h=`<div class="card"><div class="sh" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -2389,6 +2451,7 @@ async function seoAuditView(){const v=$("#view");if(!SEOA){v.innerHTML='<div cla
   <button class="sbtn" onclick="seoaStart()" ${b.op?"disabled":""}>Start</button></div>
   <div class="small" style="margin-top:6px">The audit is saved in <b>${esc(SEOA.root)}</b>, with the owners copy, CMS checklist, worklist, vendor ticket and confirm-first list. A sheet shared as "anyone with the link" is read directly. A private sheet is downloaded by Claude through your Google Drive connection, which uses tokens.</div>
   ${b.op?`<div style="margin-top:8px"><span class="slv qa">Working</span> ${esc(b.msg)}… <span class="small">(since ${esc(b.started)})</span></div>`:b.result&&(b.result.msg||b.result.error)?`<div class="small" style="margin-top:8px">Last: ${esc(b.result.msg||b.result.error)} <span class="grey">(${esc(b.result.at)})</span></div>`:""}</div>`;
+ h+=seoaGuideCard();
  const A=(SEOA.audits||[]).filter(a=>!ql||JSON.stringify([a.client,a.site,a.platform]).toLowerCase().includes(ql));
  if(!A.length)h+=`<div class="card small">${ql?"Nothing matches the search.":"No SEO audits yet - paste a Google Sheets link above."}</div>`;
  for(const a of A){const F=JSON.stringify(a.folder).replace(/"/g,"&quot;"),ts=a.tasks||[],done=ts.filter(t=>a.done[String(t.n)]).length,pct=ts.length?Math.round(done*100/ts.length):0;
@@ -2398,12 +2461,12 @@ async function seoAuditView(){const v=$("#view");if(!SEOA){v.innerHTML='<div cla
   const btn=(what,l,t)=>a.files[what]?`<button class="ghost" title="${esc(t)}" onclick="seoaOpen(${F},'${what}')">${l}</button>`:"";
   const rowsH=ts.map(t=>{const d=a.done[String(t.n)];return `<li style="display:flex;gap:8px;align-items:baseline;padding:4px 0;border-top:1px dashed var(--line)">
    <input type="checkbox" ${d?"checked":""} onchange="seaTickBox(this,${F},${t.n})" title="${d?"Done on "+esc(d)+" - untick to undo":"Tick when it is saved in the CMS (the date goes into Implementation Date)"}">
-   <span style="min-width:24px;font-weight:800">${t.n}.</span><span style="flex:1;${d?"opacity:.6":""}"><a href="${esc(t.page)}" target="_blank" title="Open the live page">${esc(t.title)}</a>${t.kind==="maybe"?' <span class="small">(only if you have a redirect tool)</span>':""}${t.partial?' <span class="small" title="Part of these rows is in the vendor ticket">+ vendor part</span>':""} <span class="small">· ${t.rows} row${t.rows===1?"":"s"}</span>${d?"":seoaHow(a,t)}</span>
+   <span style="min-width:24px;font-weight:800">${t.n}.</span><span style="flex:1;${d?"opacity:.6":""}"><a href="${esc(t.page)}" target="_blank" title="Open the live page">${esc(t.title)}</a>${t.kind==="maybe"?' <span class="small">(only if you have a redirect tool)</span>':""}${t.partial?' <span class="small" title="Part of these rows is in the vendor ticket">+ vendor part</span>':""} <span class="small">· ${t.rows} row${t.rows===1?"":"s"}</span>${seoaTodo(a,t,F)}${d?"":seoaHow(a,t)}</span>
    ${seoaChip(a.verify[String(t.n)])}${d&&t.checkable&&!blk?`<button class="cpy" onclick="seoaVerify(${F},${t.n})" title="Check this page on the live site">Check</button>`:""}${d&&t.checkable?`<button class="cpy" onclick="seohStart(${F},[${t.n}])" title="Open the live page and compare it with what should be there yourself">By hand</button>`:""}${t.kind!=="maybe"?seocBtn(a,t,F):""}</li>`}).join("");
   h+=`<div class="card"><div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
    <div style="flex:1;min-width:240px"><div style="font-size:16px;font-weight:800">${esc(a.client||a.name)}</div>
     <div class="small">${a.site?`<a href="${esc(a.site)}" target="_blank">${esc(a.site)}</a> · `:""}${esc(a.platform||"platform not given")}${a.crawl_date?" · crawl "+esc(a.crawl_date):""}${a.link?` · <a href="${esc(a.link)}" target="_blank">audit sheet</a>`:""}</div></div>
-   <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${btn("worklist","Worklist","Steps and paste-ready copy for every CMS item")}${btn("owners","Spreadsheet","The audit copy with Who does it and Checklist #")}${btn("confirm","Confirm first","What the dealership must confirm first")}${a.files.ticket?`<button class="ghost" onclick="seoaTicket(${F},this)" title="Everything the vendor (${esc(a.vendor||"")}) has to do, ready to paste">Copy vendor ticket</button>`:""}<button class="ghost" onclick="seoaOpen(${F},'folder')">Folder</button></div></div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${btn("worklist","Worklist","Steps and paste-ready copy for every CMS item")}${btn("owners","Spreadsheet","The audit copy with Who does it and Checklist #")}${btn("confirm","Confirm first","What the dealership must confirm first")}${a.files.ticket?`<button class="ghost" onclick="seoaTicket(${F},this)" title="Everything the vendor (${esc(a.vendor||"")}) has to do, ready to paste">Copy vendor ticket</button>`:""}<button class="ghost" onclick="seoaOpen(${F},'folder')">Folder</button>${(()=>{const it=credItemFor(a.client||a.name);return it?`<button class="ghost" onclick="credOpen('${esc(it)}')" title="CMS username and password for ${esc(a.client||a.name)} from the encrypted backup on this PC">Login</button>`:CREDIX?`<button class="ghost" disabled title="No CMS login for ${esc(a.client||a.name)} in the monday logins - add it there and it shows here after the next sync">No login</button>`:""})()}</div></div>
    <div style="margin:10px 0 6px;display:flex;gap:6px;flex-wrap:wrap">${chips}</div>
    ${a.review?`<div style="margin:6px 0"><span class="slv fix">${a.review} row${a.review>1?"s":""} need a decision</span> <button class="ghost" onclick="seoaReview(${F},${a.review})">Let Claude sort them</button></div>`:""}
    <div style="display:flex;align-items:center;gap:10px;margin:8px 0"><div style="flex:1;height:8px;background:var(--line);border-radius:99px;overflow:hidden"><div style="width:${pct}%;height:100%;background:var(--approved,#12B76A)"></div></div>
@@ -2413,6 +2476,19 @@ async function seoAuditView(){const v=$("#view");if(!SEOA){v.innerHTML='<div cla
  v.innerHTML=h;if(b.op)seoaWatch()}
 function seaTickBox(el,folder,n){seoaTick(folder,n,el.checked)}
 // "Where is it in the CMS" notes (user, 2026-12-10): per platform + field, shared by every dealer on that CMS
+// What to do for one checklist item, from the Worklist (user, 2026-12-11: "the one in the checklist")
+const SEOA_OPEN=new Set();
+function seoaTxt(x){return esc(x).replace(/\x01/g,"<b>").replace(/\x02/g,"</b>")}
+function seoaTodo(a,t,F){const w=t.todo||{};if(!(w.steps||[]).length&&!(w.snippets||[]).length)return"";const key=a.folder+"|"+t.n,K=JSON.stringify(key).replace(/"/g,"&quot;");
+ return `<details ${SEOA_OPEN.has(key)?"open":""} ontoggle="this.open?SEOA_OPEN.add(${K}):SEOA_OPEN.delete(${K})" style="margin:3px 0 2px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--accent,#2f6fed)">What to do</summary>
+  <div style="margin:4px 0 6px;padding:8px 10px;border-left:3px solid var(--line);font-size:13px;line-height:1.55">
+  <ol style="margin:0 0 0 18px;padding:0">${(w.steps||[]).map(x=>`<li style="margin:2px 0">${seoaTxt(x)}</li>`).join("")}</ol>
+  ${(w.snippets||[]).map((sn,i)=>`<div style="margin-top:6px"><b>${esc(sn[0])}</b> <button class="cpy" onclick="seoaSnip(${F},${t.n},${i},this)">Copy</button><pre style="margin:3px 0 0;max-height:120px;overflow:auto;white-space:pre-wrap;font-size:12px;background:var(--bg2,rgba(127,127,127,.08));padding:6px 8px;border-radius:6px">${esc(sn[1])}</pre></div>`).join("")}
+  ${(w.checks||[]).map(x=>`<div style="margin-top:6px;background:#FFF4E5;color:#5c3b00;border-radius:6px;padding:5px 8px"><b>Check first:</b> ${seoaTxt(x)}</div>`).join("")}
+  ${(w.issues||[]).length?`<div class="small" style="margin-top:6px">Fixes these audit issues: ${esc(w.issues.join(", "))}</div>`:""}
+  <div class="small" style="margin-top:4px">When it is saved in the CMS, tick the box on the left.</div></div></details>`}
+async function seoaSnip(folder,n,i,btn){const a=(SEOA.audits||[]).find(x=>x.folder===folder),t=a&&a.tasks.find(x=>x.n===n),sn=t&&((t.todo||{}).snippets||[])[i];if(!sn)return;
+ try{await navigator.clipboard.writeText(sn[1]);btn.textContent="Copied ✓";setTimeout(()=>btn.textContent="Copy",1500)}catch(e){toast("Could not copy - select the text and press Ctrl+C",4000)}}
 function seoaHow(a,t){const ks=Object.keys(t.expect||{}).filter(k=>(a.fields||{})[k]);if(!ks.length)return"";const F=JSON.stringify(a.folder).replace(/"/g,"&quot;"),P=esc(a.platform_key||"this CMS");
  return `<div class="small" style="margin-top:3px">${ks.map(k=>{const n=(a.howto||{})[k],L=esc(a.fields[k]);return n
   ?`<div title="Click to change - shared by every ${P} dealer" style="cursor:pointer" onclick="seoaHowEdit(${F},'${k}')">📍 <b>${L}:</b> ${esc(n)}</div>`

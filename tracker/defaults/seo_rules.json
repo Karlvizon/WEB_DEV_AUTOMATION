@@ -70,5 +70,56 @@
    "redirect_tool": "maybe"
   }
  },
- "learned": []
+ "learned": [
+  {
+   "pattern": "Change title tag to:",
+   "owner": "cms",
+   "platform": ""
+  },
+  {
+   "pattern": "Keep the H<n> Change the title tag to:",
+   "owner": "cms",
+   "platform": ""
+  },
+  {
+   "pattern": "Keep the title tag. Change the H<n> to:",
+   "owner": "cms",
+   "platform": ""
+  },
+  {
+   "pattern": "Keep the title tag but change it to:",
+   "owner": "cms",
+   "platform": ""
+  },
+  {
+   "pattern": "Add meta description:",
+   "owner": "cms",
+   "platform": ""
+  },
+  {
+   "pattern": "Keep <q> as the H<n>",
+   "owner": "cms",
+   "platform": ""
+  },
+  {
+   "pattern": "The H<n> appears twice.",
+   "owner": "cms",
+   "platform": ""
+  },
+  {
+   "pattern": "Remove the <title>, <meta name=<q>> and <link rel=<q>> tags from the page body.",
+   "owner": "cms",
+   "platform": ""
+  },
+  {
+   "pattern": "Change the canonical to",
+   "owner": "vendor",
+   "platform": ""
+  },
+  {
+   "pattern": "Remove the <n> redirect from this URL to",
+   "owner": "redirect",
+   "platform": ""
+  }
+ ]
 }

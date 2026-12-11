@@ -247,6 +247,9 @@ def jpeg_bg(proj):
     return {k: _rgb(v) for k, v in (pj.get("jpeg_bg") or {}).items()}
 
 
+APOLLO_MAX_BYTES = 2_000_000   # Apollo: 2 MB or less per image (user, 2026-12-11)
+
+
 def to_jpeg(src, dst, bg=None):
     """Save src as a JPEG (quality 90, 4:4:4, progressive). Returns a warning text when a transparent image had to be
     flattened onto white because no background colour was given."""
@@ -262,8 +265,25 @@ def to_jpeg(src, dst, bg=None):
             base.alpha_composite(rgba)
             im = base
     im = im.convert("RGB")
+    from PIL import ImageFile   # progressive + optimize on a big detailed image needs a bigger buffer ("Suspension not allowed")
+    ImageFile.MAXBLOCK = max(ImageFile.MAXBLOCK, im.size[0] * im.size[1] * 4)
     Path(dst).parent.mkdir(parents=True, exist_ok=True)
     im.save(dst, "JPEG", quality=JPEG_QUALITY, subsampling=0, optimize=True, progressive=True)
+    # Apollo accepts 2 MB or less per image (user, 2026-12-11): lower the quality step by step, then the size, until it fits
+    q, w0, sub = JPEG_QUALITY, im.size[0], 0
+    while Path(dst).stat().st_size > APOLLO_MAX_BYTES:
+        if q > 70:
+            q -= 5
+            im.save(dst, "JPEG", quality=q, subsampling=sub, optimize=True, progressive=True)
+        elif sub == 0:   # same size, lighter colour detail (4:2:0) before making the picture smaller
+            sub, q = 2, JPEG_QUALITY
+            im.save(dst, "JPEG", quality=q, subsampling=sub, optimize=True, progressive=True)
+        else:
+            im = im.resize((int(im.size[0] * 0.9), int(im.size[1] * 0.9)), Image.LANCZOS)
+            im.save(dst, "JPEG", quality=q, subsampling=2, optimize=True, progressive=True)
+    if q != JPEG_QUALITY or im.size[0] != w0:
+        note = f"{Path(dst).name} made smaller for Apollo's 2 MB limit (quality {q}" + (f", {im.size[0]}px wide" if im.size[0] != w0 else "") + ")"
+        warn = f"{warn}; {note}" if warn else note
     return warn
 
 

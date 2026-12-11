@@ -368,6 +368,12 @@ def check_blog(name):
             + " - use Image links", f"OK  all {ck['total']} hosted images load and show the right picture (checked online)")
     except Exception as e:
         out.append(f"CHECK image check failed ({type(e).__name__}) - open the images in the browser")
+    # Apollo takes images of 2 MB or less (user, 2026-12-11)
+    jd = f / "images" / "jpg"
+    if jd.is_dir():
+        big = [p for p in jd.iterdir() if p.is_file() and p.stat().st_size > 2_000_000]
+        add(big, f"FIX {len(big)} JPG(s) over 2 MB - Apollo refuses them: " + ", ".join(f"{p.name} ({p.stat().st_size / 1e6:.1f} MB)" for p in big[:4]),
+            "OK  every JPG is 2 MB or less (Apollo limit)")
     links = re.findall(r"<a[^>]+href=[\"']([^\"']*)", t, re.I)
     badl = [h for h in links if not h or h == "#" or not re.match(r"(https?:|mailto:|tel:|/)", h)]
     add(badl, f"FIX {len(badl)} empty or broken link(s): {', '.join(h or '(empty)' for h in badl[:4])}", f"OK  {len(links)} links look right")
@@ -499,9 +505,10 @@ def build_prompt(url):
         "writer instruction lines ('Note:', 'Image Alt Text:'), but use the Image Alt Text lines as the images' alt text.\n"
         "- Images: take them from the .docx (word/media) or from images/original if the user put them there; save originals in "
         "images/original and upload-ready WebP (max 1920x1080) in images/webp.\n"
-        "- Apollo dealers (service.secureoffersites.com links): NEVER use the file-name form fileNameOrId=<name>.jpg - Apollo shows a "
-        "'Photo Not Available' placeholder for it. Leave the images as images/webp/<name> in cms.html; after the upload the user "
-        "fills the Image ID links with Image links in the tracker.\n"
+        "- Apollo dealers (service.secureoffersites.com links): Apollo takes JPG ONLY, never WebP - make a JPG copy of every image "
+        "in images/jpg (same name, .jpg), each 2 MB or less (Apollo refuses bigger files; lower the JPG quality, then the size, until it fits), and point cms.html at images/jpg/<name>.jpg. NEVER use the file-name link "
+        "fileNameOrId=<name>.jpg - Apollo shows a 'Photo Not Available' placeholder for it. After the user uploads the JPGs, the "
+        "tracker's Image links fills the Image ID links (fileNameOrId=<ID>).\n"
         f"- Hosted image URLs: copy the upload URL pattern from another built blog of {x['dealer']} in {c['folder']} (its cms.html), "
         f"or from the *media-url.md memory files under {home / '.claude' / 'projects'} (folders named d--WORK-FOLDER-Blogs-*). "
         "Use this month's upload path and the WebP file names.\n"

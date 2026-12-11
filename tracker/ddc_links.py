@@ -55,7 +55,9 @@ def lay(proj):
     the blogs also"): images/webp + cms.html."""
     proj = Path(proj)
     if (proj / "cms.html").is_file() and not (proj / "cms-fields").is_dir():
-        return {"blog": True, "local": "images/webp/", "img": proj / "images" / "webp", "code": [proj / "cms.html"]}
+        jpg = proj / "images" / "jpg"   # Apollo takes JPG only (user, 2026-12-11) - its blogs upload images/jpg
+        return {"blog": True, "local": "images/webp/", "img": proj / "images" / "webp", "code": [proj / "cms.html"],
+                "jpg": jpg if jpg.is_dir() and any(jpg.glob("*.jpg")) else None}
     cms = proj / "cms-fields"
     jpg = proj / "assets" / "jpg"   # Apollo: the JPEG copies are what gets uploaded - compare with those
     return {"blog": False, "local": LOCAL, "img": proj / "assets" / "webp", "jpg": jpg if jpg.is_dir() and any(jpg.glob("*.jpg")) else None,
@@ -397,7 +399,7 @@ def apply(proj, old=None):
     LOC = L["local"]
     dirs = [d for d in (L["img"], L.get("jpg")) if d]
     stale = {n for n, h in hashes.items() for d in dirs if (d / n).is_file() and sha((d / n).read_bytes()) != h}
-    prefixes = [LOC, "IMAGE-LINK/", APOLLO]   # APOLLO: a file-name link shows "Photo Not Available" - the ID link replaces it + ([pj["cdn"]] if pj.get("cdn") and "dealer.com" not in str(pj.get("cdn")) else [])
+    prefixes = [LOC, "IMAGE-LINK/", APOLLO, "images/jpg/", "assets/jpg/"]   # APOLLO: a file-name link shows "Photo Not Available" - the ID link replaces it + ([pj["cdn"]] if pj.get("cdn") and "dealer.com" not in str(pj.get("cdn")) else [])
     left = set()
     for f in L["code"]:
         t = f.read_text(encoding="utf-8")
