@@ -1,7 +1,7 @@
 // Help tab content - "the bible of the tracker" (user, 2026-12-11: "make the tracker like a bible of the tracker so that
 // everything that they want to know is there"). Written for the whole team. One entry per topic:
 //   [id, group, title, html]. Pictures live in webapp/help/img (served at /help/img/...); your name/email are masked in them.
-// When a tracker feature changes, change its topic here too. Settings > How to use stays as the short version.
+// When a tracker feature changes, change its topic here too. This is the only guide (Settings > How to use was removed 2026-12-11).
 window.HELP_UPDATED="2026-12-11";
 window.HELP=[
 
@@ -278,7 +278,7 @@ window.HELP=[
 // ───────────────────────── SETTINGS ─────────────────────────
 ["settings","Settings","Settings: every section",`
 <figure><img src="/help/img/settings.webp"></figure>
-<p>Settings › <b>How to use</b> is the short version of this Help. Every other section:</p>`],
+<p>The menu on the left of Settings jumps to each section. What every section is for:</p>`],
 ["s-monday","Settings","monday connection",`<p>Your own monday API token (monday: profile picture › Developers › My access tokens). Stored only on your PC. <b>Test connection</b> checks it. <b>Check monday now</b> reads monday right away. The monday dot in ⋯ is green when it works.</p>`],
 ["s-creds","Settings","CMS logins backup",`<p>An encrypted copy of the dealer logins from monday's Dealer Login and Setup board, kept on your PC (outside the tracker folder, never in plain text). It powers every <b>Login</b> button, so logins work even when monday is down. <b>No login</b> = that dealer has none on the board.</p>`],
 ["s-figma","Settings","Figma connection",`<p>Your own Figma key (Figma: profile picture › Settings › Security › Personal access tokens, read-only). With it the QA check compares each page's spacing with its Figma design, without Claude tokens. Keys expire: put the date under <b>Key expires on</b> (<b>Save date</b>). From 7 days before, an amber line shows, with pop-ups at 7 days and 1 day left; a red line if Figma refuses the key. Make a new key and <b>Save key</b>.</p>`],

@@ -15,6 +15,7 @@ import base64
 import json
 import re
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -145,7 +146,9 @@ def do_rule(sc):
         return None
     return (f"MODE: DO. You may change files, but ONLY inside {where} (and add a note with build_mlp_tracker.py). Follow the "
             "MLP build standards and QA rules exactly like a 'Fix it now' revision (the CLAUDE.md in the projects folder says "
-            "where everything is). After changing a page: re-run the page generator / edit preview.html (the source), run "
+            "where everything is). After changing a page: re-run the page generator / edit preview.html (the source), then rebuild "
+            "the paste files from it (python tools/split_fields.py in the project folder) - the CMS gets cms-fields/, never "
+            "preview.html, so a change only in preview.html is NOT done; check the cms-fields file contains your change. Run "
             f"python \"{HERE / 'seo_fix.py'}\" \"<project folder>\", the QA sweep, then the Final mobile check: "
             f"{HOOKS['fmc']} - fix every FIX line until there are none; rebuild the upload pack with "
             f"python \"{HERE / 'production.py'}\" pack \"<project folder>\" and add a short note: python \"{HERE / 'build_mlp_tracker.py'}\" "
@@ -359,6 +362,32 @@ def _follow(cid, p, stream, mode):
         RUN.pop(cid, None)
     if mode == "do" and c:
         HOOKS["log"](f"Chat (Do) finished on {c['scope']['name']}" + (" (stopped)" if live.get("stopped") else ""))
+        _paste_check(cid, c)
+
+
+def _paste_check(cid, c):
+    """Safety net (user, 2026-12-11: a Do chat fixed the GLA only in preview.html): after a Do chat, a paste file older than
+    preview.html is rebuilt by production.py's sync_paste; if that is not possible, the reply gets a warning."""
+    fo = Path((c.get("scope") or {}).get("folder") or "")
+    pv, cf = fo / "preview.html", sorted((fo / "cms-fields").glob("*.html")) if fo.is_dir() else []
+    if not (pv.exists() and cf and pv.stat().st_mtime > max(f.stat().st_mtime for f in cf) + 2):
+        return
+    try:
+        r = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import production; "
+                            "print(production.sync_paste(sys.argv[2]))", str(HERE), str(fo)],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+        msg = (r.stdout or "").strip().splitlines()[-1:] or [(r.stderr or "rebuild failed").strip()[-200:]]
+        msg = msg[0]
+    except Exception as e:
+        msg = f"WARNING: could not rebuild the paste file ({e}) - rebuild it before posting"
+    note = ("\n\n**Tracker check:** " + ("the paste file was older than the preview, so it was rebuilt from preview.html - "
+            "paste cms-fields again." if msg.startswith("Paste file rebuilt") else msg))
+    with LOCK:
+        c2 = _read(chat_file(cid), None)
+        if c2 and c2.get("messages"):
+            c2["messages"][-1]["text"] += note
+            _write(chat_file(cid), c2)
+    HOOKS["log"](f"Chat (Do) paste check on {c['scope']['name']}: {msg}")
 
 
 def stop(cid):

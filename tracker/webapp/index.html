@@ -666,13 +666,7 @@ nav input{min-width:150px;flex:1 1 150px}
 @media (min-width:1001px) and (max-width:1400px){nav .tabbar button.foldnote{font-size:10.5px!important;padding:4px 6px!important;letter-spacing:-.01em}}
 /* 701-1000 px (2026-11-20 bug scan): the one-row tab bar was 24px wider than the window -> the whole page scrolled sideways */
 @media (min-width:701px) and (max-width:1179px){nav .tabbar,nav .side{max-width:100%;min-width:0;overflow-x:auto}}
-/* "How to use" in Settings (2026-11-19) */
-.howto .ht{border-top:1px solid var(--line);padding:2px 0}.howto .ht:first-of-type{border-top:0}
-.howto .ht>summary{cursor:pointer;font-weight:700;font-size:14px;padding:9px 2px;list-style:none;display:flex;align-items:center;gap:8px}
-.howto .ht>summary::-webkit-details-marker{display:none}.howto .ht>summary::before{content:"▸";font-size:11px;color:var(--muted);width:10px}
-.howto .ht[open]>summary::before{content:"▾"}
-.howto .htb{font-size:13.5px;line-height:1.6;padding:0 4px 10px 20px;color:var(--ink)}.howto .htb ul,.howto .htb ol{margin:4px 0;padding-left:20px}.howto .htb li{margin:3px 0}.howto .htb p{margin:6px 0}
-.setwrap>*,#settings .sbox{min-width:0}.howto .htb{overflow-wrap:anywhere}
+.setwrap>*,#settings .sbox{min-width:0}
 @media (max-width:700px){#settings .ptab{display:block;overflow-x:auto;max-width:100%}#settings .ptab select{max-width:150px}}
 #unplaced{margin:0 0 8px;padding:0 24px}.fkey{margin:8px 0}.unpl.red{background:#FEF3F2;border-color:#F97066;color:#912018}html[data-theme="dark"] .unpl.red{background:#3A1A1A;border-color:#B42318;color:#FECACA}.fkey a{color:inherit;font-weight:700}.unpl{background:#FFF7E6;border:1px solid #F5C26B;border-radius:10px;padding:8px 12px;font-size:13px;color:#7A4B00}
 .unpl summary{cursor:pointer;font-weight:600}.unpl ul{margin:8px 0;padding-left:18px}.unpl li{margin:3px 0}.unpl .sbtn{margin-left:8px}
@@ -1675,7 +1669,7 @@ async function openF(sid,what){const r=await fetch("/api/open",{method:"POST",bo
 // ---------------------------------------------------------------- Settings tab (user, 2026-11-13)
 let S=null,SDIRTY=false;
 const hourLabel=h=>{const x=h%12||12;return x+(h<12?" AM":" PM")};
-// "How to use" (2026-11-19): first section of Settings, every topic folded. Keep it in step with the page when features change.
+// Settings > How to use was removed 2026-12-11 (user: "I think we can remove the how to use") - the Help tab (webapp/help/help.js) is the guide now.
 // SEO audits: plain step-by-step guide (user, 2026-12-11: "the instruction in easy way to understand")
 const SEOA_GUIDE=`<ol style="margin:6px 0 0 18px;padding:0;line-height:1.7">
 <li><b>Start the audit.</b> Paste the audit's Google Sheets link in the box above and click <b>Start</b>. The tracker reads every row and decides who does it.</li>
@@ -1701,131 +1695,6 @@ const SEOA_GUIDE=`<ol style="margin:6px 0 0 18px;padding:0;line-height:1.7">
 </ol><div class="small" style="margin-top:6px">Done when the bar is full and every page shows <b>Live ✓</b>. <b>Spreadsheet</b> is the audit copy with who does each row; <b>Folder</b> opens all the files.</div>`;
 function seoaGuideCard(){const hid=localStorage.getItem("seoaGuide")==="closed";
  return `<div class="card"><details ${hid?"":"open"} ontoggle="localStorage.setItem('seoaGuide',this.open?'open':'closed')"><summary style="cursor:pointer;font-weight:800;font-size:15px">What to do - SEO audit step by step</summary>${SEOA_GUIDE}</details></div>`}
-const HOWTO=[
-["Your shift in 5 steps",`<ol>
-<li><b>Open the tracker</b> (desktop shortcut <i>Web Dev Tracker</i>). It is already up to date - it reads monday by itself.</li>
-<li><b>Since your last shift</b> (the UPDATES line in the Now/Next card on <i>All</i>): what changed on monday while you were away. <i>Show</i> to read it, <i>Got it</i> to clear it.</li>
-<li><b>Revisions first:</b> a page QA sent back shows red. Open it and press <i>Fix it now</i>, or press <b>Start</b> and Claude works the whole queue (revisions first, then new pages).</li>
-<li><b>Post what is ready:</b> the <i>Ready to post</i> stage - copy the fields, upload the images, <i>Mark as posted</i>, then set the page to Waiting for Review on monday yourself.</li>
-<li><b>End of shift:</b> the shift report is made for you (saved, copied to the clipboard and shown in a pop-up). It is also under <i>Activity</i>.</li></ol>`],
-["Dashboard and the menu",`<p>The tracker opens on the <b>Dashboard</b>: the whole picture on one screen.</p><ul>
-<li><b>Five numbers at the top</b> - Ready to post, Revisions open, With QA, Overdue (or Due in 7 days when nothing is late) and Approved this week. Click one to open that list.</li>
-<li><b>Last days chart</b> - per day: pages Claude built or fixed, QA revision comments, and pages approved. Point at a day for its numbers.</li>
-<li><b>Where the pages are</b> and <b>Dealers with open work</b> - click a bar to open the list or the dealer card.</li>
-<li><b>Due next</b> - the next pages by due date; click one to open it. <b>QA this week</b> and <b>Claude this week</b> sit beside it.</li>
-<li><b>Open the work list</b> takes you to <i>All</i>. Typing in the search box also jumps there.</li>
-<li><b>Not started</b> (under Work) - everything Claude has not started yet: revisions QA sent back, new pages (also ones with no monday status), and blogs that are your turn but have no folder yet. <i>Start now</i> on a page, or <i>Start the queue</i>. Other open monday tasks Claude does not do (Metatags, SEO Review...) are folded at the bottom.</li></ul>
-<p>On a wide screen the tabs sit in a menu on the left: <i>Work</i> (the page lists), <i>Views</i>, <i>Reports</i> and <i>Settings</i> at the bottom. On a smaller screen they are in one row at the top, as before.</p>`],
-["The list: stages and colours",`<p>Pages are grouped by what has to happen next:</p><ul>
-<li><b>Ready to post</b> - Claude is done; you upload and post.</li>
-<li><b>Claude is working on it</b> - leave it; the Now box shows the step.</li>
-<li><b>Needs you</b> - something only you can do (a question, images, a link).</li>
-<li><b>Not started yet</b> - in Claude's queue. Green <i>Start now</i> builds that one page right away. While the Start queue is running the button hides and the line says "nothing to press" - Claude gets to it by itself.</li>
-<li><b>With QA</b> and <b>On hold</b> - nothing to do; folded to keep the list short.</li></ul>
-<p>Click a stage title to fold it. <i>Color key</i> (above the list) explains the monday status colours. Click a <b>dealer name</b> for its card (fonts, links, colours, pages).</p>`],
-["Buttons that start Claude",`<ul>
-<li><b>Start</b> (header) - Claude works the queue in the background, <b>one page per run</b>: when a page is done it checks monday (a new revision goes next) and starts the next page by itself, until the queue is empty. City pages of one dealer go together (sample first, then the rest). If the queue is empty, Claude isn't started at all. <b>Stop</b> halts it at once.</li>
-<li><b>Start now</b> (green, on a pending page) - builds just that page, then stops.</li>
-<li><b>Fix it now</b> (red, on a revision) - fixes just that revision: every QA point, QA check, Final mobile check, before/after images, upload pack, note.</li>
-<li><b>&gt;_ icon</b> (on every page row) or <b>Open in VS Code</b> - opens that page's own folder in VS Code (not the dealer folder). A page that isn't built yet has no folder, so you get a message instead.</li></ul>
-<p>Only one Claude job runs at a time. Near your Claude limit (90%) the tracker asks before starting.</p>`],
-["Chat with Claude",`<ul>
-<li><b>Ask Claude</b> (top bar) is the tracker-wide chat: ask about any page, dealer, blog or SEO audit, e.g. <i>Which pages are late?</i></li>
-<li><b>Chat</b> on a page (page panel) or a dealer (dealer card) opens a chat that already knows that page: its status, QA's newest comment and Claude's notes.</li>
-<li><b>Ask</b> only reads and answers. It works while a Start run is going. <b>Do</b> lets Claude change that page's files, then it runs the page checks and rebuilds the upload pack, like a Fix run. Do waits while a Start / Fix run is going, and Start waits while a Do chat runs.</li>
-<li>Follow-up messages continue the same conversation. Old chats stay in the list at the top of the chat. Paste a screenshot with Ctrl+V.</li>
-<li>Each reply shows the steps Claude took and the tokens it used. Claude never changes monday, contacts anyone or posts anything.</li></ul>`],
-["SEO audits: what to do",SEOA_GUIDE],
-["Image links: copy all at once",`<p>After you upload a page's images, <b>Image links</b> (on the page's row) puts the CMS links into the code and checks that every image loads. Free - no Claude. It works on every CMS:</p><ul>
-<li><b>Dealer Inspire / WordPress</b> keep your file names: paste <b>one</b> link of an image you uploaded and press <b>Match links</b>. The tracker tries that folder (e.g. <i>uploads/2026/12/</i>) for every image, also WordPress's <i>-1 / -2 / -scaled</i> names when a name was taken.</li>
-<li><b>Dealer.com (DDC)</b> renames every image: import all the links with the bookmark below - each is matched to its image by picture.</li>
-<li><b>Apollo</b> gives every image an <i>Image ID</i>: on <i>Image Manager → Manage Images</i> the bookmark reads all the IDs on the page and builds the links (GetLibraryImage?fileNameOrId=...). Each is matched by picture to the page's JPEG copy, and the IMAGE-LINK placeholders in the code get the links.</li>
-<li><b>Check links</b> opens every image link in the code and lists the ones that do not load (not uploaded, wrong month, renamed). Nothing is changed.</li>
-<li>Every link is downloaded and compared with the page's own image before it is used. An image with the same name but a different picture (an older upload) is listed, never used.</li></ul>
-<p><b>Set up the Copy image links bookmark (once per browser)</b></p><ol>
-<li>Show the bookmarks bar: <b>Ctrl+Shift+B</b> (Brave, Chrome and Edge).</li>
-<li>Easiest: open <b>Image links</b> on any page, open <i>First time?</i> and <b>drag the purple Copy image links button</b> onto the bookmarks bar.</li>
-<li>If dragging does not work: click <button class="ghost" onclick="ddcBmCopy()">Copy the bookmark code</button>, press <b>Ctrl+Shift+O</b> (bookmarks manager), click <b>⋮</b> → <b>Add new bookmark</b>, name it <i>Copy image links</i>, paste the code as the <b>URL</b>, save it in the <b>Bookmarks bar</b> folder.</li>
-<li>Already have the old <i>Copy DDC links</i> bookmark? It still works on Dealer.com - replace it with this one to use it on WordPress too.</li>
-<li>Do not paste the code into the address bar - the browser removes the <i>javascript:</i> part there.</li></ol>
-<p><b>Use it</b></p><ol>
-<li>Upload the page's images.</li>
-<li>Open the Media Library: on <b>Dealer.com</b> the page's folder; on <b>Dealer Inspire / WordPress</b> <i>Media → Library</i>; on <b>Apollo</b> <i>Image Manager → Manage Images</i> and the folder with the page's images. Use <b>grid view</b>, show everything on one page and scroll to the bottom once so all thumbnails load.</li>
-<li>Click <b>Copy image links</b>. A popup says how many were copied. (WordPress thumbnails end in -300x169 etc. - the bookmark removes that, so you get the full images.)</li>
-<li>In the tracker click <b>Image links</b> on the page's row → <b>Import from clipboard</b>. Allow the clipboard if the browser asks.</li>
-<li>The panel shows how many images got their link, and the link check. Then <b>View code</b> and paste the code into the CMS as usual.</li></ol>
-<p><b>Good to know</b></p><ul>
-<li>Order does not matter, and extra links (other pages' images) are ignored.</li>
-<li><i>No CMS image links found</i>: you are in list view or the thumbnails have not loaded - switch to grid view, scroll down, click again.</li>
-<li>Nothing happens on click (Brave): click the Brave lion icon, turn Shields off for that site, click again.</li>
-<li>Import says the clipboard is blocked: click in the box, press Ctrl+V, then <b>Match links</b>.</li>
-<li>Another CMS that renames images: the matching works with any links; tell Claude the CMS so the bookmark learns its links.</li></ul>`],
-
-["Posting a page",`<ol>
-<li>A Ready to post row shows all its buttons: <b>Copy HTML / CSS / JS</b>, <b>View code</b>, <b>Image links</b>, <b>Chat</b>, <b>Login</b>, <b>Preview</b>, <b>Upload pack</b>. View code, Image links, Chat and Login open one side panel for that page with tabs - click another tab to switch, no need to close first. Esc closes it.</li>
-<li>On a <b>revision</b> the row says which CMS fields changed, e.g. <i>paste CSS (HTML, JS no change)</i>. Changed fields have a • on their Copy button; unchanged ones are faded - no need to paste them. The same "CMS: ..." line is in Claude's revision note and the pack's README.</li>
-<li><b>Upload pack</b> opens the project folder: upload the images from assets (up to 8 at a time), paste the files from cms-fields, post ready-for-review.txt on monday. If an image fails, delete the half-made entry first, then upload it alone.</li>
-<li><b>Copy HTML / CSS / JS</b> and paste each into the CMS field with the same name. <b>Preview</b> shows the page as built.</li>
-<li><b>Image links:</b> after uploading the images, click <b>Image links</b> - paste one uploaded link (Dealer Inspire / WordPress) or import them all with the <b>Copy image links</b> bookmark (DDC), and <b>Check links</b> to see that every image loads (see <i>Image links: copy all at once</i>).</li>
-<li><b>View code</b> shows the code itself (read-only) with line numbers and <i>Find in code</i>. On a revision it opens on <i>Changes only</i>: green lines were added and red lines removed since QA's last review. Esc closes it.</li>
-
-<li>Press <b>Mark as posted</b>, then change the status on monday to <i>Waiting for Review</i>. The tracker never changes monday.</li></ol>`],
-["Revisions from QA",`<ul>
-<li>A new QA comment gives a pop-up and puts the page in the revision tab (<i>Final MLP revision</i> or <i>Mobile revision</i>).</li>
-<li>In the page panel you see QA's points as a checklist with their screenshots, and a <i>QA check</i> view that pairs each point with its before/after image.</li>
-<li>After Claude fixes it, Claude's notes say <b>Revision #N done</b> and what changed; the upload pack and monday note are rebuilt.</li>
-<li>Every QA point also becomes a rule, so the same mistake isn't repeated on the next page.</li></ul>`],
-["Team revisions (pages from other members)",`<ul>
-<li>When another member hands you a revision, copy the page code from the CMS into <b>Downloads\Revision.txt</b>, then tell Claude <i>Start</i> with what to change (or a screenshot of the request).</li>
-<li>Pages from other developers (Aileen, Ryan Paul - <i>team_devs</i> in tracker_config.json) are found on monday by themselves: when QA last wrote to them, or they last replied, the page leaves your lists and Claude's queue and shows here. If QA writes to you next, it comes back to your lists.</li>
-<li>Claude edits only what was asked in that same file and adds the page to the <b>Team revisions</b> tab: who asked, what changed, and anything still left (like metatags).</li>
-<li>Copy the file back into the CMS and press <i>Posted</i> on the row. Posted pages fold away under <i>Posted</i>.</li></ul>`],
-["The page panel (click any page)",`<ul>
-<li>At the top: the monday and Claude status, <b>one main button</b> (what to do next) and small links (Preview, Open folder, Upload pack, Claude Code, VS Code, Live page, monday).</li>
-<li><b>CMS</b> and <b>Credentials</b> (next to the dealer name here, on every dealer row and in the dealer card): <i>CMS</i> opens the dealer's backend, <i>Credentials</i> opens the dealer on monday's <i>Dealer Login and Setup</i> board, where the username and password are. <i>Login</i> shows the username and password from an encrypted backup on this PC, so it works when monday is down (Settings &gt; CMS logins backup). No button = the dealer is not on that board.</li>
-<li><b>Your notes</b> - only you write here; Claude never touches it.</li>
-<li><b>Claude's notes</b> - newest first. <b style="color:#B54708">Decided:</b> = a choice Claude made by the QA rules; <b style="color:#027A48">Revision done</b> = what changed; <b style="color:#B42318">BLOCKER</b> = Claude needs something from you. Older notes are folded.</li></ul>`],
-["The header: what the chips mean",`<ul>
-<li><b>IDLE / CLAUDE WORKING / REFRESHING</b> - what is happening right now.</li>
-<li><b>monday</b> - green dot = connected; amber or red = needs a look (hover for details; check your token below).</li>
-<li><b>Claude 52% · week 18%</b> - how much of your Claude Code limits is used (5-hour and weekly). Orange from 70%, red from 90%. Hover for when each resets.</li>
-<li><b>New version</b> (yellow, only when there is one) - click it, unzip, double-click SETUP. Your data is kept.</li>
-<li><b>Claude (VS Code): ...</b> - what Claude is doing in a VS Code chat.</li>
-<li><b>◐</b> - light / dark / auto.</li></ul>`],
-["The icons next to the tabs",`<ul>
-<li><b>Approved</b> - finished pages (open it from the link at the bottom of <i>Assigned</i>). <b>Assigned</b> - your monday projects (the old Approved tab is the link at the bottom), one line each: the status that matters most and which steps it covers (MLP, Mobile, Metatags...); point at the line to see every step. Steps marked Done count as finished. Projects where only Site Live is left (no status yet) are folded under <i>Waiting to go live</i>. At the top, <i>No developer yet</i> (folded) lists the MLPs in your 20 dealerships whose Final MLP has no developer on monday, with the Page Design and Content status - <i>ready to build</i> means both are approved. They are not in Claude's queue. The dealer list is in tracker_config.json ("my_dealers").</li>
-<li><b>Blogs</b> - your blog dealers' blogs; <i>Build it</i> starts Claude on one.</li>
-<li><b>SEO review</b> - pages with a revision get an automatic SEO check; <i>Auto-fix</i> fixes headings and alt text.</li>
-<li><b>Reports</b> - one menu item with two views at the top: <b>QA report</b> (what QA sent back this week, by type and dealer, with <i>Copy report</i>) and <b>Calendar</b>.</li>
-<li><b>Calendar</b> (under Reports) - due dates. On <i>All</i>, the red LATE line in the Now/Next card says how many pages are past due and whose turn they are. <b>Activity</b> - everything that happened, and the shift summary. <b>Settings</b> - this page.</li></ul>
-<p><b>Search</b> (magnifier) finds a dealer, page or note.</p>`],
-["Auto-update and pop-ups",`<ul>
-<li>During your shift the tracker checks monday every few minutes by itself. New pages assigned to you appear within minutes. Outside your shift it still checks every 30 minutes (while the PC is on), so pages assigned in the morning are already there when you start.</li>
-<li><b>Red bar at the top</b> = the monday update is failing, so what you see may be out of date. You also get one pop-up. The tracker keeps trying every few minutes and the bar goes away by itself once an update works.</li>
-<li>While Claude is running, new assignments still give a pop-up right away; they show in the list as soon as the run ends.</li>
-<li>An amber line "<i>N assigned tasks on monday the tracker couldn't place</i>" means monday gave you something the tracker doesn't treat as a page. Open it and check; <i>Got it</i> hides it.</li>
-<li>Several city pages under one monday item (e.g. 6 cities)? Press <b>Build N as a batch</b> on the dealer row: Claude builds the first one as a sample. Check it, then press <b>Copy sample to the other N</b> - Claude makes the rest from it with their own content docs. If one of them is already built, the dealer row offers <b>Copy &lt;that page&gt; to the other N</b> straight away.</li>
-<li>Tracker looks behind monday? Press <b>Refresh</b> (top right). It re-reads everything from monday right away, any time of day (about a minute; the arrow spins while it works).</li>
-<li>Windows/Mac pop-ups tell you about revisions, new pages, approvals, due dates and when a Claude run finishes. Turn each one on or off under <i>Auto-update and pop-ups</i>.</li>
-<li>Pop-ups only come while the tracker is open in a browser (a tab in the background counts). When it's closed you get none; the tracker still shows everything the next time you open it. Untick <i>Only send pop-ups while the tracker is open</i> to get them all the time.</li>
-<li>The tracker only <b>reads</b> monday - it never posts or changes anything there.</li></ul>`],
-["Settings on this page",`<ul>
-<li><b>monday connection</b> - your own monday API token (monday: profile picture &gt; Developers &gt; My access tokens).</li>
-<li><b>Figma connection</b> - your own Figma key (Figma: profile picture &gt; Settings &gt; Security &gt; Personal access tokens, read-only). With it the QA check compares each page's spacing with its Figma design, without Claude tokens. Figma keys expire: put the date Figma shows under <i>Key expires on</i>. From 7 days before, an amber line shows on the Dashboard and All tabs, with a pop-up at 7 days and 1 day left; a red line if Figma refuses the key. Then make a new key and paste it here.</li>
-<li><b>Your shift</b> - your hours; auto-update, pop-ups and the shift report follow them.</li>
-<li><b>My build memory</b> - link your own Claude memory so every build follows <i>your</i> rules. <i>Check what Claude will follow</i> shows a summary.</li>
-<li><b>Folders</b> - where your MLP / city page projects live, and the shared <i>Updates folder</i> for new versions.</li>
-<li><b>QA rules</b> - what QA keeps sending back. Claude reads them before every build.</li>
-<li><b>Backups</b> - a backup is made every day; restore one if something goes wrong.</li></ul>`],
-["If something looks wrong",`<ul>
-<li><b>The tracker page won't open</b> - wait a minute (it restarts by itself), then use the desktop shortcut again.</li>
-<li><b>monday chip is red</b> - check your token under monday connection (<i>Test</i>).</li>
-<li><b>Claude chip is red</b> - you are near your Claude limit; hover it to see when it resets.</li>
-<li><b>Claude is doing the wrong thing</b> - press <b>Stop</b>. Nothing is posted to monday by Claude.</li>
-<li><b>Data looks wrong</b> - Backups (below) can put yesterday's tracker back.</li>
-<li>You can also ask Claude in VS Code: <i>summary</i> gives your shift's monday work; <i>start</i> / <i>stop</i> work there too.</li></ul>`]];
-const howtoBox=()=>`<div class="sbox howto"><h2>How to use</h2><p class="hint">The tracker in plain words. Click a topic to open it. Everything in detail, with pictures and search: <a href="#" onclick="event.preventDefault();go('help')">the Help tab</a>.</p>
- ${HOWTO.map(([t,b],n)=>`<details class="ht"${n===0?" open":""}><summary>${t}</summary><div class="htb">${b}</div></details>`).join("")}</div>`;
 // Copy image links bookmark (user, 2026-12-10): one click on the CMS Media Library (Dealer.com, WordPress / Dealer Inspire) copies every image link
 const DDC_BM="javascript:(()=>{const re=/(?:https?:)?\\/\\/[^\\s\"'<>()\\\\,]+?\\.(?:webp|jpe?g|png|gif|avif)/gi,ap=/https?:\\/\\/service\\.secureoffersites\\.com\\/images\\/GetLibraryImage\\?fileNameOrId=[^\\s\"'<>,)&]+/gi,AP='https://service.secureoffersites.com/images/GetLibraryImage?fileNameOrId=',ok=/pictures\\.dealer\\.com\\/|\\/uploads\\/\\d{4}\\/\\d{2}\\//i,s=new Set();const add=u=>{if(u.startsWith('//'))u='https:'+u;if(!ok.test(u))return;if(!/pictures\\.dealer\\.com/i.test(u))u=u.replace(/-\\d{2,5}x\\d{2,5}(?=\\.\\w+$)/,'');s.add(u)};const grab=d=>{try{const h=d.documentElement.outerHTML;(h.match(re)||[]).forEach(add);(h.match(ap)||[]).forEach(u=>s.add(u));const t=d.body?d.body.innerText:'';let m;const idr=/Image ID:\\s*(\\d{3,})/gi;while((m=idr.exec(t)))s.add(AP+m[1]);d.querySelectorAll('input,textarea').forEach(i=>(String(i.value).match(re)||[]).forEach(add));d.querySelectorAll('iframe').forEach(f=>{try{grab(f.contentDocument)}catch(e){}})}catch(e){}};grab(document);if(!s.size){alert('No CMS image links found on this page - open the Media Library (Dealer.com folder, WordPress Media in grid view, or Apollo Image Manager)');return}const a=document.createElement('textarea');a.value=[...s].join('\\n');document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();alert(s.size+' image links copied - in the tracker: Image links > Import from clipboard')})();";
 function ddcBmCopy(){navigator.clipboard.writeText(DDC_BM).then(()=>toast("Bookmark code copied - paste it as the bookmark's URL",6000),()=>toast("Could not copy - drag the Copy image links button to the bookmarks bar instead",6000))}
@@ -1990,7 +1859,7 @@ async function settingsView(){
  const opt=(v,cur,l)=>`<option value="${esc(v)}"${String(v)===String(cur)?" selected":""}>${esc(l??v)}</option>`;
  const hours=[...Array(24).keys()].map(h=>opt(h,c.shift_start,hourLabel(h))).join("");
  const end=(c.shift_start+c.shift_hours)%24;
- $("#settings").innerHTML=`${howtoBox()}
+ $("#settings").innerHTML=`
  <div class="sbox"><h2>monday connection</h2>
   <p class="hint">The auto-update reads monday with your own token: read-only, no Claude tokens. The token is saved only on this PC (${esc(S.token_file)}) and only the last 4 characters are ever shown.</p>
   <div class="row" style="margin-top:0"><span class="tok ${S.token_hint?"":"bad"}" id="tokstate">${S.token_hint?"Token saved ("+esc(S.token_hint)+")":"No token - Refresh uses Claude (costs tokens)"}</span>

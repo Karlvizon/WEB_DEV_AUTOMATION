@@ -166,6 +166,30 @@ def cms_changes(paste, base, images):
     return {"revision": bool(base), "fields": rows, "images": n_images, "line": line}
 
 
+def stale_paste(proj):
+    """Paste files (cms-fields/*.html) older than preview.html = a change that is only in the preview (user, 2026-12-11:
+    a Do chat fixed the GLA in preview.html only - "did you fix the part that it only fix the preview?")."""
+    proj = Path(proj)
+    pv, cf = proj / "preview.html", sorted((proj / "cms-fields").glob("*.html"))
+    return bool(pv.exists() and cf and pv.stat().st_mtime > max(f.stat().st_mtime for f in cf) + 2)
+
+
+def sync_paste(proj):
+    """Rebuild the paste files from preview.html (the source) when they are older, with the project's own
+    tools/split_fields.py. Returns a line for the pack output, or "" when nothing was needed."""
+    proj = Path(proj)
+    if not stale_paste(proj):
+        return ""
+    tool = proj / "tools" / "split_fields.py"
+    if not tool.exists():
+        return "WARNING: preview.html is newer than cms-fields/ and this project has no tools/split_fields.py - rebuild the paste file before posting"
+    import subprocess
+    r = subprocess.run([sys.executable, "-I", str(tool)], cwd=str(proj), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode or stale_paste(proj):
+        return "WARNING: rebuilding the paste file from preview.html failed - do not post until it is fixed: " + (r.stderr or r.stdout).strip()[-300:]
+    return "Paste file rebuilt from preview.html (it was older than the preview)"
+
+
 def pack(project):
     """Upload steps for a built / fixed page - WITHOUT a to-post folder (user, 2026-12-02: "you dont need to create a folder
     to post since all the file needed is already on the assets. remove that"). Everything is posted from the project:
@@ -176,6 +200,9 @@ def pack(project):
     proj = Path(project)
     qa = proj / "qa"
     qa.mkdir(exist_ok=True)
+    synced = sync_paste(proj)   # the pack must never describe an old paste file (2026-12-11)
+    if synced:
+        print(synced)
     last = qa / "last-pack"
     old_topost = proj / "to-post"
     if not last.is_dir() and (old_topost / "2-paste-into-cms").is_dir():   # first pack since 2026-12-02: carry the old pack over
