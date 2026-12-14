@@ -676,6 +676,18 @@ nav input{min-width:150px;flex:1 1 150px}
 .b-refresh{background:rgba(255,255,255,.1)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
 .b-refresh svg{margin-right:6px;vertical-align:-1px}.b-refresh.busy{opacity:.75;cursor:default}.b-refresh.busy svg{animation:refspin 1s linear infinite}
 @keyframes refspin{to{transform:rotate(360deg)}}
+/* loading indicators (user 2026-12-14: "put loading when opening the tracker, as well as when we refresh from monday") */
+#boot{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:var(--bg);transition:opacity .25s}
+#boot.gone{opacity:0;pointer-events:none}
+.bootcard{display:flex;flex-direction:column;align-items:center;gap:14px;color:var(--muted);font-size:14px;text-align:center;max-width:360px}
+.bootlogo{background:var(--navy);color:#fff;font-weight:700;border-radius:10px;padding:8px 12px;font-size:16px;letter-spacing:.5px}
+.bootspin{width:34px;height:34px;border:3px solid var(--line);border-top-color:#6172F3;border-radius:50%;animation:refspin .8s linear infinite}
+#actbar{position:fixed;top:0;left:0;right:0;height:3px;z-index:9999;overflow:hidden;opacity:0;transition:opacity .2s;pointer-events:none}
+#actbar.on{opacity:1}
+#actbar::before{content:"";position:absolute;top:0;height:100%;width:40%;background:linear-gradient(90deg,transparent,#6172F3,#8EA2FF,transparent);animation:actbar 1.1s ease-in-out infinite}
+@keyframes actbar{from{left:-40%}to{left:100%}}
+#refpill{position:fixed;top:72px;left:50%;transform:translate(-50%,-8px);z-index:9998;background:var(--navy);color:#fff;font-size:13px;padding:8px 16px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.18);display:flex;align-items:center;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+#refpill.on{opacity:1;transform:translate(-50%,0)}
 @media (max-width:700px){.b-refresh .lab{display:none}.b-refresh svg{margin-right:0}}
 /* ===== Dashboard + sidebar navigation (2026-11-20, user: "put a dashboard ... fix UI that is pleasing and easy to navigate") ===== */
 :root{--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--seq:#2a78d6;--seqbg:#EEF2F8}
@@ -858,6 +870,9 @@ html[data-theme="dark"] #tabs input{background:#111827 url("data:image/svg+xml,%
 </style>
 </head>
 <body>
+<div id="boot"><div class="bootcard"><span class="bootlogo">WD</span><div class="bootspin"></div><div id="boottxt">Loading the tracker…</div></div></div>
+<div id="actbar"></div>
+<div id="refpill"><span class="spin"></span>Refreshing from monday…</div>
 <header>
   <h1><span class="logo">WD</span>Web Dev Tracker</h1><span id="me" class="me"></span>
   <span id="auto" class="badge"></span>
@@ -1072,7 +1087,17 @@ function notStartedView(){
 const TABS=[["dash","Dashboard",null],["all","All",i=>true],["post","👤 Your turn · post",i=>doneNotPosted(i)],["notstarted","🤖 Claude's turn",claudeTurn],
  ["review","🔍 With QA",i=>i.status==="Waiting for Review"],["revision","Revisions · Final MLP",isMlpRev],["mobile","Revisions · Mobile",isMobRev],["hold","⏸ On hold",i=>turnOf(i)==="hold"],
  ["approved","Approved",null],["assigned","Assigned",null],["golive","Go live",null],["blogs","Blogs",null],["seo","SEO review",null],["seoaudit","SEO audits",null],["teamrev","Team revisions",null],["qareport","QA report",null],["calendar","Calendar",null],["activity","Activity",null],["help","Help",null],["settings","Settings",null]];
-async function load(){const r=await fetch("/api/state");D=await r.json();V=D.v;splitTeam();updNotice();usageChip();if(!BLOGS)loadBlogs().then(()=>{if(BLOGS)render()});if(!LCK||Date.now()-LCK_AT>10*60e3)lckLoad().then(()=>{if(LCK)render()});loadAsg().then(()=>{if(ASG)render()});loadSeo().then(()=>{if(SEO)render()});loadTrev().then(()=>{if(TREV)render()});render();if(openSid)openItem(openSid,true);loadSince();if(!CREDIX)credIndex().then(()=>render())}
+// Loading indicators (2026-12-14). Every request the page makes lights the thin top bar after 250 ms, except the
+// 4-second /api/version poll, so quick clicks don't flicker. The opening screen (#boot) goes once the first load() lands.
+let ACT_N=0,ACT_MON=false;
+function actSync(){const e=document.getElementById("actbar");if(e)e.classList.toggle("on",ACT_N>0||ACT_MON)}
+const _fetch=window.fetch.bind(window);
+window.fetch=function(u,o){const url=String((u&&u.url)||u);if(/\/api\/version/.test(url))return _fetch(u,o);
+ ACT_N++;const t=setTimeout(actSync,250);return _fetch(u,o).finally(()=>{ACT_N--;clearTimeout(t);actSync()})};
+function bootDone(){const b=document.getElementById("boot");if(b&&!b.classList.contains("gone")){b.classList.add("gone");setTimeout(()=>b.remove(),300)}}
+function bootFail(){const t=document.getElementById("boottxt"),s=document.querySelector("#boot .bootspin");if(s)s.style.display="none";
+ if(t)t.innerHTML='Can\'t reach the tracker.<br>Make sure the <b>MLP Tracker server</b> is running (start_tracker.cmd), then <a href="#" onclick="location.reload();return false">try again</a>.<br><span style="font-size:12px">This page reconnects by itself when the server is back.</span>'}
+async function load(){const r=await fetch("/api/state");D=await r.json();V=D.v;splitTeam();updNotice();usageChip();if(!BLOGS)loadBlogs().then(()=>{if(BLOGS)render()});if(!LCK||Date.now()-LCK_AT>10*60e3)lckLoad().then(()=>{if(LCK)render()});loadAsg().then(()=>{if(ASG)render()});loadSeo().then(()=>{if(SEO)render()});loadTrev().then(()=>{if(TREV)render()});render();bootDone();if(openSid)openItem(openSid,true);loadSince();if(!CREDIX)credIndex().then(()=>render())}
 let JOBST=null;
 // user 2026-11-18: when Claude finishes building a blog, the Blogs tab shows it (VS Code, Preview, Copy HTML) without a refresh
 let BLOGRUN="";
@@ -1124,9 +1149,17 @@ async function batchCopy(pid,sname,n){const b=(D.batches||{})[pid]||{dealer:(((D
  const j=await (await fetch("/api/run",{method:"POST",body:JSON.stringify({action:"batch-copy",sid:pid})})).json();toast(j.ok?j.msg:j.error,3500);poll();load()}
 // header Refresh (user 2026-11-20: "there are parts that the tracker is not updated") - full re-read, spins while busy
 let REF_WAIT=0;
-async function refreshNow(){const j=await spost("/api/check-now",{full:true});toast(j.ok?j.msg:j.error,3500);REF_WAIT=Date.now();refBtn();poll()}
-function refBtn(w){const b=$("#bRefresh");if(!b)return;if(w&&w.busy)REF_WAIT=0;const on=(w&&w.busy)||(REF_WAIT&&Date.now()-REF_WAIT<20000);
- b.classList.toggle("busy",!!on);b.disabled=!!on}
+// 2026-12-14: a "Refreshing from monday…" pill + the top bar stay on until monday's check really ends (busy seen, then
+// done, or a newer last_check), then "Up to date" - the button lives in the ⋯ menu, so it alone was easy to miss.
+let REF_USER=false,REF_SEEN=false,REF_LAST0="",LASTW=null;
+async function refreshNow(){REF_USER=true;REF_SEEN=false;REF_LAST0=(LASTW&&LASTW.last_check)||"";REF_WAIT=Date.now();refBtn();
+ const j=await spost("/api/check-now",{full:true});toast(j.ok?j.msg:j.error,3500);if(!j.ok){REF_USER=false;refBtn()}poll()}
+function refBtn(w){if(w)LASTW=w;const cur=w||LASTW;
+ if(REF_USER&&w){if(w.busy)REF_SEEN=true;else if(!w.force&&(REF_SEEN||(w.last_check&&w.last_check!==REF_LAST0))){REF_USER=false;toast("Up to date with monday ✓",3000)}}
+ if(REF_USER&&Date.now()-REF_WAIT>180000)REF_USER=false;   // safety: never spin for more than 3 minutes
+ const on=!!((cur&&cur.busy)||REF_USER);
+ const b=$("#bRefresh");if(b){b.classList.toggle("busy",on);b.disabled=on}
+ const p=$("#refpill");if(p)p.classList.toggle("on",REF_USER);ACT_MON=on;actSync()}
 // orange dot on the ⋯ menu when monday or Claude usage needs a look (both live in the menu since 2026-11-23)
 const HALERT={h:false,u:false};
 function moreDot(){const b=$("#bMore");if(!b)return;const on=HALERT.h||HALERT.u;b.classList.toggle("alert",on);
@@ -2354,8 +2387,8 @@ async function seoaTicket(folder,btn){const j=await seoaPost({op:"ticket",folder
 async function seoaReview(folder,n){if(!usageOk("The review run"))return;
  if(!confirm(`Let Claude sort the ${n} audit row(s) that no rule could place?\n\nClaude decides who does each one, rebuilds the files and may add a rule for next time. It uses Claude tokens.`))return;
  const j=await seoaPost({op:"review",folder});toast(j.ok?j.msg:j.error,6000);poll()}
-const SEOA_C={cms:"#D9F2D0",both:"#D9F2D0",redirect:"#FFF2CC",vendor:"#DDEBF7",hold:"#FCE4D6",none:"#EDEDED",review:"#F4CCCC"};
-const SEOA_SHORT={cms:"Me (CMS)",both:"Me + vendor",redirect:"Redirects",vendor:"Vendor ticket",hold:"Waiting on dealership",none:"No action",review:"Needs review"};
+const SEOA_C={cms:"#D9F2D0",both:"#D9F2D0",redirect:"#FFF2CC",vendor:"#DDEBF7",hold:"#FCE4D6",other:"#E8E0F5",none:"#EDEDED",review:"#F4CCCC"};
+const SEOA_SHORT={cms:"Me (CMS)",both:"Me + vendor",redirect:"Redirects",vendor:"Vendor ticket",hold:"Waiting on dealership",other:"Other team",none:"No action",review:"Needs review"};
 function seoaChip(v){if(!v||v.status==="blocked")return"";const m={pass:["ok",v.by==="you"?"Live ✓ (you)":"Live ✓"],fail:["fix","Not live yet"],blocked:["qa","Check by hand"],manual:["qa","Check by eye"]}[v.status]||["qa",v.status];
  return `<span class="slv ${m[0]}" title="${esc((v.detail||[]).join("\n")+"\n"+(v.at||""))}">${m[1]}</span>`}
 async function seoAuditView(){const v=$("#view");if(!CREDIX)credIndex().then(()=>{if(tab==="seoaudit")seoAuditView()});if(!SEOA){v.innerHTML='<div class="card"><span class="grey">Reading the SEO audits…</span></div>';await loadSeoa();if(tab!=="seoaudit")return}
@@ -2366,9 +2399,9 @@ async function seoAuditView(){const v=$("#view");if(!CREDIX)credIndex().then(()=
   ${newOpen?"":`<button class="ghost" onclick="SEOA_NEW=1;renderView()">+ New audit</button>`}${guide?"":`<button class="ghost" onclick="localStorage.setItem('seoaGuide','open');renderView()">How it works</button>`}</div>`;
  if(newOpen)h+=`<div class="card"><div class="sh" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
   <b style="font-size:15px">New SEO audit</b>
-  <input id="seoalink" placeholder="Paste the Google Sheets link of one dealer's audit" style="flex:1;min-width:280px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit" onkeydown="if(event.key==='Enter')seoaStart()">
+  <input id="seoalink" placeholder="Paste the Google Sheets link of one dealer's SEO audit or handover workbook" style="flex:1;min-width:280px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit" onkeydown="if(event.key==='Enter')seoaStart()">
   <button class="sbtn" onclick="seoaStart()" ${b.op?"disabled":""}>Start</button>${allA.length?`<button class="ghost" onclick="SEOA_NEW=0;renderView()">Cancel</button>`:""}</div>
-  <div class="small" style="margin-top:6px">The tracker reads every row and picks out what you change in the CMS. A private sheet is downloaded by Claude through Google Drive (uses tokens).</div></div>`;
+  <div class="small" style="margin-top:6px">The tracker reads every row (audit or handover workbook) and picks out what you change in the CMS. A private sheet is downloaded by Claude through Google Drive (uses tokens).</div></div>`;
  if(b.op)h+=`<div class="card"><span class="slv qa">Working</span> ${esc(b.msg)}… <span class="small">(since ${esc(b.started)})</span></div>`;
  h+=seoaGuideCard();
  const A=allA.filter(a=>!ql||JSON.stringify([a.client,a.site,a.platform]).toLowerCase().includes(ql));
@@ -2761,7 +2794,7 @@ if(TABS.some(t=>t[0]===location.hash.slice(1)))tab=location.hash.slice(1);   // 
 load().then(()=>{const h=decodeURIComponent(location.hash.slice(1));   // /#item=<id> or /#dealer=<name> opens that panel
  if(h.startsWith("item="))openItem(+h.slice(5));else if(h.startsWith("dealer="))openDealer(h.slice(7));
  else if(h.startsWith("blogs")){BFILT="turn";go("blogs");const n=h.split("=")[1];if(n)setTimeout(()=>{const e=document.getElementById("bd-"+n);if(e){e.scrollIntoView({block:"start"});e.classList.add("bflash");setTimeout(()=>e.classList.remove("bflash"),1800)}},1500)}
- else if(h.startsWith("fix=")){const sid=+h.slice(4);history.replaceState(null,"",location.pathname);openItem(sid);setTimeout(()=>fixNow(sid),600)}});setInterval(poll,4000);
+ else if(h.startsWith("fix=")){const sid=+h.slice(4);history.replaceState(null,"",location.pathname);openItem(sid);setTimeout(()=>fixNow(sid),600)}}).catch(bootFail);setInterval(poll,4000);
 </script>
 </body>
 </html>

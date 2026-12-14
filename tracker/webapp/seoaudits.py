@@ -1,4 +1,5 @@
 """SEO audits tab (user, 2026-12-09: "can we implement it in the tracker?").
+Reads a Technical SEO Audit or an SEO handover workbook (2026-12-14) - seo_audit.py tells them apart by their columns.
 
 Paste the Google Sheets link of any dealer's SEO audit -> the audit is saved in <seo_root>\\<Client>\\ and seo_audit.py builds
 the owners copy, CMS checklist, CMS worklist, vendor ticket and confirm-first list. The user makes the CMS edits and ticks
@@ -115,7 +116,8 @@ def claude_prompt(payload):
         "could place. For each group decide who does it - one of: cms (the user can do it in the dealer's CMS: page copy, H1, "
         "meta title/description, links inside page content, unpublish a page), both (a CMS part plus a template/vendor part), "
         "redirect (only a 301 redirect), vendor (template, theme, menu, sitemap or platform work only the vendor can do), "
-        "hold (the audit says the dealership must confirm or decide first), none (the audit says nothing needs doing). "
+        "hold (the audit says the dealership must confirm or decide first), other (another team does it, not web dev: SEO, "
+        "marketing, content, Google Business Profile, Search Console, CRM), none (the audit says nothing needs doing). "
         "Write review.json in the audit folder: {\"<pattern exactly as listed>\": {\"owner\": \"...\", \"why\": \"short reason\"}}. "
         f"Then run `{py} build \"<folder>\"` - it must print \"review\": 0. If a decision would be the same for ANY dealer "
         f"(general wording, not this dealer's pages), also add it to {HERE / 'seo_rules.json'} under \"learned\" as "

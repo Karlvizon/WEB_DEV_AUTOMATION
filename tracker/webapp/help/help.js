@@ -2,7 +2,7 @@
 // everything that they want to know is there"). Written for the whole team. One entry per topic:
 //   [id, group, title, html]. Pictures live in webapp/help/img (served at /help/img/...); your name/email are masked in them.
 // When a tracker feature changes, change its topic here too. This is the only guide (Settings > How to use was removed 2026-12-11).
-window.HELP_UPDATED="2026-12-11";
+window.HELP_UPDATED="2026-12-15";
 window.HELP=[
 
 // ───────────────────────── GETTING STARTED ─────────────────────────
@@ -55,6 +55,8 @@ window.HELP=[
 <tr><td>Grey pill</td><td>The page Claude is on (click to open it), or what Claude is doing in a VS Code chat ("Claude (VS Code): ...").</td></tr>
 <tr><td><b>?</b></td><td>The 5 "Start here" cards.</td></tr>
 <tr><td><b>⋯</b></td><td>More: monday check, last Claude run (click for the log), Claude usage, <b>Refresh from monday</b>, theme. An orange dot = something there needs a look.</td></tr>
+<tr><td><b>Refreshing from monday…</b> pill</td><td>Shows under the top bar while a Refresh you started is reading monday (about a minute), then "Up to date with monday ✓". You can keep working meanwhile.</td></tr>
+<tr><td>Thin blue line at the very top</td><td>The tracker is busy: loading, saving, or a monday check (the automatic checks show only this line, no pill).</td></tr>
 <tr><td><b>Ask Claude</b></td><td>The tracker-wide chat (see <a href="#" data-h="chat">Chat with Claude</a>).</td></tr>
 <tr><td><b>Start</b></td><td>Claude works your whole queue (greyed out while a run is going).</td></tr>
 <tr><td><b>Stop</b></td><td>Stops any Claude run right away.</td></tr>
@@ -163,12 +165,13 @@ window.HELP=[
 ["seoaudit","Every tab","SEO audits",`
 <figure><img src="/help/img/seoaudit.webp"></figure>
 <p>One item at a time. The tracker reads the audit and keeps only what <b>you</b> change in the CMS.</p>
-<ol><li><b>New audit</b> (top right): paste the audit's Google Sheets link and click <b>Start</b>. (A private sheet is downloaded by Claude through Google Drive, which uses tokens.)</li>
+<ol><li><b>New audit</b> (top right): paste the Google Sheets link and click <b>Start</b>. It can be a <b>Technical SEO Audit</b> (a "Suggested Action" column) or an <b>SEO handover workbook</b> (tabs like Meta &amp; H1, Page Copy, FAQs, Redirects with Status / Assigned to columns). (A private sheet is downloaded by Claude through Google Drive, which uses tokens.)</li>
 <li>Click <b>Login</b> for the CMS username and password.</li>
 <li>Do the item in the <b>Now</b> box: <b>Open page ↗</b>, follow the steps, <b>Copy</b> the text and paste it in the CMS. The 📊 link opens the spreadsheet in Excel at that item's row. If the change is inside the page content, <b>Fix the code</b> gives you the fixed content block.</li>
 <li>Click <b>Done - next item</b>. The date goes into the spreadsheet (even while it is open in Excel) and the next item shows. <b>Skip for now</b> leaves it for later.</li>
 <li>When everything is done, click <b>Verify live pages</b>. If the site blocks the check, <b>Check N by hand</b>: each page opens and you click <b>✓ Matches</b> or <b>✗ Not yet</b>.</li></ol>
-<p><b>All items</b> (under the Now box) lists every item - click one to work on it, or tick/untick it there. <b>More</b> has the Worklist (every item on one page), <b>Copy vendor ticket</b> (what the website vendor must do), <b>Confirm first</b> (what to ask the dealership) and the folder. <b>How it works</b> shows the 4 steps. A red <b>need a decision</b> label means some rows fit no rule - <b>Let Claude sort them</b> (uses tokens).</p>`],
+<p><b>All items</b> (under the Now box) lists every item - click one to work on it, or tick/untick it there. <b>More</b> has the Worklist (every item on one page), <b>Copy vendor ticket</b> (what the website vendor must do), <b>Confirm first</b> (what to ask the dealership) and the folder. <b>How it works</b> shows the 4 steps. A red <b>need a decision</b> label means some rows fit no rule - <b>Let Claude sort them</b> (uses tokens).</p>
+<p><b>Handover workbooks</b>: each page becomes one item with its new title, meta, H1, copy and FAQ block ready to copy. The sheet's <b>Assigned to</b> and <b>Status</b> decide who does each row: the website vendor (ticket), the dealership (Confirm first), another team such as SEO, marketing or Google Business Profile (listed under <b>Other teams</b> in Confirm first), or you. Rows the sheet already marks <b>Done</b> start ticked. <b>Done - next item</b> writes the date in <b>Date done</b> and sets <b>Status</b> to Done; unticking puts back what the sheet had.</p>`],
 
 ["teamrev","Every tab","Team revisions",`
 <figure><img src="/help/img/teamrev.webp"></figure>
@@ -381,7 +384,8 @@ window.HELP=[
 <table><tr><th>What you see</th><th>What to do</th></tr>
 <tr><td>The tracker page won't open</td><td>Wait a minute (it restarts by itself), then use the desktop shortcut again.</td></tr>
 <tr><td>Red bar / monday dot red</td><td>Settings › monday connection › <b>Test connection</b>. Make a new token if it fails.</td></tr>
-<tr><td>Tracker looks behind monday</td><td>⋯ › <b>Refresh from monday</b> (about a minute).</td></tr>
+<tr><td>Tracker looks behind monday</td><td>⋯ › <b>Refresh from monday</b> (about a minute). The "Refreshing from monday…" pill shows until it's done.</td></tr>
+<tr><td>"Loading the tracker…" never ends, or "Can't reach the tracker"</td><td>The tracker server isn't running. Double-click <b>start_tracker.cmd</b> (Mac: start_tracker.command); the page reconnects by itself, or click <i>try again</i>.</td></tr>
 <tr><td>A new page is missing</td><td>Check the amber "couldn't place" line; check the subitem is assigned to you on monday; Refresh.</td></tr>
 <tr><td>Start is greyed out</td><td>A run is already going (only one at a time), or the queue is empty.</td></tr>
 <tr><td>Claude % is red</td><td>Near your Claude limit - hover to see when it resets.</td></tr>
