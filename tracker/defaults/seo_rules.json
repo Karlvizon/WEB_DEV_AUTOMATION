@@ -120,6 +120,11 @@
    "pattern": "Remove the <n> redirect from this URL to",
    "owner": "redirect",
    "platform": ""
+  },
+  {
+   "pattern": "Performance: Serve WebP/AVIF at display size; set width/height; fix low-res",
+   "owner": "both",
+   "platform": ""
   }
  ]
 }

@@ -213,6 +213,13 @@ def post(body, claude):
         if r.get("ok"):
             LOG(f"SEO how-to for {r['platform']} / {r['field']}: {r['text'] or '(removed)'}"[:200])
         return r
+    if op == "remove":   # user, 2026-12-15: remove an audit - the folder goes to <seo_root>\_removed\, nothing is deleted
+        if BUSY["op"] and BUSY.get("folder") == str(f):
+            return {"error": "That audit is busy - wait for it to finish"}
+        r = seo_audit.remove(f, root())
+        if r.get("ok"):
+            LOG(f"SEO audit {r['name']}: removed from the tracker (folder moved to {r['moved_to']})")
+        return r
     if op == "rebuild":
         if seo_audit.read_json(f / seo_audit.STATE, {}).get("handmade"):
             return {"error": "This audit's files were made by hand - rebuilding would replace them"}

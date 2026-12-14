@@ -148,19 +148,21 @@ def meta_from_tab(ws, meta):
 ROLES = [   # (role, header regex on the lowercased header) - first match wins, so the order matters
     ("details_tab", r"^details? tabs?$|^see tab$"),
     ("pass", r"^pass( condition| criteria)?$"),
-    ("to", r"^to( url)?$|^new url$|^target( url)?$|^destination( url)?$|^redirect to$"),
-    ("url", r"^(page )?url$|^page$|^link url$|^applies to$|^from( url)?$|^old url$|^source( url)?$"),
+    ("to", r"^to( url)?$|^new url$|^target( url)?$|^destination( url)?$|^redirect to$|^redirect( to)? url$|^(suggested )?new slug$"),
+    ("url", r"^(page |link |broken link |current |affected |old |source |from |sitemap )?url$|^page$|^applies to$|^from$|^source$"),
     ("cur_title", r"^(current|old|existing) (seo |page )?title"),
     ("cur_meta", r"^(current|old|existing) meta"),
     ("cur_h1", r"^(current|old|existing) h1"),
-    ("title", r"^(new|recommended|proposed|suggested|updated) (seo |page |meta )?title( tag)?$"),
-    ("meta", r"^(new|recommended|proposed|suggested|updated) meta( description)?$"),
-    ("h1", r"^(new|recommended|proposed|suggested|updated) h1$"),
+    ("title", r"^(add )?(new|recommended|proposed|suggested|updated) (seo |page |meta )?title( tag)?\b"),
+    ("meta", r"^(add )?(new|recommended|proposed|suggested|updated) meta( description)?\b"),
+    ("h1", r"^(add )?(new|recommended|proposed|suggested|updated) h1\b"),
+    ("find", r"^content containing|^(current|existing|old) (text|copy|wording)$|^text found$|^find$"),
+    ("replace", r"suggested replacement|^replace(ment)?( with)?\b|^new (text|copy|wording)$"),
     ("keep_h1", r"^h1 ?#?1\b.*keep|^h1 to keep$"),
     ("extra_h1", r"^h1 ?#?2\b|^(second|extra|duplicate) h1"),
     ("question", r"^(faq )?question\b"),
     ("answer", r"^(faq )?answer\b"),
-    ("code", r"\bcode\b|^json-?ld$|^script$"),
+    ("code", r"^(?!.*\b(http|status|response|error|zip|postal|area)\b).*\bcode\b|^json-?ld$|^script$"),
     ("copy", r"^copy\b|copy to publish|^(content|text) to publish"),
     ("heading", r"^heading( text)?$"),
     ("tag", r"^(html )?tag$"),
@@ -171,29 +173,32 @@ ROLES = [   # (role, header regex on the lowercased header) - first match wins, 
     ("what", r"^what to do$|^action$|^task$|^fix$|^recommendation$|^to do$|^title pattern$|^change$"),
     ("status", r"^status$"),
     ("assigned", r"^assigned( to)?$|^done by$"),
-    ("owner", r"^owner$|^who$|^responsible$"),
+    ("owner", r"^owner$|^who$|^responsible$|^who can fix$|^fixed by$"),
     ("date", r"^date done$|^date completed$|^completed( on)?$|^implementation date$|^done on$"),
     ("notes", r"^dev notes$|^notes?$|^why ?/ ?notes$|^reason$|^why$|^comments?$"),
     ("skip", r"\bchars?\b|^characters$|^effort$|^priority$|^id$|^#$"),
 ]
 TRACK = {"status", "assigned", "owner", "date", "notes", "skip", "details_tab"}
 DATE_COLS = ("implementation date", "date done", "date completed", "completed", "completed on", "done on")
-DONE_ST = re.compile(r"^(done|complete(d)?|live|published|finished|fixed|implemented)\b", re.I)
+DONE_ST = re.compile(r"^(done|complete(d)?|corrected|live|published|finished|fixed|implemented|ok\b|no (update|change)s? needed)", re.I)
 HOLD_ST = re.compile(r"dealer input|waiting on (the )?(dealer|client)|on hold|^hold\b|needs? (client|dealer)", re.I)
-EMPTY = re.compile(r"^\(?(none|n/?a|-+|same|no change|keep( as is)?)\)?\.?$", re.I)
-OTHER_WORK = re.compile(r"\bgbp\b|google business|business profile|search console|\bgsc\b|\bcrm\b|lead forms?\b|citations?\b", re.I)
+EMPTY = re.compile(r"^\(?(none|n/?a|-+|same|no change|keep( as is)?|missing|blank|empty)\)?\.?$", re.I)
+OTHER_WORK = re.compile(r"\bgbp\b|\bgmb\b|google my business|google business|business profile|search console|\bgsc\b|\bcrm\b|lead forms?\b|citations?\b", re.I)
 HOLD_TAB = re.compile(r"dealer (inputs?|confirm\w*|questions?)|client (inputs?|confirm\w*|questions?)|questions? for the (dealer|client)|"
                       r"needs? (dealer|client) (confirm\w*|input)", re.I)
-SITEWIDE = re.compile(r"site-?wide|all pages|every page|\bheader\b|\bfooter\b|\bglobal\b|\bserver\b|\bcdn\b|tag manager|plugin|\bcach(e|ing)\b|"
+SITEWIDE = re.compile(r"\bcls\b|\blcp\b|\binp\b|core web vitals|pagespeed|\bpsi\b|site-?wide|all pages|every page|\bheader\b|\bfooter\b|\bglobal\b|\bserver\b|\bcdn\b|tag manager|plugin|\bcach(e|ing)\b|"
                       r"preconnect|lighthouse|\blcp\b|\btbt\b|page ?speed|core web vitals|\bnoindex\b|robots|sitemap|canonical|\bhead\b|"
                       r"template|\btheme\b|weglot|translat|subdomain|\bvdps?\b|\bsrps?\b|inventory|pagination|\b5xx\b|\bmodal\b|geolocation", re.I)
 CMS_WORK = re.compile(r"\b(broken|dead|internal|deleted) (links?|posts?)\b|links? to \d+ deleted|\balt text\b|\bpage content\b|"
-                      r"\bblog posts?\b|\bpage copy\b", re.I)
+                      r"\bblog posts?\b|\b(page|unique|new|more|original) (copy|content)\b|\brewrite\b", re.I)
 
 
 def role_of(h):
     low = re.sub(r"\s+", " ", h.lower()).strip()
-    return next((r for r, p in ROLES if re.search(p, low)), None) if low else None
+    if not low:
+        return None
+    bare = re.sub(r"\s*\([^)]*\)", "", low).strip()   # "Redirect to (exact)" -> "redirect to"
+    return next((r for r, p in ROLES if re.search(p, low)), None) or next((r for r, p in ROLES if bare and re.search(p, bare)), None)
 
 
 def handover_header(ws):
@@ -270,14 +275,18 @@ def handover_rows(wb, tables, meta, rows):
             dt = [x.strip().lower() for x in re.split(r"[;,/]", got.get("details_tab", ""))]
             if dt and dt[0] and all(x in names for x in dt if x):
                 continue            # a task index row ("Task Tracker"): its details tab holds the real rows
-            rows.append(handover_row(tab, r, hr, got, extra, notes, first, hint, " ".join([tab, hint] + head)))
+            rows.append(handover_row(tab, r, hr, got, extra, notes, first, hint, " ".join([tab, hint] + head), " ".join([tab] + head)))
 
 
-def handover_row(tab, r, hr, g, extra, notes, first, hint, ctx=""):
+def handover_row(tab, r, hr, g, extra, notes, first, hint, ctx="", cols=""):
     url = g.get("url", "")
     us = re.findall(r"https?://[^\s,;]+", url)
-    if us and not g.get("to"):
+    if us:
         url = us[0]
+    if g.get("type") and not re.search(r"\b[1-5]\d\d\b|redirect|perman|temporar|gone", g["type"], re.I):
+        g.pop("type")      # a "Type" column that is not a redirect type ("Placeholder link in blog post")
+    if g.get("to") and not re.search(r"https?://|^/|\b4\d\d\b|\bgone\b", g["to"], re.I):
+        g["what"] = (g.get("what", "") + " " + g.pop("to")).strip()   # "(remove link; fix menu target)": an instruction, not a redirect
     real = bool(re.match(r"https?://[^\s{}*]+$", url))
     ho = {"fields": {}, "steps": [], "snips": [], "expect": {}, "faq": None, "redirect": None,
           "subject": first if first and first != g.get("url") else (g.get("where") or tab), "hint": hint}
@@ -328,6 +337,13 @@ def handover_row(tab, r, hr, g, extra, notes, first, hint, ctx=""):
             ho["snips"].append([("Heading + copy" if hd and cp else "Heading" if hd else "Copy") + (f" ({where[:40]})" if where else ""), code])
             ho["expect"].setdefault("text", []).append(hd or cp[:60])
             parts.append(f"Add copy ({where or tag}): {(hd or cp)[:90]}")
+    # find and replace wording on a page ("Content containing ..." -> "Suggested replacement")
+    if g.get("replace"):
+        where = g.get("placement") or g.get("where") or ""
+        s = (f"{where}: " if where else "") + (f"replace \"{g.get('find', '')[:300]}\" with:" if g.get("find") else "use this wording:")
+        ho["steps"].append(s)
+        ho["snips"].append(["New wording", g["replace"]])
+        parts.append(s + " " + g["replace"][:200])
     # code to paste (JSON-LD, scripts, robots lines)
     if g.get("code"):
         what = next((v for h, v in extra if re.search(r"type|schema", h, re.I)), "code")
@@ -343,7 +359,9 @@ def handover_row(tab, r, hr, g, extra, notes, first, hint, ctx=""):
         parts.append(g["what"])
     if not parts:
         parts.append(" - ".join(v for _, v in extra[:2]) or first or tab)
-    ho["core"], ho["ctx"], ho["real"] = "; ".join(parts) + " " + g.get("where", ""), ctx, real
+    ho["core"] = " ".join(["; ".join(parts), g.get("where", ""), ho["subject"] if ho["subject"] != tab else ""]
+                          + [v for h, v in extra if not re.search(r"current|existing|old", h, re.I)])
+    ho["ctx"], ho["cols"], ho["real"] = ctx, cols, real
     subj = ho["subject"] if not real and ho["subject"] != tab and ho["subject"] not in parts[0] else ""
     if real and url not in " ".join(parts):
         subj = url
@@ -362,6 +380,8 @@ def handover_owner(row, g):
     """(owner, why) for a handover row: who the sheet assigned it to first, then the status, then what it is."""
     ho = row["ho"]
     who = who_owner(g.get("assigned", "")) or who_owner(g.get("owner", ""))
+    if G_NONE.search(g.get("what", "") or g.get("value", "")) and not row["ho"]["fields"]:
+        return NONE, "the sheet says no action"
     if who == OTHER:      # another team's work stays theirs, waiting on the dealer or not
         return OTHER, "assigned in the sheet: " + (g.get("assigned") or g.get("owner"))
     if HOLD_ST.search(row["status"]) and not row["done"]:
@@ -375,13 +395,24 @@ def handover_owner(row, g):
         return (VENDOR, "redirect rule (pattern or 410)") if pattern else (MAYBE, "redirect")
     if HOLD_TAB.search(ctx) and not row["done"]:
         return HOLD, "the sheet lists it for the dealer to confirm"
-    page_edit = real and (ho["fields"] or ho["faq"] or g.get("keep_h1") or g.get("copy") or g.get("heading"))
-    if OTHER_WORK.search(ctx) and not page_edit or OTHER_WORK.search(core) and not real:
+    page_edit = real and (ho["fields"] or ho["faq"] or g.get("keep_h1") or g.get("copy") or g.get("heading") or g.get("replace"))
+    if OTHER_WORK.search(ho["cols"]) and not page_edit or OTHER_WORK.search(core) and not real:
         return OTHER, "not website work (GBP, Search Console, CRM)"
     if re.search(r"\[\s*(hold|confirm|tbd|to confirm)\b", core, re.I) and not row["done"]:
         return HOLD, "the sheet marks it for the dealer to confirm"
+    if re.search(r"\[\s*replace\b", core, re.I) and not row["done"]:
+        return HOLD, "the sheet leaves a value to be decided first"
+    if re.search(r"content writer|copywriter|writer task|seo team", core, re.I) and not page_edit:
+        return OTHER, "the sheet gives it to the content / SEO team"
+    if real and re.search(r"\b(remove|fix|edit|update|change|repoint)\b.{0,25}\b(links?|hrefs?|menu)\b", g.get("what", ""), re.I):
+        return ME, "link edit in the CMS"
+    instr = " ".join(g.get(k, "") for k in ("keep_h1", "extra_h1", "what", "placement"))
+    if re.search(r"\btemplate\b|\btheme\b|\bvia (the )?(srp|vdp|platform)\b|\bplatform\b", instr, re.I):
+        return VENDOR, "the sheet says the template does it"
     if page_edit and not g.get("code"):
         return ME, "page edit from the sheet"
+    if real and any(g.get(k) for k in ("title", "meta", "h1")) and not (ho["fields"] or ho["steps"] or ho["snips"]):
+        return NONE, "the new values are the same as today's"
     if re.search(r"\bticket\b|\bsupport\b", core, re.I) or re.search(r"\{[^}]+\}", core):
         return VENDOR, "template / platform work"
     if CMS_WORK.search(core):
@@ -456,6 +487,52 @@ def classify(row, info, learned):
     return REVIEW, "no rule fits"
 
 
+G_NONE = re.compile(r"^\W*(no (copy |content |page |)(action|change|update|copy)s? (needed|required)|no action|nothing to (do|change)|"
+                    r"keep as[- ]is|leave as is|already (in place|done|fixed|live|correct)|not needed|ok\b|n/?a\b|url working)", re.I)
+G_HOLD = re.compile(r"\b(confirm|check) with (the )?(dealer(ship)?|client|gm)\b|\bask the (dealer(ship)?|client)\b|"
+                    r"\b(dealer|client) (to|must|should) (confirm|decide|provide|approve)\b", re.I)
+G_REDIRECT = re.compile(r"\b30[1278]\b|\bredirect", re.I)
+G_PAGE = re.compile(r"\b(title( tag)?|meta (title|description)|description|h1|h2|heading|copy|content|text|words?|paragraph|faq|"
+                    r"alt|links?|anchor|href|slug|blog|post|image|button|cta)\b", re.I)
+G_DO = re.compile(r"\b(add|change|update|replace|rewrite|remove|delete|fix|use|set|keep|rename|retitle|merge|move|insert|link|"
+                  r"edit|unpublish|swap)\b", re.I)
+
+
+def guess_owner(r, info):
+    """Who does a row no strict rule placed, from its words - any audit format. None = still unsure (Claude reviews it)."""
+    a, n, tab = r["action"], r.get("notes", ""), r["tab"]
+    if not a.strip():
+        return None
+    real = bool(re.match(r"https?://[^\s{}*]+$", r.get("url") or ""))
+    words = re.compile("|".join(re.escape(w) for w in info["words"] if len(w) > 3) or "$^", re.I)
+    if G_NONE.search(a):
+        return NONE, "the audit says nothing to do"
+    # the action cell is just the new value ("Missing H1 Tags" tab: "BMW EV Charging Solutions in Atlanta, GA")
+    fld = re.search(r"\bh1\b|meta description|\bdescription\b|\btitle\b", tab, re.I)
+    if real and fld and not G_DO.match(a) and "\n" not in a.strip() and len(a) < 320 and not re.search(r"https?://", a):
+        k = fld.group(0).lower()
+        r["action"] = (f"Add H1: {a.strip()}" if k == "h1" else f"Change the title tag to: {a.strip()}" if k == "title"
+                       else f"Change the meta description to: {a.strip()}")
+        return ME, f"the audit gives the new {FIELD_NAME['h1' if k == 'h1' else 'title' if k == 'title' else 'meta']}"
+    if OTHER_WORK.search(a) or OTHER_WORK.search(tab):
+        return OTHER, "not website work (GBP, Search Console, CRM)"
+    if G_HOLD.search(a):
+        return HOLD, "needs a confirmation"
+    if real and re.match(r"\W*(update|change|replace|fix|remove|correct|point)\b.{0,40}\b(links?|urls?|hrefs?)\b", a, re.I):
+        return ME, "link edit on the page"
+    if G_REDIRECT.search(a):
+        return (VENDOR, "redirect rule") if (SITEWIDE.search(a) or words.search(a) or not real) else (MAYBE, "redirect")
+    if words.search(a) or re.search(r"\bticket\b|\b(raise|ask) .*\b(vendor|support|platform)\b", a, re.I):
+        return VENDOR, "the audit names the platform vendor"
+    if real and G_DO.search(a) and G_PAGE.search(a) and not TEMPLATE_STRICT.search(a):
+        return ME, "page edit (from the wording)"
+    if SITEWIDE.search(a) or TEMPLATE.search(a) or SITEWIDE.search(tab):
+        return VENDOR, "template / platform work (from the wording)"
+    if real and G_PAGE.search(tab) and G_DO.search(a):
+        return ME, "page edit (from the tab)"
+    return None
+
+
 def split_lines(action):
     return [x.strip(" -\u2022\t") for x in action.splitlines() if x.strip()]
 
@@ -463,7 +540,7 @@ def split_lines(action):
 def line_kind(ln, row, info):
     """What one instruction line is: cms / redirect / vendor / hold / none / review, or None (an 'If ...' option)."""
     low = ln.lower()
-    strict = re.compile("|".join([TEMPLATE_STRICT.pattern] + [re.escape(w) for w in info["words"]]), re.I)
+    strict = re.compile("|".join([TEMPLATE_STRICT.pattern] + [r"\b" + re.escape(w) + r"\b" for w in info["words"]]), re.I)
     paged = PAGED.search(row["url"])
     if HOLD_LINE.search(ln):
         return HOLD
@@ -501,6 +578,8 @@ def owners_for(rows, info, folder):
             r["owner"], r["why"] = r["preset"]
         else:
             r["owner"], r["why"] = classify(r, info, learned)
+            if r["owner"] == REVIEW:   # any other audit wording (2026-12-15): a best guess from its words before asking Claude
+                r["owner"], r["why"] = guess_owner(r, info) or (REVIEW, r["why"])
         r["pattern"] = pat
 
 
@@ -625,6 +704,20 @@ def target_of(r, site):
 FIELD_NAME = {"title": "Page title (SEO title)", "meta": "Meta description", "h1": "H1"}
 
 
+def item_checks(text, has_copy, url):
+    """What the developer cannot settle alone (user, 2026-12-15: 'doable by the developer without other confirmation?')."""
+    out = []
+    m = re.search(r"\bif\b[^.;]*\b(intended|needed|wanted|applicable|still|required|accurate|offered|correct|true)\b[^.;]*", text, re.I)
+    if m:
+        out.append(f"The sheet says \"{m.group(0).strip()[:160]}\" - confirm with SEO / the dealer before doing it")
+    if re.search(r"\b(re)?write\b|\bunique (copy|content)\b|\badd (more )?(text|copy|content|words)\b|\b\d+ ?(to|-) ?\d+ words\b", text, re.I) and not has_copy:
+        out.append("The sheet gives no copy for this - get the copy from the SEO / content team first")
+    if re.search(r"/(new|used|pre-owned|certified)[-_]?(vehicles|inventory|cars)/|/inventory/|/(used|new)-(trucks|suvs|cars)\b", url, re.I) \
+            and re.search(r"\bH1\b", text):
+        out.append("H1s on inventory / search pages usually come from the platform template - if the CMS has no field for it, it goes in the vendor ticket")
+    return out
+
+
 def handover_into(r, task, redirects, site):
     """A handover row (values already read from its columns) -> its checklist item: one item per page."""
     ho = r["ho"]
@@ -658,6 +751,9 @@ def handover_into(r, task, redirects, site):
         t.setdefault("_faq", []).append(ho["faq"])
     if not (ho["fields"] or ho["steps"] or ho["snips"] or ho["faq"]):
         t["steps"].append(html.escape(r["action"]))
+    for c in item_checks(r["action"], bool(ho["snips"] or ho["faq"] or ho["fields"]), r["url"]):
+        if c not in t["checks"]:
+            t["checks"].append(c)
     if ho["hint"] and len(ho["hint"]) > 25 and f"Sheet says: {ho['hint']}" not in t["notes"]:
         t["notes"].append(f"Sheet says: {ho['hint']}")
     return [t]
@@ -1448,6 +1544,20 @@ def howto_set(platform, field, text):
         h.pop(field, None)
     write_json(RULES, r)
     return {"ok": True, "platform": key, "field": field, "text": text}
+
+
+def remove(folder, root):
+    """Remove an audit from the tracker (user, 2026-12-15): its folder moves to <root>\\_removed\\ - nothing is deleted,
+    moving the folder back brings it back."""
+    folder, root = Path(folder), Path(root)
+    bin_ = root / "_removed"
+    bin_.mkdir(parents=True, exist_ok=True)
+    dst = bin_ / f"{folder.name} (removed {datetime.now():%Y-%m-%d %H%M})"
+    try:
+        shutil.move(str(folder), str(dst))
+    except PermissionError:
+        return {"error": f"A file in '{folder.name}' is open (Excel?) - close it and try again"}
+    return {"ok": True, "name": folder.name, "moved_to": str(dst)}
 
 
 def safe_name(s):
