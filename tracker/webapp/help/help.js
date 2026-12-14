@@ -234,7 +234,7 @@ window.HELP=[
 <li><b>Your notes</b> - only you write here; Claude never touches it. <b>Save notes</b>.</li>
 <li><b>Claude's notes</b> - newest first. <i>Decided:</i> a choice Claude made using the QA rules · <i>Revision #N done</i> what changed · <i>BLOCKER</i> Claude needs something from you. Older notes fold.</li>
 <li>On a revision: QA's points as a <b>checklist</b> with their screenshots, and <b>Compare before/after</b> (changes, checks, code diff and both versions side by side).</li></ul>
-<p><b>CMS</b> opens the dealer's backend. <b>Credentials</b> opens the dealer on monday's Dealer Login and Setup board. <b>Login</b> shows the username and password from the encrypted backup on this PC (works when monday is down). No button = the dealer isn't on that board.</p>`],
+<p><b>CMS</b> opens the dealer's backend. <b>Credentials</b> opens the dealer on monday's Dealer Login and Setup board. <b>Login</b> shows the username and password from the encrypted backup on this PC (works when monday is down). <b>Login</b> shows next to the dealer everywhere a dealer is listed (All, Your turn, Not started, Assigned, Go live, SEO review, SEO audits, Team revisions, Blogs and the dealer card). A greyed <b>No login</b> = the dealer isn't on monday's Dealer Login and Setup board yet - add it there and it shows after the next sync.</p>`],
 
 ["runs","Doing the work","Starting and stopping Claude",`
 <table><tr><th>Button</th><th>What it does</th></tr>
@@ -389,7 +389,7 @@ window.HELP=[
 <tr><td>A run stopped half-way</td><td>Press <b>Finish it</b> on the page.</td></tr>
 <tr><td>Image shows "Photo Not Available"</td><td>Apollo: use the Image ID links (bookmark on Manage Images). Then <b>Check links</b>.</td></tr>
 <tr><td>Image links didn't match</td><td>Grid view, scroll to load all thumbnails, copy again; or paste one link and Match links.</td></tr>
-<tr><td>Login button missing</td><td>The dealer isn't on the Dealer Login and Setup board, or the backup needs refreshing (Settings › CMS logins backup).</td></tr>
+<tr><td>Greyed "No login" next to a dealer</td><td>The dealer isn't on the Dealer Login and Setup board (or is under a different name), or the backup needs refreshing (Settings › CMS logins backup).</td></tr>
 <tr><td>No pop-ups</td><td>The tracker must be open in a browser tab; check Settings › Auto-update and pop-ups; Send a test pop-up.</td></tr>
 <tr><td>Figma line amber/red</td><td>Make a new Figma key and save it with its expiry date.</td></tr>
 <tr><td>Data looks wrong</td><td>Settings › Backups › Restore yesterday's.</td></tr></table>`],
