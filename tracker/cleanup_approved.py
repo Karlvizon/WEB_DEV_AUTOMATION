@@ -95,7 +95,9 @@ def rescue(proj: Path, keep, drop, do: bool) -> list:
     assets/webp first, so the kept project always holds every image of the live page."""
     import re
     names = set()
-    for f in (proj / "cms-fields").glob("*"):
+    # files only, sub-folders too (2026-12-18: cms-fields/3-fields-backup is a folder - reading it as a file gave
+    # "PermissionError: Permission denied" on Windows and stopped the whole clean-up)
+    for f in (f for f in (proj / "cms-fields").rglob("*") if f.is_file()):
         names |= set(re.findall(r"[\w.-]+\.(?:webp|png|jpe?g|svg|gif)", f.read_text(encoding="utf-8", errors="ignore")))
     kept = set()
     for k in keep:
