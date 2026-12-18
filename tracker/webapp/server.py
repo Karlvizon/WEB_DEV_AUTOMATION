@@ -1061,9 +1061,65 @@ def claude_open(sid=None, dealer=None):
     return {"ok": True, "msg": f"Opening {folder.name} in VS Code"}
 
 
+def access_key():
+    """The tracker's access key (2026-12-19): made once, kept in this Windows account's own app folder - another account
+    on the PC (the Gaming Account) cannot read it, so its browser cannot use the tracker."""
+    import secrets
+    f = plat.app_dir() / "access_key.txt"
+    try:
+        k = f.read_text(encoding="utf-8").strip()
+        if len(k) >= 32:
+            return k
+    except OSError:
+        pass
+    k = secrets.token_urlsafe(32)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(k, encoding="utf-8")
+    return k
+
+
+LOCKED_PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Web Dev Tracker - locked</title></head>
+<body style="font-family:Segoe UI,Arial,sans-serif;background:#0f1722;color:#e6edf3;display:grid;place-items:center;height:100vh;margin:0">
+<div style="max-width:440px;padding:28px;border-radius:16px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)">
+<h2 style="margin:0 0 10px">The tracker is locked</h2><p style="line-height:1.5;margin:0">Open it from the <b>MLP Tracker</b>
+shortcut on the work account. A browser opened that way stays signed in.</p></div></body></html>"""
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
+
+    def key_ok(self):
+        """Access key check (settings require_key). The browser keeps the key as a cookie after one keyed visit."""
+        if not settings.get("require_key"):
+            return True
+        from http.cookies import SimpleCookie
+        import hmac
+        try:
+            c = SimpleCookie(self.headers.get("Cookie") or "").get("trk")
+        except Exception:
+            c = None
+        k = self.headers.get("X-Tracker-Key") or (c.value if c else "")
+        return bool(k) and hmac.compare_digest(k, access_key())
+
+    def locked(self, u, q):
+        """Returns True when the request was answered here (keyed visit or locked)."""
+        import hmac
+        k = (q.get("key") or [""])[0]
+        if u.path in ("/", "/index.html") and k and settings.get("require_key") and hmac.compare_digest(k, access_key()):
+            self.send_response(302)   # keyed visit from start_tracker.cmd: keep the key as a cookie, drop it from the address
+            self.send_header("Location", "/")
+            self.send_header("Set-Cookie", f"trk={k}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return True
+        if self.key_ok():
+            return False
+        if u.path in ("/", "/index.html"):
+            self.send(401, LOCKED_PAGE, "text/html; charset=utf-8")
+        else:
+            self.send(401, {"error": "the tracker is locked - open it from the MLP Tracker shortcut"})
+        return True
 
     def send(self, code, body, ctype="application/json; charset=utf-8"):
         if isinstance(body, (dict, list)):
@@ -1091,6 +1147,10 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
+        if u.path == "/api/ping":   # "is it running?" for start_tracker.cmd - says nothing else
+            return self.send(200, {"ok": True})
+        if self.locked(u, q):
+            return
         if u.path in ("/", "/index.html"):
             return self.send(200, (APP / "index.html").read_bytes(), "text/html; charset=utf-8")
         if u.path == "/api/memory/scan":   # Settings > My build memory: the Claude memory on this computer
@@ -1202,6 +1262,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
+        if not self.key_ok():
+            return self.send(401, {"error": "the tracker is locked - open it from the MLP Tracker shortcut"})
         origin = self.headers.get("Origin") or ""
         if origin and origin not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
             return self.send(403, {"error": "changes are only accepted from the tracker page"})   # no other site can post here
@@ -1537,6 +1599,8 @@ if __name__ == "__main__":
     except OSError:
         pass
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+    if settings.get("require_key"):
+        access_key()   # make the key file now, so start_tracker.cmd can read it
     try:   # a run that was going when the server stopped is lost - say so once per page (2026-12-02)
         for _i in [i for i in read_json(STATE, {}).get("items", []) if i.get("claude") == "Claude working on it"]:
             log_history(f"Tracker started: {_i['dealer']} - {_i['mlp']} is marked 'Claude working on it' but no Claude run "
@@ -1559,5 +1623,5 @@ if __name__ == "__main__":
     print(f"Web Dev Tracker web app on http://127.0.0.1:{PORT}  (Ctrl+C to stop)", flush=True)
     if "--open" in sys.argv:
         import webbrowser
-        webbrowser.open(f"http://127.0.0.1:{PORT}")
+        webbrowser.open(f"http://127.0.0.1:{PORT}/" + (f"?key={access_key()}" if settings.get("require_key") else ""))
     srv.serve_forever()

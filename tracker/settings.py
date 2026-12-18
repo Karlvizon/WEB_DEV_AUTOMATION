@@ -55,6 +55,10 @@ DEFAULTS = {
     # header switch (user, 2026-12-18: "add the new pages first switch"): "revisions" = revisions, then new pages;
     # "new" = new pages (creating MLPs), then revisions. Build first dealers still go on top of either order
     "queue_order": "revisions",
+    # access key (user, 2026-12-19: "I want the gaming account cannot access the work tools"): when on, the tracker only
+    # answers a browser that opened it once from start_tracker.cmd (key file in this Windows account's own app folder).
+    # Off by default so teammates' trackers work as before.
+    "require_key": False,
     "usage_pause": True,     # False = never pause the builds for Claude usage (user, 2026-12-16: "just for now dont stop")
     # rulebook trial (user, 2026-12-09: "use the next one in the queue"): the next N fix/build runs read the page's
     # RULES.md from _mlp-toolkit/rulebook/assemble.py instead of the old rule files; counts down per run
@@ -85,7 +89,7 @@ TYPES = {"owner_name": str, "owner_id": int, "workspace_id": int, "skip_boards":
          "shift_hours": int, "mlp_root": str, "city_root": str, "toolkit_root": str, "seo_root": str, "platform_overrides": dict,
          "watch_enabled": bool, "watch_minutes": int, "watch_when": str, "alert_revision": bool, "alert_new": bool,
          "alert_approved": bool, "alert_due": bool, "alert_not_posted": bool, "fix_from_popup": bool, "alert_claude_done": bool, "popups_only_when_open": bool, "auto_qa": bool, "qa_report_day": str,
-         "updates_folder": str, "github_repo": str, "claude_stop_at": int, "rulebook_trial_runs": int, "setup_done": bool, "team_devs": list, "my_dealers": list, "parallel_builds": int, "ram_cap": int, "usage_pause": bool, "build_mode": str, "parallel_many": int, "first_dealers": list, "queue_order": str}
+         "updates_folder": str, "github_repo": str, "claude_stop_at": int, "rulebook_trial_runs": int, "setup_done": bool, "team_devs": list, "my_dealers": list, "parallel_builds": int, "ram_cap": int, "usage_pause": bool, "build_mode": str, "parallel_many": int, "first_dealers": list, "queue_order": str, "require_key": bool}
 PLATFORMS = ["Dealer Inspire", "DealerOn", "DDC", "Dealer.com", "Apollo", "Dealer eProcess", "Sincro", "Fox Dealer",
              "Dealer Spike", "Other"]
 

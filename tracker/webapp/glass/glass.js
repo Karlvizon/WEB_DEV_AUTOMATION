@@ -157,10 +157,30 @@
   }
 
   // ---- hooks into the tracker's own functions
+  // ===== light glass (user 2026-12-19): Settings > Look = Dark / Light / Auto (Auto follows Windows / Mac), saved per browser
+  const LOOKK = "mlpGlass";
+  const lookPick = () => { try { const v = localStorage.getItem(LOOKK); return v === "light" || v === "auto" ? v : "dark"; } catch (e) { return "dark"; } };
+  const isLight = window.glassLight = () => { const v = lookPick(); return v === "light" || (v === "auto" && !matchMedia("(prefers-color-scheme: dark)").matches); };
   function apply() {
-    const on = isGlass(), r = document.documentElement;
+    const on = isGlass(), r = document.documentElement, lt = on && isLight();
     r.classList.toggle("glass", on);
-    if (on) r.dataset.theme = "dark";
+    r.classList.toggle("glight", lt);
+    if (on) r.dataset.theme = lt ? "light" : "dark";
+    turnColours();
+  }
+  window.setGlassLook = function (v) {
+    try { localStorage.setItem(LOOKK, v); } catch (e) { }
+    apply(); const vw = document.getElementById("view"); if (vw) delete vw.dataset.gh;
+    if (tab === "settings") lookBox(); else if (D) render();
+  };
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (lookPick() === "auto") setGlassLook("auto"); });
+  function lookBox() {
+    const st = document.getElementById("settings"); if (!st) return;
+    let b = document.getElementById("glookbox");
+    if (!b) { b = document.createElement("div"); b.className = "sbox"; b.id = "glookbox"; st.prepend(b); }
+    const v = lookPick(), bt = (k, l) => `<button type="button" class="${v === k ? "on" : ""}" onclick="setGlassLook('${k}')">${l}</button>`;
+    b.innerHTML = `<h2>Look</h2><p class="hint">Dark or light glass. Auto follows your Windows / Mac setting. Saved in this browser only.</p>
+      <div class="glook">${bt("dark", "☾ Dark")}${bt("light", "☀ Light")}${bt("auto", "◐ Auto")}</div>`;
   }
 
   const _applyTheme = window.applyTheme;
@@ -200,7 +220,8 @@
   const _nn = showNowNext;   // the Claude card replaces the NOW / NEXT line on Home
   showNowNext = function () { _nn(); const n = document.getElementById("nownext"); if (!n || !isGlass()) return; if (tab === "dash" || !n.querySelector(".lab.upd")) n.style.display = "none"; };
   const _settings = settingsView;
-  // (Settings › Look and the ⋯ look switch were removed with the Classic look, 2026-12-17)
+  // (the Classic look switch was removed 2026-12-17; Settings › Look is back 2026-12-19 for dark / light glass)
+  settingsView = async function () { const r = await _settings.apply(this, arguments); lookBox(); return r; };
 
   // ===== less on screen (user 2026-12-16: "include all of them and apply it" - my 6 suggestions after the calm colours)
   // 1 one main button per row (the rest behind ⋯) · 2 blogs: published folded, open on Your turn · 3 one row per batch
@@ -208,7 +229,8 @@
   // in the page panel · 6 colour only when it means something. 
   const TURN0 = {}; try { Object.keys(TURN).forEach(k => TURN0[k] = TURN[k].slice()); } catch (e) { }
   const TURNG = { you: "#FFC979", claude: "#C8B6FF", qa: "#AEB4C8", hold: "#AEB4C8" };
-  function turnColours() { try { Object.keys(TURN0).forEach(k => { TURN[k][2] = isGlass() && TURNG[k] ? TURNG[k] : TURN0[k][2]; }); } catch (e) { } }
+  const TURNL = { you: "#B87400", claude: "#6A4FD0", qa: "#6B7085", hold: "#6B7085" };   // the same meaning, dark enough for light glass
+  function turnColours() { try { const g = isLight() ? TURNL : TURNG; Object.keys(TURN0).forEach(k => { TURN[k][2] = isGlass() && g[k] ? g[k] : TURN0[k][2]; }); } catch (e) { } }
   const moreBtn = () => { const b = document.createElement("button"); b.className = "gdots"; b.type = "button"; b.title = "Show the other buttons for this page";
     b.onclick = e => { e.stopPropagation(); e.preventDefault(); const p = b.parentElement; const on = p.classList.toggle("gopen"); b.textContent = on ? "Less ▴" : b.dataset.lb;
       const k = rowKey(p); if (k) { if (on) OPENROWS.add(k); else OPENROWS.delete(k); } }; return b; };
@@ -224,8 +246,9 @@
     if (OPENROWS.has(rowKey(box))) { box.classList.add("gopen"); mb.textContent = "Less ▴"; }
   }
   function blogTone(chipEl) { const t = chipEl.textContent.trim();   // decided once, before "Your turn · " is taken off the text
-    if (!chipEl.dataset.tone) chipEl.dataset.tone = /^Your turn/.test(t) ? "#FFC979" : /^(Published|Done)/i.test(t) ? "#7FE0B0" : "#AEB4C8";
-    chipEl.style.setProperty("--mc", chipEl.dataset.tone); }
+    if (!chipEl.dataset.tone) chipEl.dataset.tone = /^Your turn/.test(t) ? "you" : /^(Published|Done)/i.test(t) ? "ok" : "other";
+    const c = isLight() ? { you: "#B87400", ok: "#18805A", other: "#6B7085" } : { you: "#FFC979", ok: "#7FE0B0", other: "#AEB4C8" };
+    chipEl.style.setProperty("--mc", c[chipEl.dataset.tone] || c.other); }
   function enhance() {
     if (!isGlass()) return; const v = document.getElementById("view"); if (!v) return;
     // 1 pages: copy buttons stay, Preview / View code / Image links / Chat / Upload pack go behind ⋯

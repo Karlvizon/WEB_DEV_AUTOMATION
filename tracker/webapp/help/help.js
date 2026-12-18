@@ -2,7 +2,7 @@
 // everything that they want to know is there"). Written for the whole team. One entry per topic:
 //   [id, group, title, html]. Pictures live in webapp/help/img (served at /help/img/...); your name/email are masked in them.
 // When a tracker feature changes, change its topic here too. This is the only guide (Settings > How to use was removed 2026-12-11).
-window.HELP_UPDATED="2026-12-18";
+window.HELP_UPDATED="2026-12-19";
 window.HELP=[
 
 // ───────────────────────── GETTING STARTED ─────────────────────────
@@ -46,8 +46,8 @@ window.HELP=[
 <div class="htip">Start every shift on <b>Home</b>: <b>Your turn</b> is your to-do list (revisions first), the <b>Claude</b> card shows what Claude does next.</div>`],
 
 // ───────────────────────── THE SCREEN ─────────────────────────
-["newlook","The screen","The look: dark glass, top bar groups, Home",`
-<p>The tracker is dark glass: a <b>Home</b> screen with a few large cards, and the menu as one row of groups in the top bar. (Until 2026-12-17 there was also a light "Classic" look with a left menu - it was removed; every screen and list is still there.)</p>
+["newlook","The screen","The look: dark or light glass, top bar groups, Home",`
+<p>The tracker is glass: a <b>Home</b> screen with a few large cards, and the menu as one row of groups in the top bar. It is dark glass unless you pick <b>Light</b> in <a data-h="s-look">Settings › Look</a>. (Until 2026-12-17 there was also a "Classic" look with a left menu - it was removed; every screen and list is still there.)</p>
 <figure><img src="/help/img/newdock.webp"><figcaption>The top bar.</figcaption></figure>
 <table><tr><th>Group</th><th>Opens</th></tr>
 <tr><td><b>Home</b></td><td>The Home screen (below).</td></tr>
@@ -142,6 +142,10 @@ window.HELP=[
 <p><b>Progress % on everything Claude does:</b> page builds, revisions, city pages and blogs show the step they are on with a %. Every other Claude run (SEO audits, chat replies in Ask or Do) shows a % that grows with each step Claude takes, plus what it is doing now (reading, editing files, running a command, checking the page); it reaches 100% only when the run is done. The % shows in the top bar, on the Now card and under a chat reply that is still being written.</p>
 <p><b>Design ready, blank on monday:</b> a Final MLP assigned to you whose monday status is still blank comes here too, as soon as its <b>Page Design</b> subitem has a Figma link. The tracker counts it as <i>Assigned</i> (the monday column says <i>blank on monday · design ready</i>) and fills its brief with that Figma and the MLP Content doc. monday itself is not changed - set the status there yourself when you start posting.</p>
 <p><b>Other open monday tasks</b> (folded, at the bottom) are steps Claude does not do - Metatags, SEO Review, Mobile Check, Site Live. You do those on monday; point at a line for every step.</p>`],
+
+["lock","Every tab","Tracker lock (other Windows accounts)",`
+<p>When <b>require_key</b> is on in the tracker settings, the tracker only opens in a browser that was started once from the <b>Web Dev Tracker</b> desktop shortcut on your account. The shortcut passes a secret key that lives in your own Windows account folder; the browser keeps it, so pop-ups and other links keep working.</p>
+<p>Any other Windows account on the PC (for example a gaming account) only sees <i>The tracker is locked</i>, and it cannot read data or change anything. If your own browser shows that page (new browser, cleared cookies), open the tracker once from the desktop shortcut. The setting is off by default, so teammates' trackers work as before.</p>`],
 
 ["review","Every tab","With QA, Revisions and On hold",`
 <p><b>With QA</b>: pages that are <i>Waiting for Review</i> on monday. Nothing to do; a new QA comment moves a page out of here by itself.</p>
@@ -314,6 +318,9 @@ window.HELP=[
 ["settings","Settings","Settings: every section",`
 <figure><img src="/help/img/settings.webp"></figure>
 <p>The menu on the left of Settings jumps to each section. What every section is for:</p>`],
+["s-look","Settings","Look (dark or light glass)",`<figure><img src="/help/img/look.webp"></figure>
+<p>The first box in Settings. <b>☾ Dark</b> is the night glass (the default). <b>☀ Light</b> is the same tracker on soft daylight glass with dark text. <b>◐ Auto</b> follows your Windows or Mac setting and switches by itself when that changes.</p>
+<p>It changes at once, nothing to save, and nothing else changes: same screens, buttons and colours that mean something (gold = your turn, violet = Claude, green = done, red = late). The choice is kept in this browser only, so another browser or PC can use a different look.</p>`],
 ["s-monday","Settings","monday connection",`<p>Your own monday API token (monday: profile picture › Developers › My access tokens). Stored only on your PC. <b>Test connection</b> checks it. <b>Check monday now</b> reads monday right away. The monday dot in ⋯ is green when it works.</p>`],
 ["s-creds","Settings","CMS logins backup",`<p>An encrypted copy of the dealer logins from monday's Dealer Login and Setup board, kept on your PC (outside the tracker folder, never in plain text). It powers every <b>Login</b> button, so logins work even when monday is down. <b>No login</b> = that dealer has none on the board.</p>`],
 ["s-figma","Settings","Figma connection",`<p>Your own Figma key (Figma: profile picture › Settings › Security › Personal access tokens, read-only). With it the QA check compares each page's spacing with its Figma design, without Claude tokens. Keys expire: put the date under <b>Key expires on</b> (<b>Save date</b>). From 7 days before, an amber line shows, with pop-ups at 7 days and 1 day left; a red line if Figma refuses the key. Make a new key and <b>Save key</b>.</p>`],
