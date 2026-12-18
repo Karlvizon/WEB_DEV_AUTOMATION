@@ -2,8 +2,10 @@
 
 One chat window in the tracker. Opened from the header ("Ask Claude", tracker-wide) or from a page / dealer ("Chat",
 about that page). Each message is ASK (read-only: Read/Glob/Grep + monday read; may run while a Start/Fix run is going)
-or DO (same tools as a Fix run; changes only that page's / dealer's folder, then the page checks; waits for a running
-job, and blocks Start/Fix while it runs). Same model as the build and Fix runs (no --model). Follow-ups continue the
+or DO (same tools as a Fix run; changes only that page's / dealer's folder, then the page checks). DO runs right away
+while a Start/Fix run works on ANOTHER page; on the same page (or a dealer chat for that dealer) the message is kept and
+starts by itself when that run ends (user, 2026-12-18: "Can we not make it work while it is doing something"). The
+Start queue waits for a DO chat before its next page; Fix it now is refused while one runs. Same model as the build and Fix runs (no --model). Follow-ups continue the
 same Claude session (--resume), so Claude remembers the chat.
 
     webapp/chats/<id>.json          the chat: scope, session id, messages (user / assistant, mode, tokens, cost)
@@ -180,7 +182,15 @@ def get_chat(cid):
     c = dict(c)
     live = RUN.get(cid)
     c["live"] = {k: live[k] for k in ("text", "activity", "tools", "tokens", "mode", "started")} if live else None
+    if c["live"]:   # progress % on a chat reply (user, 2026-12-16: "every time that claude is doing something put a progress percentage")
+        n = len(live.get("tools") or [])
+        c["live"]["pct"] = {"pct": __import__("buildpct").step_pct(n, k=12 if live.get("mode") == "do" else 5),
+                            "label": live.get("activity") or ("Thinking" if not n else "Working")}
     c["busy_job"] = HOOKS["job_busy"]()
+    try:
+        c["wait_for"] = conflict(c["scope"])       # Do on this page/dealer would wait for that run (2026-12-18)
+    except Exception:
+        c["wait_for"] = None
     c["do_ok"] = bool(do_rule(c["scope"]))
     return dict(c, ok=True)
 
@@ -236,13 +246,16 @@ def send(body):
         if cid in RUN:
             return {"error": "Claude is still answering in this chat"}
         if any(r["mode"] == "do" for r in RUN.values()) and mode == "do":
-            return {"error": "Another chat is changing files - wait for it"}
+            if not c.get("messages"):              # a refused first message leaves no empty chat behind (2026-12-18)
+                chat_file(cid).unlink(missing_ok=True)
+            return {"error": "Another chat is changing files - wait for it (your message was not sent)"}
         if mode == "do":
             if not do_rule(sc):
                 return {"error": "Do needs a page or dealer with a folder - open the chat from that page (Chat button)"}
-            if HOOKS["job_busy"]():
-                return {"error": "A Start / Fix run is going - Do waits for it (Ask works now), or press Stop"}
-        RUN[cid] = {"mode": mode, "text": "", "activity": "Starting Claude…", "tools": [], "started": _now(),
+        wait_for = conflict(sc) if mode == "do" else None
+        RUN[cid] = {"mode": mode, "text": "", "activity": (f"Waiting for the run on {wait_for} to finish - your message starts "
+                                                           "by itself right after (Stop cancels it)") if wait_for else "Starting Claude…",
+                    "tools": [], "started": _now(), "waiting": bool(wait_for),
                     "tokens": {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0}, "proc": None, "stopped": False}
     imgs = save_images(cid, body.get("images"))
     c["messages"].append({"role": "user", "mode": mode, "text": text, "images": imgs, "at": _now()})
@@ -270,18 +283,66 @@ def send(body):
     stream = CHATS / cid / f"run-{n}.jsonl"
     stream.parent.mkdir(parents=True, exist_ok=True)
     cwd = c.get("cwd") if c.get("cwd") and Path(c["cwd"]).is_dir() else str(HERE)
-    try:
-        with open(stream, "wb") as out:
-            p = subprocess.Popen(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                 creationflags=0x08000000 if HOOKS.get("win") else 0, **HOOKS["group_kwargs"]())
-    except OSError as e:
+
+    def launch():
+        try:
+            with open(stream, "wb") as out:
+                p = subprocess.Popen(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                     creationflags=0x08000000 if HOOKS.get("win") else 0, **HOOKS["group_kwargs"]())
+        except OSError as e:
+            RUN.pop(cid, None)
+            return f"Claude Code could not start ({type(e).__name__})"
+        RUN[cid].update(proc=p, waiting=False, activity="Starting Claude…", started=_now())
+        if mode == "do":
+            HOOKS["log"](f"Chat (Do) started on {sc['name']}")
+        threading.Thread(target=_follow, args=(cid, p, stream, mode), daemon=True).start()
+        return None
+
+    if RUN[cid].get("waiting"):
+        HOOKS["log"](f"Chat (Do) on {sc['name']} waits for the run on that page - it starts by itself when the run ends")
+        threading.Thread(target=_wait_then, args=(cid, sc, launch), daemon=True).start()
+        return {"ok": True, "id": cid, "queued": True}
+    err = launch()
+    return {"error": err} if err else {"ok": True, "id": cid}
+
+
+def conflict(sc):
+    """The Claude run working on this chat's page (or, for a dealer chat, on one of that dealer's pages), or None.
+    A run on another page does not stop a Do chat: they change different folders (user, 2026-12-18)."""
+    b = HOOKS["busy_on"]()
+    if not b["sids"]:
+        return None
+    if "*" in b["sids"]:                          # a run without one page (batch copy, SEO audit...) - wait for it
+        return b["page"] or "another task"
+    if sc.get("kind") == "page" and str(sc.get("sid")) in b["sids"]:
+        return sc.get("name") or b["page"]
+    if sc.get("kind") == "dealer" and sc.get("dealer") in b["dealers"]:
+        return f"a {sc['dealer']} page"
+    return None
+
+
+def _wait_then(cid, sc, launch):
+    """A Do message for a page Claude is working on: start it when that run is over (or drop it on Stop)."""
+    while cid in RUN and not RUN[cid].get("stopped") and conflict(sc):
+        time.sleep(10)
+    live = RUN.get(cid)
+    if not live:
+        return
+    if live.get("stopped"):
         RUN.pop(cid, None)
-        return {"error": f"Claude Code could not start ({type(e).__name__})"}
-    RUN[cid]["proc"] = p
-    if mode == "do":
-        HOOKS["log"](f"Chat (Do) started on {sc['name']}")
-    threading.Thread(target=_follow, args=(cid, p, stream, mode), daemon=True).start()
-    return {"ok": True, "id": cid}
+        with LOCK:
+            c = _read(chat_file(cid), None)
+            if c:
+                c["messages"].append({"role": "assistant", "mode": "do", "text": "Cancelled before it started - nothing was changed.", "at": _now()})
+                _write(chat_file(cid), c)
+        return
+    err = launch()
+    if err:
+        with LOCK:
+            c = _read(chat_file(cid), None)
+            if c:
+                c["messages"].append({"role": "assistant", "mode": "do", "text": err, "at": _now()})
+                _write(chat_file(cid), c)
 
 
 def _short(name, inp):
@@ -393,6 +454,9 @@ def _paste_check(cid, c):
 def stop(cid):
     cid = _safe_id(cid)
     live = RUN.get(cid or "")
+    if live and live.get("waiting"):            # queued Do message: cancel it before it starts
+        live["stopped"] = True
+        return {"ok": True}
     if not live or not live.get("proc"):
         return {"error": "Nothing is running in this chat"}
     live["stopped"] = True

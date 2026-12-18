@@ -181,7 +181,8 @@ TSTATE = os.path.join(HERE, "tracker_state.json")
 CONFIG = os.path.join(HERE, "tracker_config.json")
 PREV_KEYS = ("notes", "cnotes", "first_seen", "dealer", "mlp", "folder", "status", "claude", "monday_read", "questions",
              "started", "finished", "answers", "revisions", "rev_seen", "live", "next", "posted", "due",
-             "rev_status")   # rev_status kept across runs (2026-11-23) so "fixed by you" reads the real value after a restart
+             "rev_status",   # rev_status kept across runs (2026-11-23) so "fixed by you" reads the real value after a restart
+             "cms_step", "cms_step_status")   # a QA comment that is only a CMS step (site map) - your step, not Claude's (2026-12-18)
 
 
 def excel_enabled():
@@ -267,11 +268,11 @@ def write_state(items, prev, data, platforms):
                     "mlp": i["mlp"], "type": i.get("type", "MLP"), "status": i["status"], "monday_read": i.get("monday_read", i["status"]),
                     "claude": i["claude"], "next": i.get("next"), "due": i.get("due"), "assigned": i.get("assigned"),
                     "live_url": i.get("live_url"), "platform": platform_for(i["dealer"], platforms),
-                    "mobile_only": i.get("mobile_only"), "final_mlp_status": i.get("final_mlp_status"),
-                    "fmc_subitem_id": i.get("fmc_subitem_id"),
+                    "mobile_only": i.get("mobile_only"), "final_mlp_status": i.get("final_mlp_status"), "design_ready": i.get("design_ready"),
+                    "fmc_subitem_id": i.get("fmc_subitem_id"), "rev_where": i.get("rev_where"), "rev_warn": i.get("rev_warn"),
                     "days_left": (due - today).days if due else None,
                     "monday_url": MONDAY.format(board=i.get("board_id"), item=i.get("item_id")),
-                    "next_step": _next_step({"dealer": i["dealer"], "mlp": i["mlp"], "monday": i["status"], "claude": i["claude"],
+                    "next_step": _next_step({"dealer": i["dealer"], "mlp": i["mlp"], "monday": i["status"], "claude": i["claude"], "cms_step": p.get("cms_step"),
                                              "questions": p.get("questions"), "answers": p.get("answers"), "folder": rec.get("folder"),
                                              "platform": platform_for(i["dealer"], platforms),
                                              "posted": _ser(p.get("posted")), "finished": _ser(p.get("finished"))})})
@@ -465,6 +466,27 @@ def for_someone_else(text, owner_name):
     return not any(n and n in low for n in ours)
 
 
+def real_comment(text, strict):
+    """On other subitems a bare number or a one-word note ("317653", the compliance application number) is not a
+    revision; a comment needs at least three words there. Final MLP / Final Mobile Check comments always count."""
+    return not strict or len(re.findall(r"[A-Za-z]{2,}", text or "")) >= 3
+
+
+# CMS-only QA comments (user, 2026-12-18: QA wrote "please put this on site map" on 10 live Mercedes-Benz of Alexandria
+# city pages and the tracker sent them to Claude as revisions). A comment that asks for the site map and nothing on the
+# page itself is the owner's CMS step: it shows as "Your step" on the page and never goes on Claude's turn.
+CMS_ONLY_RE = re.compile(r"\bsite\s?-?maps?\b", re.I)
+PAGE_CHANGE_RE = re.compile(r"\b(fix|change|replace|update|remove|delete|typo|spacing|space|font|image|images|photo|picture|button|"
+                            r"heading|headline|h1|h2|h3|title|text|copy|wording|colou?r|mobile|desktop|layout|resize|align|move|"
+                            r"banner|hero|disclaimer|price|cta)\b", re.I)
+CMS_DONE = ("On Sitemap", "Approved", "Waiting for Review", "Site Live", "Live", "Done")
+
+
+def cms_only(text):
+    """True when a QA comment asks only for a CMS step (the site map) and for no change on the page."""
+    return bool(CMS_ONLY_RE.search(text or "")) and not PAGE_CHANGE_RE.search(text or "")
+
+
 def monday_local(at):
     """monday created_at (UTC, '2026-11-23T10:26:00.000Z') -> local datetime, or None."""
     try:
@@ -618,6 +640,12 @@ def main(set_status=None, extra=None):
         elif new == "Claude working on it" and not p.get("started"):
             p["started"] = now
             events.append([now, it["dealer"], it["mlp"], "Claude started building this MLP", new])
+        elif new == "Claude is done" and old in ("Revision needed", "Claude working on it") and not settings.page_folder(
+                it["dealer"], it["mlp"], it.get("type", "MLP"), p.get("folder")):
+            # no page files at all (user, 2026-12-18): a CMS-only request such as the site map - never "files ready to upload"
+            events.append([now, it["dealer"], it["mlp"], "Claude checked it - CMS step only, nothing to upload (no page files changed)", new])
+        elif new == "Claude is done" and old == "Revision needed":
+            events.append([now, it["dealer"], it["mlp"], f"Claude finished revision #{nrev} - files ready to upload", new])
         elif new == "Claude is done" and in_rev and old == "Claude working on it":
             # fixed 2026-11-13: no longer needs a recorded first-build finish (MLPs built before the tracker were logged as builds)
             d = took(last_start[0], now)
@@ -701,7 +729,7 @@ def main(set_status=None, extra=None):
                 p["status"] = last_read
 
     # Revisions requested on monday (read-only) on the owner's "Final MLP" and "Final Mobile Check" subitems
-    # (user, 2026-11-12). updates_raw.json: {"<Final MLP subitem id>": {"Final MLP": {"status", "updates"},
+    # (user, 2026-11-12), and on every other subitem of the MLP once it is sent back (2026-12-17). updates_raw.json: {"<Final MLP subitem id>": {"Final MLP": {"status", "updates"},
     #                                                                  "Final Mobile Check": {"status", "updates"}}}
     raw = json.load(open(UPDATES, encoding="utf-8")) if os.path.exists(UPDATES) else {}
     owner = data.get("owner_id")
@@ -727,19 +755,55 @@ def main(set_status=None, extra=None):
         fin = [h[0] for h in history + events if h[1] == i["dealer"] and h[2] == i["mlp"] and isinstance(h[0], datetime)
                and (str(h[3]).startswith("Claude finished") or str(h[3]).startswith("Claude note: Revision #"))]
         claude_done_at = max(fin) if fin else None
-        for name in ("Final MLP", "City Page", "Final Mobile Check"):   # City Page: comments on the city subitem itself (2026-11-13)
+        # Every other subitem of the MLP (Compliance Approval, SEO Review, ...) counts too once the page is sent back
+        # (user, 2026-12-17: Jenro set Final MLP to Needs Revision and wrote "remove all the word DEALS" on Compliance
+        # Approval - the tracker only read Final MLP and missed it).
+        fmc_st = (src.get("Final Mobile Check") or {}).get("status")
+        sent_back = (i["status"] == "Needs Revision" and not i.get("mobile_only")) or fmc_st == "Needs Revision"
+        others = [k for k, v in src.items() if isinstance(v, dict) and v.get("other")]
+        where, newer = [], False      # subitems with a comment after your last post (where to answer) / any at all
+        for name in ("Final MLP", "City Page", "Final Mobile Check", *others):
+            if name not in src or (name == "Final MLP" and i.get("mobile_only")):
+                continue
+            fresh = [x for x in posts[name] if x["by_id"] != str(owner) and real_comment(x["text"], name in others)
+                     and not for_someone_else(x["text"], data.get("owner")) and (not owner_last or x["at"] > owner_last)]
+            if fresh and (sent_back or name not in others):
+                newer = True
+                v = src[name]
+                if name in others:         # answering on the page's own subitem is the normal case - nothing to say
+                    where.append({"name": name, "by": fresh[-1]["by"],
+                                  "url": MONDAY.format(board=v.get("board_id"), item=v.get("sub_id")) if v.get("board_id") and v.get("sub_id") else None})
+        i["rev_where"] = where or None
+        # sent back with no comment from anyone after your last post: say so on the card (user, 2026-12-17)
+        i["rev_warn"] = ("monday says Needs Revision, but nobody left a comment after your last post on any subitem. "
+                         "Check the item on monday and ask whoever changed the status what to fix.") if sent_back and owner_last and not newer else None
+        for name in ("Final MLP", "City Page", "Final Mobile Check", *others):   # City Page: comments on the city subitem itself (2026-11-13)
             if name not in src:
                 continue
             if name == "Final MLP" and i.get("mobile_only"):   # Final MLP already approved - only the mobile check is open
                 continue
-            st = src[name].get("status") if name == "Final Mobile Check" else i["status"]
-            rev = latest_revision(posts[name], owner, st, owner_last, data.get("owner"))
+            if name in others:
+                if not sent_back:          # notes on other subitems (compliance numbers, SEO hand-offs) are not revisions
+                    continue
+                ps = [x for x in posts[name] if real_comment(x["text"], True)]
+                rev = latest_revision(ps, owner, "", owner_last, data.get("owner"))
+            else:
+                st = src[name].get("status") if name == "Final Mobile Check" else i["status"]
+                rev = latest_revision(posts[name], owner, st, owner_last, data.get("owner"))
             if not rev or rev["key"] in seen:
                 continue
             seen.add(rev["key"])
             posted_at = monday_local(rev.get("at_raw"))
             if posted_at and claude_done_at and posted_at < claude_done_at:
                 continue                   # Claude already fixed this one (just not uploaded yet) - not a new revision
+            if cms_only(rev["text"]):      # site map only: your CMS step, not a Claude revision (2026-12-18)
+                url = i.get("live_url") or ""
+                p["cms_step"] = (f"Put this page on the site map{': ' + url if url else ''} - QA {rev['by']} asked: "
+                                 f"\"{rev['text'][:200]}\". Claude does not run for this; do it in the CMS, then set monday.")
+                p["cms_step_status"] = i["status"]
+                events.append([now, i["dealer"], i["mlp"], f"QA asked for a CMS step on monday ({name}) by {rev['by']}: "
+                               + rev["text"][:600] + " - your step (site map), not sent to Claude", i["claude"]])
+                continue
             line = f"[{rev['at'] or date.today().isoformat()}] {name} - {rev['by']}: {rev['text'][:900]}"
             saved = save_revision(p.get("folder"), sid, name, rev)
             if saved:
@@ -751,6 +815,12 @@ def main(set_status=None, extra=None):
             events.append([now, i["dealer"], i["mlp"], f"Revision requested on monday ({name}) by {rev['by']}: "
                            + rev["text"][:1500], "Revision needed"])   # full text for the weekly QA report (2026-11-14)
         p["rev_seen"] = ",".join(sorted(seen)) or None
+
+    # CMS step done: monday moved on (On Sitemap, Approved, Waiting for Review...) -> the "Your step" line goes away
+    for i in items:
+        p = prev.get(i["subitem_id"])
+        if p and p.get("cms_step") and i["status"] in CMS_DONE and i["status"] != p.get("cms_step_status"):
+            p["cms_step"] = p["cms_step_status"] = None
 
     # Revision fixed by the user (user, 2026-11-13: "Once I'm waiting for review the one that has revision you dont need to
     # work for it since I already fixed it"). The item moved to Waiting for Review after the revision came in -> Claude's tag

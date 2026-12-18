@@ -43,6 +43,19 @@ DEFAULTS = {
     "alert_claude_done": True,
     # automation stops (no next page / no Start) once Claude's 5-hour or weekly usage reaches this % (user, 2026-12-09)
     "claude_stop_at": 80,
+    # two new pages at once while the Start queue runs; lane 2 paused at this RAM % (user, 2026-12-16)
+    "parallel_builds": 2,
+    "ram_cap": 90,
+    # header switches (user, 2026-12-16): Normal / Rush build mode, and how many pages "Many" builds at once
+    "build_mode": "normal",
+    "parallel_many": 3,
+    # Build first (user, 2026-12-16: "a feature on what Dealership it can build first"): these dealers' pages (revisions
+    # and new pages) go to the top of Claude's queue, in this order; everything else stays by due date
+    "first_dealers": [],
+    # header switch (user, 2026-12-18: "add the new pages first switch"): "revisions" = revisions, then new pages;
+    # "new" = new pages (creating MLPs), then revisions. Build first dealers still go on top of either order
+    "queue_order": "revisions",
+    "usage_pause": True,     # False = never pause the builds for Claude usage (user, 2026-12-16: "just for now dont stop")
     # rulebook trial (user, 2026-12-09: "use the next one in the queue"): the next N fix/build runs read the page's
     # RULES.md from _mlp-toolkit/rulebook/assemble.py instead of the old rule files; counts down per run
     "rulebook_trial_runs": 0,
@@ -72,7 +85,7 @@ TYPES = {"owner_name": str, "owner_id": int, "workspace_id": int, "skip_boards":
          "shift_hours": int, "mlp_root": str, "city_root": str, "toolkit_root": str, "seo_root": str, "platform_overrides": dict,
          "watch_enabled": bool, "watch_minutes": int, "watch_when": str, "alert_revision": bool, "alert_new": bool,
          "alert_approved": bool, "alert_due": bool, "alert_not_posted": bool, "fix_from_popup": bool, "alert_claude_done": bool, "popups_only_when_open": bool, "auto_qa": bool, "qa_report_day": str,
-         "updates_folder": str, "github_repo": str, "claude_stop_at": int, "rulebook_trial_runs": int, "setup_done": bool, "team_devs": list, "my_dealers": list}
+         "updates_folder": str, "github_repo": str, "claude_stop_at": int, "rulebook_trial_runs": int, "setup_done": bool, "team_devs": list, "my_dealers": list, "parallel_builds": int, "ram_cap": int, "usage_pause": bool, "build_mode": str, "parallel_many": int, "first_dealers": list, "queue_order": str}
 PLATFORMS = ["Dealer Inspire", "DealerOn", "DDC", "Dealer.com", "Apollo", "Dealer eProcess", "Sincro", "Fox Dealer",
              "Dealer Spike", "Other"]
 

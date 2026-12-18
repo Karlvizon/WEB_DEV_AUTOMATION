@@ -1,0 +1,288 @@
+/* New look - dark glass (user, 2026-12-16: "include all of them and apply it"). Only active with <html class="glass">;
+   the Classic look (no class) is untouched. Built on the dark theme, so every html[data-theme="dark"] fix still applies.
+   Blur only on a few large panels (header, drawer, pop-ups, Home cards) - the user cares about PC performance. */
+#gsky,#gmtn,#gdock,#gsub,#ghome-css{display:none}
+html.glass{--g-t:#EEF0F6;--g-m:rgba(238,240,246,.62);--g-m2:rgba(238,240,246,.42);--g-gl:rgba(255,255,255,.07);--g-gl2:rgba(255,255,255,.045);
+ --g-bd:rgba(255,255,255,.13);--g-bd2:rgba(255,255,255,.08);--g-cl:#C8B6FF;--g-you:#FFC979;--g-late:#FF8E86;--g-ok:#7FE0B0;--g-qa:#E3A8FF;
+ --g-f:Inter,"Segoe UI",system-ui,sans-serif;--g-d:"Inter Tight",Inter,"Segoe UI",sans-serif;
+ --ink:#EEF0F6;--muted:rgba(238,240,246,.6);--line:rgba(255,255,255,.11);--bg:transparent;--card:rgba(255,255,255,.06);--soft:rgba(255,255,255,.04);
+ --shadow:0 1px 0 rgba(255,255,255,.06) inset;--shadow2:0 24px 60px -30px rgba(0,0,0,.7);--r:18px;--navy:#2A2350;--navy2:#2A2350;color-scheme:dark}
+html.glass body{background:#070912;color:var(--g-t);font-family:var(--g-f);display:block!important;min-height:100vh}
+html.glass #gsky{display:block;position:fixed;inset:0;z-index:-2;pointer-events:none;
+ background:radial-gradient(1px 1px at 12% 18%,#fff8,transparent),radial-gradient(1px 1px at 32% 8%,#fff6,transparent),radial-gradient(1.4px 1.4px at 58% 14%,#fff9,transparent),radial-gradient(1px 1px at 74% 26%,#fff6,transparent),radial-gradient(1px 1px at 88% 9%,#fff8,transparent),radial-gradient(1px 1px at 46% 30%,#fff5,transparent),radial-gradient(1.2px 1.2px at 22% 36%,#fff6,transparent),
+ radial-gradient(1200px 600px at 78% -10%,rgba(150,120,255,.28),transparent 60%),radial-gradient(900px 500px at 10% 0%,rgba(255,150,190,.14),transparent 60%),linear-gradient(180deg,#0B0D1C 0%,#141433 45%,#231A3A 75%,#2A1C35 100%)}
+html.glass #gmtn{display:block;position:fixed;left:0;right:0;bottom:0;height:42vh;z-index:-1;pointer-events:none}
+html.glass #gmtn svg{width:100%;height:100%;display:block}
+/* ---- top bar: brand · dock · controls ---- */
+html.glass body>header{position:sticky;top:0;z-index:6;background:rgba(12,11,26,.9)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 1px 0 rgba(255,255,255,.06)!important;
+ padding:14px 20px 10px!important;display:flex;flex-wrap:nowrap;align-items:center;gap:14px!important}
+html.glass header h1{font:500 14px var(--g-f)!important;color:var(--g-m);flex:none}
+html.glass header h1 .logo{width:34px;height:34px;border-radius:11px;background:linear-gradient(140deg,rgba(255,255,255,.28),rgba(255,255,255,.06))!important;border:1px solid var(--g-bd);font:600 12px var(--g-d)}
+html.glass header #me,html.glass header .hmeta{display:none!important}
+html.glass #gdock{display:flex;gap:4px;padding:5px;border-radius:18px;margin:0 auto;position:relative;flex:none}
+html.glass .gl{background:var(--g-gl);border:1px solid var(--g-bd);backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%);box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 24px 60px -30px rgba(0,0,0,.7)}
+html.glass #gdock>button{display:flex;align-items:center;gap:8px;height:38px;padding:0 15px;border:0;border-radius:13px;background:none;color:var(--g-m);font:500 13.5px var(--g-f);cursor:pointer;white-space:nowrap}
+html.glass #gdock>button:hover{color:var(--g-t);background:rgba(255,255,255,.06)}
+html.glass #gdock>button.on{color:#fff;background:rgba(255,255,255,.14);box-shadow:0 1px 0 rgba(255,255,255,.18) inset}
+html.glass #gdock .b{font-size:11px;font-weight:600;background:rgba(255,255,255,.14);border-radius:999px;padding:0 7px;color:var(--g-t)}
+html.glass #gdock .b.y{background:var(--g-you);color:#2A1A00}html.glass #gdock .b.r{background:var(--g-late);color:#2A0A08}
+html.glass #gdock svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+html.glass #gmore{position:absolute;top:50px;right:0;min-width:210px;padding:6px;display:none;flex-direction:column;gap:2px;border-radius:16px;z-index:20;background:rgb(26,23,44)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:0 24px 60px -20px rgba(0,0,0,.85)}
+html.glass #gmore.on{display:flex}
+html.glass #gmore button{display:flex;align-items:center;gap:10px;width:100%;height:38px;padding:0 12px;border:0;border-radius:11px;background:none;color:var(--g-m);font:500 13.5px var(--g-f);cursor:pointer;text-align:left}
+html.glass #gmore button:hover,html.glass #gmore button.on{color:#fff;background:rgba(255,255,255,.1)}
+html.glass #gmore hr{border:0;border-top:1px solid var(--g-bd2);margin:4px 6px}
+html.glass header .ctl{flex:none;margin-left:0!important;width:auto!important;padding:5px 6px;border-radius:18px;gap:5px!important;background:var(--g-gl);border:1px solid var(--g-bd);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+html.glass header .ctl>button,html.glass header .ctl .mtog button{border-radius:11px!important;font-family:var(--g-f)!important}
+html.glass header .b-start{background:rgba(127,224,176,.18)!important;color:var(--g-ok)!important;border:1px solid rgba(127,224,176,.35)!important}
+html.glass header .b-start svg path{fill:var(--g-ok)}
+html.glass header .b-stop{background:rgba(255,142,134,.14)!important;color:var(--g-late)!important;border:1px solid rgba(255,142,134,.3)!important}
+html.glass header .b-stop svg rect{fill:var(--g-late)}
+html.glass header .b-ask{background:rgba(255,255,255,.08)!important;border:1px solid var(--g-bd2)!important}
+html.glass header .mtog{background:rgba(0,0,0,.22)!important;border:0!important;border-radius:12px!important;padding:3px!important}
+html.glass header .mtog button.on{background:rgba(255,255,255,.16)!important;color:#fff!important}
+html.glass header .mtog button.on.rush{background:rgba(255,163,107,.9)!important;color:#2A1300!important}
+html.glass header #auto{background:rgba(255,255,255,.08)!important;color:var(--g-m)!important}
+html.glass header #auto.run{background:rgba(127,224,176,.16)!important;color:var(--g-ok)!important}
+html.glass header .hpop{background:rgba(28,24,48,.95)!important;border:1px solid var(--g-bd)!important;color:var(--g-t)!important}
+/* ---- group pills under the bar (Pages / Pipeline / Blogs / More screens) ---- */
+html.glass #tabs{display:none!important}
+html.glass #gsub{display:flex;flex-wrap:wrap;align-items:center;gap:10px;max-width:1440px;margin:6px auto 4px;padding:0 24px}
+html.glass #gsub:empty{display:none}
+html.glass #gsub .gseg{display:flex;flex-wrap:wrap;gap:2px;padding:4px;border-radius:14px}
+html.glass #gsub .gseg button{height:34px;padding:0 13px;border:0;border-radius:10px;background:none;color:var(--g-m);font:500 13px var(--g-f);display:flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap}
+html.glass #gsub .gseg button:hover{color:var(--g-t);background:rgba(255,255,255,.06)}
+html.glass #gsub .gseg button.on{background:rgba(255,255,255,.14);color:#fff}
+html.glass #gsub .gseg button.zero{opacity:.55}
+html.glass #gsub .gseg .n{font-size:11.5px;color:var(--g-m2)}html.glass #gsub .gseg button.on .n{color:var(--g-m)}
+html.glass #gsub .gseg .n.hot{color:var(--g-late)}
+html.glass #gsub .gfind{display:flex;align-items:center;gap:8px;height:42px;padding:0 14px;border-radius:14px;color:var(--g-m2);min-width:240px;margin-left:auto}
+html.glass #gsub .gfind input{all:unset;flex:1;color:var(--g-t);font-size:13.5px}
+html.glass #gsub .gfind svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
+/* ---- every existing screen on glass ---- */
+html.glass body>main,html.glass body>#nownext,html.glass body>#tiles,html.glass body>#unplaced,html.glass body>#failbar{max-width:1440px;margin-left:auto!important;margin-right:auto!important;padding-left:24px!important;padding-right:24px!important}
+html.glass body>main{padding-top:14px!important}
+html.glass .card,html.glass .bcard,html.glass .dcard,html.glass .sbox,html.glass .nn,html.glass table,html.glass .tabtools,html.glass .nssec,html.glass .snav{border:1px solid var(--g-bd2)!important;border-radius:18px!important}
+html.glass table{background:var(--g-gl2)!important;overflow:clip}
+html.glass th{top:var(--g-hh,76px)!important;z-index:5!important;background:rgb(30,27,52)!important}
+html.glass table th{background:rgb(30,27,52)!important;color:var(--g-m)!important}
+html.glass table td,html.glass table th{border-color:var(--g-bd2)!important}
+html.glass tr:hover td{background:rgba(255,255,255,.035)}
+html.glass #drawer,html.glass #modal .box,html.glass #chatp{background:rgba(28,24,48,.9)!important;border:1px solid var(--g-bd)!important;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);color:var(--g-t)}
+html.glass input,html.glass select,html.glass textarea{background-color:rgba(0,0,0,.25)!important;color:var(--g-t)!important;border-color:var(--g-bd)!important}
+html.glass .sbtn{border-radius:11px}
+html.glass a{color:#C8B6FF}
+/* ---- Home ---- */
+html.glass .gh{display:grid;gap:18px;grid-template-columns:1fr 1fr 1fr;max-width:1360px;margin:8px auto 0}
+html.glass .gh .w{padding:22px 24px;border-radius:22px;min-width:0}
+html.glass .gh .wh{display:flex;align-items:center;gap:10px;color:var(--g-m);font-size:13px;font-weight:500;margin-bottom:14px}
+html.glass .gh .go{margin-left:auto;border:0;background:none;color:var(--g-m);font:500 12.5px var(--g-f);cursor:pointer;display:flex;align-items:center;gap:4px}
+html.glass .gh .go:hover{color:#fff}
+html.glass .gh .mid{font:300 42px/1 var(--g-d);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+html.glass .gh .xs{color:var(--g-m2);font-size:12px}html.glass .gh .s{color:var(--g-m);font-size:13px}
+html.glass .gh .t{font-weight:500;font-size:14px}
+html.glass .gh .el{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.glass .gh .cl2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+html.glass .gh .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;border-radius:999px;padding:3px 10px;background:rgba(255,255,255,.08);color:var(--g-m);white-space:nowrap}
+html.glass .gh .pill.d::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+html.glass .gh .p-late{color:var(--g-late);background:rgba(255,142,134,.12)}html.glass .gh .p-you{color:var(--g-you);background:rgba(255,201,121,.12)}
+html.glass .gh .p-cl{color:var(--g-cl);background:rgba(200,182,255,.13)}html.glass .gh .p-ok{color:var(--g-ok);background:rgba(127,224,176,.12)}html.glass .gh .p-qa{color:var(--g-qa);background:rgba(227,168,255,.12)}
+html.glass .gh .av{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font:500 11px var(--g-d);color:#fff;flex:none;border:1px solid rgba(255,255,255,.16)}
+html.glass .gh .it{display:flex;align-items:center;gap:12px;padding:10px;margin:0 -10px;border-radius:12px;cursor:pointer}
+html.glass .gh .it:hover{background:rgba(255,255,255,.06)}
+html.glass .gh .it .x{flex:1;overflow:hidden}
+html.glass .gh .empty{display:flex;align-items:center;gap:10px;color:var(--g-m);padding:14px;border-radius:14px;border:1px dashed var(--g-bd)}
+html.glass .gh .ring{--p:0;--c:var(--g-cl);width:var(--z,124px);height:var(--z,124px);border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),rgba(255,255,255,.08) 0);display:grid;place-items:center;flex:none}
+html.glass .gh .ring b{width:calc(100% - 14px);height:calc(100% - 14px);border-radius:50%;background:#15142A;display:grid;place-items:center;font:300 28px var(--g-d);font-variant-numeric:tabular-nums}
+html.glass .gh .ring.sm{--z:64px}html.glass .gh .ring.sm b{font-size:15px;width:calc(100% - 9px);height:calc(100% - 9px)}
+html.glass .gh .gbtn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:12px;font:500 13px var(--g-f);background:#F4F1FF;color:#17122B;border:0;cursor:pointer}
+html.glass .gh .gbtn.alt{background:rgba(255,255,255,.08);color:var(--g-t);border:1px solid var(--g-bd2)}
+html.glass .gh .q{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+html.glass .gh .q li{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:10px;cursor:pointer;font-size:13px}
+html.glass .gh .q li:hover{background:rgba(255,255,255,.06)}
+html.glass .gh .q .k{font-size:10.5px;font-weight:600;border-radius:6px;padding:1px 6px;background:rgba(200,182,255,.15);color:var(--g-cl);flex:none}
+html.glass .gh .q .k.rev{background:rgba(255,142,134,.15);color:var(--g-late)}
+html.glass .gh .split{display:flex;gap:10px;margin:2px 0 12px}
+html.glass .gh .split>div{flex:1;background:rgba(0,0,0,.18);border-radius:12px;padding:10px 12px;cursor:pointer}
+html.glass .gh .split>div:hover{background:rgba(0,0,0,.28)}
+html.glass .gh .split b{display:block;font:300 26px/1.1 var(--g-d)}
+@media (max-width:1180px){html.glass .gh{grid-template-columns:1fr 1fr}html.glass .gh .wide{grid-column:1/-1}}
+@media (max-width:760px){html.glass .gh{grid-template-columns:1fr}html.glass body>header{flex-wrap:wrap!important}html.glass #gdock{order:3;width:100%;justify-content:space-around;margin:0}
+ html.glass header .ctl{flex-wrap:wrap;width:100%!important}html.glass #gsub{padding:0 12px}html.glass #gsub .gfind{min-width:0;width:100%}}
+@media (prefers-reduced-motion:reduce){html.glass *{animation:none!important;transition:none!important}}
+/* pop-ups and floating panels: solid glass so they read on top of the page */
+html.glass #guide,html.glass #modal,html.glass #setup{background:rgba(4,5,12,.6)!important;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+html.glass .gcard,html.glass #modal .box,html.glass #setup>div,html.glass #drawer,html.glass #joblog,html.glass #chatp,html.glass #zoom>div,html.glass .ctl .hmore .hpop{background:rgba(28,24,48,.97)!important;color:var(--g-t)!important;border:1px solid var(--g-bd)!important;box-shadow:0 30px 80px -20px rgba(0,0,0,.8)!important}
+html.glass .toast{background:rgba(28,24,48,.96)!important;color:var(--g-t)!important;border:1px solid var(--g-bd)!important}
+html.glass #drawer .hd{background:linear-gradient(135deg,#2A2350,#3A2C5C)!important}
+
+/* ---- top bar fits every screen (user 2026-12-16: "I want it to fit in every monitor"). glass.js fit() adds
+   the first set of gf* classes with which the bar is not wider than the window - at any width and any browser zoom. */
+html.glass body>header{min-width:0;max-width:100vw;box-sizing:border-box}
+html.glass header .ctl{min-width:0}
+html.glass.gf1 header h1 .htxt{display:none}
+html.glass.gf1 #gdock>button{padding:0 11px}
+html.glass.gf1 body>header{gap:10px!important;padding-left:14px!important;padding-right:14px!important}
+html.glass.gfd #gdock .lb{display:none}
+html.glass.gfd #gdock>button{padding:0 10px;gap:5px}
+html.glass.gfa header .b-ask .alb{display:none}
+html.glass.gfa header .ctl>button,html.glass.gfa header .ctl .mtog button{padding-left:9px!important;padding-right:9px!important}
+html.glass.gfa header .ctl{gap:3px!important}
+html.glass.gf4 body>header{flex-wrap:wrap!important;row-gap:8px!important}
+html.glass.gf4 header .ctl{margin-left:auto!important}
+html.glass.gf5 header .ctl{flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+html.glass.gf5 #gdock{margin:0;max-width:100%;flex-wrap:wrap}
+
+/* ---- calm colours (user 2026-12-16: "it hurts my eyes"): no solid bright pills or light buttons on the dark glass.
+   Every status pill keeps its own colour (--mc) but only as a soft tint + light text. */
+html.glass .mst{background:color-mix(in srgb,var(--mc) 20%,transparent)!important;color:color-mix(in srgb,var(--mc) 40%,#fff)!important;
+ border:1px solid color-mix(in srgb,var(--mc) 40%,transparent);box-shadow:none!important;font-weight:600}
+html.glass .bcanpub{color:var(--g-ok)!important;background:rgba(127,224,176,.1)!important;border:1px solid rgba(127,224,176,.28)!important;font-weight:600}
+html.glass .bcanpub.bdone{color:var(--g-m)!important;background:rgba(255,255,255,.05)!important;border-color:var(--g-bd2)!important}
+html.glass .brow button,html.glass .bline .bm button,html.glass .brow .mbtn,html.glass .bline .mbtn,html.glass .bcard h3 .mlink,html.glass .bcard h3 .bfirst{
+ background:rgba(255,255,255,.06)!important;color:var(--g-t)!important;border:1px solid var(--g-bd)!important;border-radius:9px!important;font-weight:500!important}
+html.glass .brow button:hover,html.glass .bline .bm button:hover,html.glass .brow .mbtn:hover,html.glass .bline .mbtn:hover,html.glass .bcard h3 .mlink:hover{background:rgba(255,255,255,.12)!important}
+html.glass .brow .mbtn,html.glass .bline .mbtn{color:#F3DC8C!important;border-color:rgba(255,203,0,.28)!important;background:rgba(255,203,0,.07)!important}
+html.glass .brow .bbuild,html.glass .bline .bbuild{background:rgba(200,182,255,.16)!important;color:#E4DAFF!important;border-color:rgba(200,182,255,.38)!important}
+html.glass .bln,html.glass .brow .btl{color:var(--g-t)!important;font-weight:500}
+html.glass .blk,html.glass .bmeta{color:var(--g-m)!important}
+html.glass .blate{color:var(--g-late)!important}
+html.glass .bsec{color:var(--g-m2)!important;letter-spacing:.08em}
+html.glass .bline,html.glass .brow{border-top-color:var(--g-bd2)!important}
+html.glass .bturn{background:rgba(255,255,255,.035)!important;border-radius:12px}
+html.glass .bnoauto{color:var(--g-you)!important;background:rgba(255,201,121,.1)!important}
+html.glass .bgstart{background:rgba(127,224,176,.16)!important;color:var(--g-ok)!important;border:1px solid rgba(127,224,176,.35)!important}
+html.glass .bturnbar{background:rgba(255,255,255,.05)!important;border:1px solid var(--g-bd2)}
+html.glass .bfilt{background:var(--g-gl)!important;border:1px solid var(--g-bd2)}
+html.glass .bfb:hover{background:rgba(255,255,255,.08)!important}
+html.glass .bcard{padding:16px 18px!important}
+html.glass .bgrid{gap:16px!important}
+html.glass .btn{background:rgba(255,255,255,.08)!important;color:var(--g-t)!important;border:1px solid var(--g-bd)!important}
+/* pop-up panels that use the card colour (logins, page pop-ups, SEO code...) - solid so nothing shows through */
+html.glass #credpanel,html.glass #pp,html.glass #ddcp,html.glass #vcode,html.glass #seocode,html.glass #seohand{background:rgb(27,24,46)!important;color:var(--g-t)!important;
+ border:1px solid var(--g-bd)!important;box-shadow:0 30px 80px -20px rgba(0,0,0,.85)!important;z-index:45}
+/* SEO audit More menu (user, 2026-12-17 "fix this"): solid, and its card sits above the Now box below it */
+html.glass details.seoamore>div{background:rgb(27,24,46)!important;color:var(--g-t)!important;border:1px solid var(--g-bd)!important;box-shadow:0 20px 50px -12px rgba(0,0,0,.85)!important;z-index:60!important}
+html.glass .card:has(details.seoamore[open]){position:relative;z-index:60}
+html.glass #actbar,html.glass #refpill{background:rgb(27,24,46)!important;color:var(--g-t)!important;border:1px solid var(--g-bd)!important}
+html.glass #credpanel{top:calc(var(--g-hh,76px) + 10px)!important;max-height:calc(100vh - var(--g-hh,76px) - 24px)!important}
+
+/* ---- Pages tab, calm (user 2026-12-16: "make the Pages tab calmer too"): one neutral glass button style,
+   colour only as small soft tints, no navy boxes, no white or bright outlined pills. */
+html.glass .pc{background:rgba(255,255,255,.035)!important;border:1px solid var(--g-bd2)!important;border-radius:14px!important}
+html.glass .pc-t{color:var(--g-m)!important}
+html.glass .pc-s{color:var(--g-t)!important;font-weight:500!important}
+html.glass .pc-on,html.glass .pc-mon{color:var(--g-m2)!important}
+html.glass .pc-sep{background:var(--g-bd)!important}
+html.glass .cpb,html.glass .ghost,html.glass .grp-tg,html.glass .dbtn,html.glass .cityf,html.glass .bulk{background:rgba(255,255,255,.06)!important;color:var(--g-t)!important;
+ border:1px solid var(--g-bd)!important;border-radius:9px!important;font-weight:500!important;box-shadow:none!important}
+html.glass .cpb:hover,html.glass .ghost:hover,html.glass .grp-tg:hover,html.glass .dbtn:hover,html.glass .cityf:hover,html.glass .bulk:hover{background:rgba(255,255,255,.12)!important;color:#fff!important}
+html.glass .cpb.ok{color:var(--g-ok)!important;border-color:rgba(127,224,176,.35)!important;background:rgba(127,224,176,.08)!important}
+html.glass .dbtn.lkbad{color:var(--g-late)!important;border-color:rgba(255,142,134,.35)!important}
+html.glass .mini{background:rgba(127,224,176,.1)!important;color:var(--g-ok)!important;border:1px solid rgba(127,224,176,.3)!important;font-weight:600!important}
+html.glass .mini:hover{background:rgba(127,224,176,.2)!important}
+html.glass .pcx summary,html.glass .pcx>summary{color:var(--g-m)!important}
+/* small tags under the page name: one quiet style, colour only in the text */
+html.glass .type,html.glass .rtag,html.glass .qab,html.glass .cnt{background:rgba(255,255,255,.05)!important;border:1px solid var(--g-bd2)!important;font-weight:600!important}
+html.glass .type{color:#8FE3D6!important}
+html.glass .rtag{color:#FFB3AC!important}
+html.glass .rtag.new{color:#B9C8FF!important}
+html.glass .qab.ok{color:var(--g-ok)!important}
+html.glass .qab.good{background:rgba(52,211,153,.16)!important;border-color:rgba(52,211,153,.55)!important;color:#6EE7B7!important}
+html.glass .qab.old{opacity:.55}
+html.glass .qab.stale{color:var(--g-you)!important}
+html.glass .cnt{color:var(--g-m)!important}
+html.glass .due{background:rgba(255,255,255,.05)!important;color:var(--g-m)!important}
+html.glass .due.late{background:rgba(255,142,134,.1)!important;color:#FFB3AC!important}
+/* Whose turn pill: its own colour as a soft tint */
+html.glass .turn{background:color-mix(in srgb,var(--tc,#fff) 12%,transparent)!important;color:color-mix(in srgb,var(--tc,#fff) 55%,#fff)!important;
+ border:1px solid color-mix(in srgb,var(--tc,#fff) 28%,transparent);font-weight:600!important}
+/* dealer rows and group titles */
+html.glass tr.dealer td{background:rgba(255,255,255,.03)!important}
+html.glass .dlink{color:var(--g-t)!important;text-decoration-color:rgba(255,255,255,.25)!important}
+/* NOW / LATE line */
+html.glass .nn{border-left:1px solid var(--g-bd2)!important}
+html.glass .nn .lab{background:rgba(255,255,255,.07)!important;color:var(--g-m)!important}
+html.glass .nn .lab.now{color:var(--g-cl)!important}
+html.glass .nn .lab.late,html.glass .nn .lab.lt{color:var(--g-late)!important}
+html.glass .nn .k{background:rgba(255,255,255,.07)!important;color:var(--g-m)!important}
+html.glass .nn .st.done{background:rgba(127,224,176,.08)!important;color:var(--g-ok)!important;border-color:rgba(127,224,176,.25)!important}
+
+/* ---- less on screen (2026-12-16, the 6 suggestions) */
+/* 1 one main button per row, the rest behind ⋯ */
+html.glass .gmorex{display:none!important}
+html.glass .gopen>.gmorex{display:inline-flex!important}
+html.glass .gdots{height:26px;min-width:30px;padding:0 9px;border-radius:9px;border:1px solid var(--g-bd2);background:transparent;color:var(--g-m);font:600 13px/1 var(--g-f);cursor:pointer;letter-spacing:.05em}
+html.glass .gdots:hover{background:rgba(255,255,255,.08);color:#fff}
+html.glass .bcard .bm{flex-wrap:wrap}
+/* 2 published blogs folded */
+html.glass .gpub{margin:6px 0 2px}
+html.glass .gpub>summary,html.glass .bmore>summary{color:var(--g-m)!important;font-size:12.5px;cursor:pointer;padding:4px 0}
+/* 3 Check & mark all posted */
+html.glass .gmarkall{margin-left:8px;height:26px;padding:0 11px;border-radius:9px;border:1px solid rgba(127,224,176,.3);background:rgba(127,224,176,.1);color:var(--g-ok);font:600 12px var(--g-f);cursor:pointer}
+html.glass .gmarkall:hover{background:rgba(127,224,176,.2)}html.glass .gmarkall:disabled{opacity:.6;cursor:wait}
+/* 4 no Color key, no empty strips */
+html.glass .legend-d{display:none!important}
+html.glass .tabtools{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:4px 0 10px!important}
+html.glass #nownext .lab.now,html.glass #nownext .lab.now+*,html.glass #nownext .lab.next,html.glass #nownext .lab.next+*,html.glass #nownext .lab.late,html.glass #nownext .lab.late+*{display:none!important}
+html.glass .nn .lab.upd{color:var(--g-you)!important}
+/* 5 Claude's notes: page panel only */
+html.glass table[data-nn="4"] tr>*:nth-child(4),html.glass table[data-nn="5"] tr>*:nth-child(5),html.glass table[data-nn="6"] tr>*:nth-child(6){display:none}
+html.glass table[data-nn="4"] tr>td[colspan],html.glass table[data-nn="5"] tr>td[colspan],html.glass table[data-nn="6"] tr>td[colspan]{display:table-cell!important}
+/* 6 colour only when it means something: info tags grey */
+html.glass .type,html.glass .rtag.new{color:var(--g-m)!important}
+/* live rings glide to the new value */
+@property --p{syntax:"<number>";inherits:true;initial-value:0}
+html.glass .gh .ring{transition:--p .9s ease}
+
+/* ---- every panel the same glass as the Home cards (user 2026-12-17: "make every glass opacity like this") */
+html.glass .card,html.glass .bcard,html.glass .dcard,html.glass .sbox,html.glass .nn,html.glass table,html.glass .nssec,html.glass .snav,html.glass details.card{
+ background:var(--g-gl)!important;border:1px solid var(--g-bd)!important;
+ backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%);
+ box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 24px 60px -30px rgba(0,0,0,.7)!important}
+html.glass .card .card,html.glass .bcard .card,html.glass .card table,html.glass .sbox table,html.glass .bcard table{backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none!important}
+/* only one look now - no light/dark theme button */
+html.glass #bTheme{display:none!important}
+html.glass .gdots{min-width:0;font-size:12px;letter-spacing:0}
+
+/* ---- Pipeline tab, calm (user 2026-12-17) */
+html.glass .achip{background:rgba(255,255,255,.05)!important;color:var(--g-m)!important;border:1px solid var(--g-bd2)!important;border-left:3px solid rgba(255,255,255,.22)!important;font-weight:500!important}
+html.glass .achip.late{color:#FFB3AC!important;border-left-color:rgba(255,142,134,.7)!important}
+html.glass .adone{color:var(--g-ok)!important;opacity:.85}
+html.glass .dlink{border-bottom:1px dashed rgba(255,255,255,.18)!important}
+html.glass .mlink{color:var(--g-m)!important;border-color:var(--g-bd2)!important;background:transparent!important}
+html.glass .mlink:hover{color:#fff!important;background:rgba(255,255,255,.08)!important}
+html.glass table a{color:var(--g-t);text-decoration-color:rgba(255,255,255,.22);text-underline-offset:3px}
+html.glass table a:hover{text-decoration-color:currentColor}
+html.glass .seobig{background:rgba(255,255,255,.06)!important;border:1px solid var(--g-bd)!important;font-weight:600!important}
+html.glass .seobig.good{color:var(--g-ok)!important}
+html.glass .seobig.bad{color:#FFB3AC!important}
+html.glass .gdots{display:inline-flex;align-items:center;height:26px;margin:0!important;vertical-align:middle}
+/* monday error bar: still clear, not a red wall */
+html.glass #failbar{background:rgba(255,142,134,.09)!important;color:#FFC2BC!important;border:1px solid rgba(255,142,134,.3)!important;border-radius:14px!important;box-shadow:none!important}
+html.glass #failbar code,html.glass #failbar .mono,html.glass #failbar small{color:rgba(255,194,188,.6)!important;background:none!important;border:0!important}
+/* page panel / list status pills (inline solid colours) - quiet glass, the text says what they mean */
+html.glass .chip{background:rgba(255,255,255,.08)!important;color:var(--g-t)!important;border:1px solid var(--g-bd)!important;font-weight:600!important}
+html.glass .bcard .bm{display:flex;gap:6px!important;align-items:center}
+
+/* ---- top bar: the run pill is on Home now (Claude card: %, step, minutes, tokens, Log) - user 2026-12-17 */
+html.glass header #job{display:none!important}
+html.glass header #lane2{display:none!important}
+
+/* ---- Blogs cards, less crowded (user 2026-12-17) */
+html.glass .bgrid{grid-template-columns:repeat(auto-fill,minmax(520px,1fr))!important;gap:20px!important}
+html.glass .bcard{padding:20px 22px!important}
+html.glass .bcard h3{margin-bottom:10px!important;align-items:center!important}
+html.glass .bcard h3 .ct{margin-left:auto;color:var(--g-m2);font-weight:500;font-size:12px}
+html.glass .bcard .brow,html.glass .bcard .bline,html.glass .bcard .bturn{background:none!important;margin:0!important;padding:12px 0!important;border-radius:0!important;border-top:1px solid var(--g-bd2)!important}
+html.glass .bcard .bsec{margin:14px 0 0!important}
+html.glass .bcard .bsec+.brow,html.glass .bcard .bsec+.bline{border-top:0!important}
+html.glass .bcard .bln,html.glass .bcard .brow .btl{font-size:14px!important;line-height:1.45!important}
+html.glass .bcard .bmeta{margin-top:7px!important;gap:10px!important;font-size:12px}
+html.glass .bcard .bm{margin-top:9px!important}
+html.glass .bcard .blk{color:var(--g-m2)!important;text-decoration-color:rgba(255,255,255,.18)!important}
+html.glass .bcard .blk:hover{color:var(--g-t)!important}
+html.glass header #auto{white-space:nowrap}
+html.glass .gh .ring b{grid-auto-flow:column;align-items:baseline;justify-content:center;align-content:center;gap:1px;line-height:1}   /* number in the middle of the ring (user, 2026-12-17) */
+/* pop-up background: a plain dark tint, no full-page blur (blurring a page of glass panels is heavy for the graphics card) */
+html.glass #modal,html.glass #guide,html.glass #setup{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(5,6,14,.74)!important}

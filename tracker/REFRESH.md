@@ -118,6 +118,12 @@ MLP automation"):**
   batches of 8, paste files from cms-fields, note = ready-for-review.txt, before-after/). NO to-post folder (2026-12-02).
 - Tracker data keeps the owner's Approved Final MLPs (`mlp_data.json` "approved": dealer, mlp, subitem_id, item_id,
   board_id, assigned, due, live_url) for the Approved sheet; the Weekly sheet charts builds / revisions / approvals / other work.
+**See-through layers in the Figma (user, 2026-12-16: "its not checking everything from figma"):** on every build and every
+revision that touches a background, run `python "<toolkit>/tools/figma_opacity.py" "<project folder>"` after
+reading the Figma. It lists each photo / tint / layer with opacity below 100% and what sits behind it - the project's outline.py
+does NOT show photo opacity. Build those numbers in the CSS (photo opacity over the 'behind it' colour, tints in the same order),
+then compare the tone with a screenshot of the Figma design in place (a node rendered alone has nothing behind it and is darker -
+never tune against it). Sample a few pixels of both; within ~10 grey levels = match. Write 'Figma opacity checked' in the note.
 **QA sweep (user, 2026-11-13):** before marking any build or revision "Claude is done", run
 `node "<toolkit>/tools/qa/qa_sweep.js" "<project folder>"` and fix every FIX line (points QA keeps
 sending back: hero per Figma + rule to the end of the title, MLP top margin = left margin + title, mobile photo fade,
@@ -149,6 +155,11 @@ date (dealer with the soonest page first); each row has NEW / REVISION #N and th
 "Preview" (post card + page panel) opens the page's preview.html in the default browser ("Post one by one" was tried and
 removed the same day - user: "lets remove that"). When the revision note in ready-for-review.txt has both a "Final MLP" and a "Final Mobile Check"
 heading line, keep writing those two headings (QA reads each subitem's thread separately).
+A revision from ANOTHER subitem (Compliance Approval, SEO Review, Metatags & Metadata... - read since 2026-12-17 when the
+page is sent back; revision.txt starts "<subitem> revision from <name>"): address the note to that person, use the
+subitem's name as the heading, and say in the --note where to post it ("post on Compliance Approval"). The card shows
+"QA comment on <subitem> ↗"; "⚠ No comment found" means Needs Revision with no comment from anyone after the owner's
+last post on any subitem - nothing to fix until someone says what.
 qa_sweep.js (390/1024) and final_mobile_check.js flag a short phrase split at "&" ("Build &" / "Price") as FIX.
 <!-- /build -->
 **Removed from the web app on purpose (user, 2026-11-16 - do not add back without asking):** Next Up "#" column (Claude
@@ -189,13 +200,17 @@ Rules: monday.com is **read-only**. Never create, update, or delete anything in 
 2b. Revisions (user, 2026-11-12: revisions on the **Final MLP** and **Final Mobile Check** subitems assigned to
    the owner). For the parent items of the kept Final MLPs, read their subitems and comments (read-only):
    ```graphql
-   { items(ids:[<parent item ids>]) { id subitems { id name column_values(ids:["status","person"]) { id text }
+   { items(ids:[<parent item ids>]) { id subitems { id name board { id } column_values(ids:["status","person"]) { id text }
        updates(limit:15) { id created_at creator { id name } text_body assets { id name public_url }
          replies { id created_at creator { id name } text_body } } } } }
    ```
    - Interactive refresh: save the result to a file and run `python make_updates_raw.py <file>`.
    - Headless refresh (no shell): write `updates_raw.json` yourself in this shape, one entry per Final MLP:
      `{"<Final MLP subitem id>": {"Final MLP": {"status": "...", "updates": [...]}, "Final Mobile Check": {"status": "...", "updates": [...]}}}`
+   - Also keep every OTHER subitem of that MLP (Compliance Approval, SEO Review, Metatags & Metadata, Page Design...),
+     whoever it is assigned to, under its own name: `"Compliance Approval": {"status", "updates", "other": true,
+     "sub_id": "<subitem id>", "board_id": "<its board id>"}` (user, 2026-12-17: a compliance revision on Compliance
+     Approval was missed).
      Include "Final Mobile Check" only when the owner is in its person column. Each update keeps (assets with public_url, needed to download the screenshots)
      `id, created_at, creator{id,name}, text_body, assets, replies[{id, created_at, creator, text_body}]`; to keep the
      file small, keep only the owner's latest post and everything posted after it (text_body cut to 1500 characters).

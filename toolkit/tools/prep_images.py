@@ -16,6 +16,7 @@ Usage:  python tools/prep_images.py            (all jobs)
 import base64
 import io
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -48,6 +49,8 @@ def region(W, H, fw, fh, crop):
 
 
 def remote_x2(im):
+    if os.environ.get("MLP_RUSH"):   # tracker Rush mode (user, 2026-12-16): use the Figma image as it is
+        raise RuntimeError("SKIPPED - Rush mode, no upscaling")
     buf = io.BytesIO()
     im.save(buf, "PNG")
     mime = "image/png"

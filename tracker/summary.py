@@ -112,6 +112,8 @@ def next_step(i):
     """'Your Next Step' (user, 2026-11-13): exactly what the user has to do for this MLP, or that nothing is needed.
     i: dealer, mlp, monday, claude, questions, answers, folder, platform."""
     steps = []
+    if i.get("cms_step"):   # QA asked only for a CMS step such as the site map - your step, not Claude's (2026-12-18)
+        return "Your step: " + i["cms_step"]
     if is_posted(i) and i["monday"] in NOT_POSTED:
         return f"Nothing - you posted it ({str(i.get('posted'))[:16]}); set monday to Waiting for Review if it isn't yet."
     folder = project_folder(i["dealer"], i["mlp"], i.get("folder"))
@@ -128,6 +130,9 @@ def next_step(i):
     elif i["claude"] == "Claude is done" and i["monday"] in NOT_POSTED and folder and (folder / "to-post" / "README.txt").exists():
         first = (folder / "to-post" / "README.txt").read_text(encoding="utf-8").splitlines()
         steps.append("Open the to-post folder and follow README.txt: " + " ".join(l.strip() for l in first[2:4] if l.strip())[:160])
+    elif i["claude"] == "Claude is done" and i["monday"] in NOT_POSTED and not folder:
+        # no page files (2026-12-18): Claude only checked a CMS request - nothing to upload
+        steps.append("Nothing to upload - Claude changed no page files. Do the CMS step in Claude's note, then set monday.")
     elif i["claude"] == "Claude is done" and i["monday"] in NOT_POSTED:
         up = None
         if folder and (folder / "to-upload.txt").exists():

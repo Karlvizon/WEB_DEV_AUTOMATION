@@ -2,7 +2,7 @@
 // everything that they want to know is there"). Written for the whole team. One entry per topic:
 //   [id, group, title, html]. Pictures live in webapp/help/img (served at /help/img/...); your name/email are masked in them.
 // When a tracker feature changes, change its topic here too. This is the only guide (Settings > How to use was removed 2026-12-11).
-window.HELP_UPDATED="2026-12-15";
+window.HELP_UPDATED="2026-12-18";
 window.HELP=[
 
 // ───────────────────────── GETTING STARTED ─────────────────────────
@@ -43,18 +43,47 @@ window.HELP=[
 <li><b>Revisions first.</b> A page QA sent back shows red. Open it and press <b>Fix it now</b>, or press <b>Start</b> and Claude works the whole queue (revisions first, then new pages).</li>
 <li><b>Post what is ready</b> from <b>Your turn · post</b>: copy the fields, upload the images, <b>Mark as posted</b>, then set the page to <i>Waiting for Review</i> on monday yourself.</li>
 <li><b>End of shift:</b> the shift report is made for you - saved, copied to the clipboard and shown in a pop-up. It is also under <b>Activity</b>.</li></ol>
-<div class="htip">Start every shift on the <b>Dashboard</b>: <b>Do this next</b> is your to-do list in the right order.</div>`],
+<div class="htip">Start every shift on <b>Home</b>: <b>Your turn</b> is your to-do list (revisions first), the <b>Claude</b> card shows what Claude does next.</div>`],
 
 // ───────────────────────── THE SCREEN ─────────────────────────
+["newlook","The screen","The look: dark glass, top bar groups, Home",`
+<p>The tracker is dark glass: a <b>Home</b> screen with a few large cards, and the menu as one row of groups in the top bar. (Until 2026-12-17 there was also a light "Classic" look with a left menu - it was removed; every screen and list is still there.)</p>
+<figure><img src="/help/img/newdock.webp"><figcaption>The top bar.</figcaption></figure>
+<table><tr><th>Group</th><th>Opens</th></tr>
+<tr><td><b>Home</b></td><td>The Home screen (below).</td></tr>
+<tr><td><b>Pages</b> (number = your turn)</td><td>The work lists: All, Your turn · post, Claude's turn, With QA, Revisions, On hold. Pick one from the pills under the top bar.</td></tr>
+<tr><td><b>Pipeline</b> (number = assigned)</td><td>Assigned, Approved, Go live, Team revisions.</td></tr>
+<tr><td><b>Blogs</b> (number = your turn)</td><td>Blogs and SEO review.</td></tr>
+<tr><td><b>More</b></td><td>SEO audits, QA report, Calendar, Activity, Help, Settings.</td></tr></table>
+<figure class="hside"><img src="/help/img/newmore.webp" style="max-width:230px"></figure>
+<p>The pills under the top bar switch between the lists of a group. The <b>search box</b> on the right of the pills works like the old one: typing jumps to the <b>All</b> list.</p>
+<p>Ask Claude, Normal/Rush, 1 by 1/Many, Revisions first/New first, Start, Stop, <b>?</b> and <b>⋯</b> are where they were, on the right of the top bar.</p>
+<p><b>The top bar always fits your screen</b> (any monitor, any browser zoom). On a narrow window it tidies itself up step by step: the "Web Dev Tracker" text goes, then <i>Ask Claude</i> becomes a 💬 icon, then the groups show only their icons and numbers (point at one for its name), then the buttons move to a second row.</p><div style="clear:both"></div>
+<h4>The Home screen</h4>
+<figure><img src="/help/img/newhome.webp"><figcaption>Home.</figcaption></figure>
+<table><tr><th>Card</th><th>What it shows</th></tr>
+<tr><td><b>Clock</b></td><td>Time, greeting, how many pages wait for you and how many are late, and three <b>live</b> rings (they update every 5 seconds while Home is open): Claude 5-hour limit, Claude weekly limit, PC memory. Memory is read live; the two Claude numbers change when Claude Code saves them, which it does while it works - point at a ring to see when they were last saved.</td></tr>
+<tr><td><b>Claude</b> (wide card)</td><td>While Claude works: the page, the <b>%</b> ring, the step it is on, and a pill for every extra page building at the same time (⏸ = paused because the PC memory is high). When Claude rests: <b>Start the queue</b> and <b>⭐ Build first</b>. On the right, <b>Next up</b>: the queue in Claude's order, with the ⭐ Build first dealers on top.</td></tr>
+<tr><td><b>Your turn</b></td><td>Revisions to post and new pages to post (revisions first - QA is waiting on those), then one line per <b>dealer</b> with how many city pages / MLPs and how late. Click a dealer to see its pages.</td></tr>
+<tr><td><b>QA revisions</b></td><td>QA revisions waiting for Claude (and the ones Claude is fixing). Click one to open the page.</td></tr>
+<tr><td><b>Blogs to post</b></td><td>Blogs on your turn: built and ready / not built yet, the next ones by publish date, plus pages approved this week and pages with QA.</td></tr></table>
+<h4>Less on screen</h4>
+<ul><li><b>One main button per row.</b> A page shows its Copy buttons, <b>monday</b> (opens the page on monday) and <i>Mark as posted</i>; Preview, View code, Image links, Chat and Upload pack are behind <b>More (N) ▾</b> (click <b>Less ▴</b> to hide them again; an opened row stays open while the list refreshes). A blog shows <i>Build it</i> or <i>Copy HTML</i>; the rest (monday, VS Code, Preview, Check, Image links) is behind <b>More (N) ▾</b>.</li>
+<li><b>Blogs:</b> two wide cards per row, one status chip per blog (e.g. gold <i>For SEO Review · can publish</i> = your turn), published blogs fold into one <i>Published (N)</i> line per dealer, and the tab opens on <b>Your turn</b> (pick another filter and it is remembered).</li>
+<li><b>Many pages of one dealer</b> (like a batch of city pages) show as <b>one row</b>: <i>Show N pages</i> opens them, and <b>Check &amp; mark all N posted</b> runs the QA check on every page, then asks you once. Pages that fail stay on your turn. Use it only after you pasted every page in the CMS - and set them to Waiting for Review on monday yourself.</li>
+<li>No Color key strip, and the Pages tab has no NOW / LATE lines (Home shows them) - only <b>UPDATES</b> since your last shift.</li>
+<li><b>Claude's notes</b> are not a column any more: click a page - they are in the page panel.</li>
+<li><b>Colour only when it means something:</b> red = late, green = done / ready / passed, gold = your turn, violet = Claude. Everything else is grey or white.</li></ul>
+<p>Every panel is the same frosted glass as the Home cards. Clicking a page opens the page panel.</p>`],
+
 ["topbar","The screen","The top bar",`
-<figure><img src="/help/img/topbar.webp"><figcaption>The top bar.</figcaption></figure>
+<figure><img src="/help/img/newdock.webp"><figcaption>The top bar.</figcaption></figure>
 <table><tr><th>Item</th><th>What it is</th></tr>
 <tr><td><b>WD Web Dev Tracker</b></td><td>The tab title also shows your name.</td></tr>
-<tr><td>Your initials + name</td><td>Your monday account (read-only).</td></tr>
+<tr><td><b>Home · Pages · Pipeline · Blogs · More</b></td><td>The menu - see <a href="#" data-h="newlook">The look</a>.</td></tr>
 <tr><td><b>IDLE</b> / <b>CLAUDE WORKING</b> / <b>REFRESHING</b></td><td>What is happening right now.</td></tr>
-<tr><td>Grey pill</td><td>The page Claude is on (click to open it), or what Claude is doing in a VS Code chat ("Claude (VS Code): ...").</td></tr>
 <tr><td><b>?</b></td><td>The 5 "Start here" cards.</td></tr>
-<tr><td><b>⋯</b></td><td>More: monday check, last Claude run (click for the log), Claude usage, <b>Refresh from monday</b>, theme. An orange dot = something there needs a look.</td></tr>
+<tr><td><b>⋯</b></td><td>More: monday check, last Claude run (click for the log), Claude usage, <b>Refresh from monday</b>. An orange dot = something there needs a look.</td></tr>
 <tr><td><b>Refreshing from monday…</b> pill</td><td>Shows under the top bar while a Refresh you started is reading monday (about a minute), then "Up to date with monday ✓". You can keep working meanwhile.</td></tr>
 <tr><td>Thin blue line at the very top</td><td>The tracker is busy: loading, saving, or a monday check (the automatic checks show only this line, no pill).</td></tr>
 <tr><td><b>Ask Claude</b></td><td>The tracker-wide chat (see <a href="#" data-h="chat">Chat with Claude</a>).</td></tr>
@@ -64,40 +93,28 @@ window.HELP=[
 <figure><img src="/help/img/moremenu.webp" style="max-width:260px"><figcaption>The ⋯ menu.</figcaption></figure>
 <p><b>Claude usage</b> shows how much of your Claude limits is used: the 5-hour window and the week. Orange from 70%, red from 90%. Hover for when each resets.</p>`],
 
-["menu","The screen","The left menu and search",`
-<figure class="hside"><img src="/help/img/menu.webp" style="max-width:230px"></figure>
-<p><b>Search</b> (top): finds a dealer, page or note. Typing jumps to the <b>All</b> list.</p>
-<p><b>Dashboard</b> - the whole picture.</p>
-<p><b>Work</b> - the page lists by stage: All, Your turn · post, Claude's turn, With QA, Revisions · Final MLP, Revisions · Mobile, On hold. The numbers are counts. Lists with nothing in them fold away into one green line ("nothing else to post or fix ✓") - click it to show them. A list that fills up again gets a <b>NEW</b> tag.</p>
-<p><b>Views</b> - Assigned, Go live, Blogs, SEO review, SEO audits, Team revisions.</p>
-<p><b>Reports</b> - Reports (QA report + Calendar) and Activity.</p>
-<p>At the bottom: <b>Help</b> (this page) and <b>Settings</b>.</p>
-<p>On a small screen the menu becomes one row of tabs at the top - same items.</p><div style="clear:both"></div>`],
+["menu","The screen","The menu and search",`
+<p>The menu is the row of groups in the top bar: <b>Home</b>, <b>Pages</b> (All, Your turn · post, Claude's turn, With QA, Revisions, On hold), <b>Pipeline</b> (Assigned, Approved, Go live, Team revisions), <b>Blogs</b> (Blogs, SEO review) and <b>More</b> (SEO audits, QA report, Calendar, Activity, Help, Settings). The pills under the top bar switch between the lists of a group; the numbers are counts. Lists with nothing in them fold away.</p>
+<p><b>Search</b> (right of the pills): finds a dealer, page or note. Typing jumps to the <b>All</b> list.</p>
+<p>On a narrow window the top bar tidies itself up so it always fits - see <a href="#" data-h="newlook">The look</a>.</p>`],
 
-["nownext","The screen","The Now / Next card",`
-<figure><img src="/help/img/nowcard.webp"><figcaption>NOW during a revision run: each finished step gets a ✓.</figcaption></figure>
-<table><tr><th>Line</th><th>Means</th></tr>
-<tr><td><b>NOW</b></td><td>The page Claude is on, the run type (Start run / Fix it now), minutes so far and its steps: Picked up → Reading QA / brief → Building or Fixing revision → SEO auto-fix → QA check → Final mobile check → Before/after → Upload pack → Done.</td></tr>
-<tr><td><b>NEXT</b></td><td>What Claude does after this page. "Nothing else in Claude's queue" = the run ends after it.</td></tr>
-<tr><td><b>LATE</b> (red)</td><td>How many pages are past their due date and whose turn they are. Click <i>calendar</i> for dates.</td></tr>
-<tr><td><b>UPDATES</b></td><td>Since your last shift: what changed on monday (new pages, QA comments, approvals). <i>Show</i> / <i>Got it</i>.</td></tr></table>`],
+["nownext","The screen","What Claude is doing now",`
+<p>The wide <b>Claude</b> card on <b>Home</b> shows the page (or blog) Claude is on, the <b>%</b> ring, minutes so far, tokens used, a <b>Log</b> button, the step (Picked up → Reading QA / brief → Building or Fixing revision → SEO auto-fix → QA check → Final mobile check → Before/after → Upload pack → Done) and a pill for every extra page building at the same time. <b>Next up</b> on its right is the queue in Claude's order (⭐ Build first dealers on top).</p>
+<p><b>How Claude checks a page (keeps tokens down):</b> at most <b>2 visual QA rounds</b> per page per run - one full check of desktop and phone against the Figma, then one re-check of only the sections it fixed. Fixes after that are checked by measuring (sizes, colours, positions), not by more screenshots; anything still open is listed in Claude's note as <i>Open after 2 QA rounds</i>. Alt text is written from small numbered thumbnail sheets of the page's photos (<code>qa/alt-sheets</code> in the project folder), not from every full-size photo.</p>
+<p>Late pages are on Home too (the clock card and the <b>Your turn</b> card). The <b>All</b> list keeps one line on top: <b>UPDATES</b> - what changed on monday since your last shift (new pages, QA comments, approvals), with <i>Show</i> / <i>Got it</i>.</p>`],
 
 ["banners","The screen","Coloured lines and pop-ups",`
 <table><tr><th>You see</th><th>Means</th></tr>
-<tr><td><b>Red bar</b> at the top</td><td>The monday update is failing, so what you see may be out of date. The tracker keeps trying every few minutes; the bar goes away when it works. Check <a href="#" data-h="s-monday">your token</a> if it stays.</td></tr>
+<tr><td><b>Soft red bar</b> at the top</td><td>The monday update is failing, so what you see may be out of date. The tracker keeps trying every few minutes; the bar goes away when it works. Check <a href="#" data-h="s-monday">your token</a> if it stays.</td></tr>
 <tr><td>Amber: "N assigned tasks on monday the tracker couldn't place"</td><td>monday gave you a task the tracker doesn't treat as a page. Open it and check on monday; <i>Got it</i> hides it.</td></tr>
 <tr><td>Amber/red Figma line</td><td>Your Figma key expires within 7 days (amber) or Figma refused it (red). Make a new key - see <a href="#" data-h="s-figma">Figma connection</a>.</td></tr>
 <tr><td>Windows / Mac pop-ups</td><td>QA revision, new page, approval, due date, page waiting more than a day to be posted, Claude run finished. Each can be turned off in Settings. They come only while the tracker is open in a browser (a background tab counts) unless you untick that.</td></tr>
 <tr><td><b>Fix it now</b> on a revision pop-up</td><td>Starts Claude on that revision (it always asks first).</td></tr></table>`],
 
 // ───────────────────────── EVERY TAB ─────────────────────────
-["dash","Every tab","Dashboard",`
-<figure><img src="/help/img/dash.webp"></figure>
-<ul><li><b>Good evening, …</b> + the date and when monday was last read.</li>
-<li><b>Do this next</b>: your next steps in order (late ones marked). <i>+N more on your turn</i> opens the list. The last line tells you when to press Start.</li>
-<li><b>Five numbers</b>: Your turn · post, Claude's turn, With QA, Overdue (or Due in 7 days when nothing is late), Approved this week. Click one to open that list.</li>
-<li><b>Due next</b> (click a page to open it), <b>Dealers with open work</b> (click a bar for the dealer), <b>QA this week</b> (points by type vs last week), <b>Claude this week</b>, and a <b>Last days</b> chart (built/fixed, QA comments, approved per day - point at a day).</li>
-<li><b>Open the work list</b> → the All list.</li></ul>`],
+["dash","Every tab","Home",`
+<figure><img src="/help/img/newhome.webp"></figure>
+<p>Home is the start of every shift: the clock card (late count + live usage and memory rings), the <b>Claude</b> card (what Claude does now and next), <b>Your turn</b> (revisions to post first, then new pages, one line per dealer), <b>QA revisions</b> and <b>Blogs to post</b>. Each card has <i>See all</i>. Every card is explained in <a href="#" data-h="newlook">The look</a>.</p>`],
 
 ["all","Every tab","All and the stages",`
 <figure><img src="/help/img/all.webp"></figure>
@@ -120,12 +137,17 @@ window.HELP=[
 ["claudeturn","Every tab","Claude's turn",`
 <figure><img src="/help/img/notstarted.webp"></figure>
 <p>Everything Claude has not started yet: revisions QA sent back, new pages (also ones with no monday status yet) and blogs that are your turn but have no folder. Use <b>Start now</b> on one page or <b>Start the queue</b> for all.</p>
+<p><b>Progress %:</b> a page Claude is building shows a green bar with its % and the step it is on (reading the brief and Figma, images, building the page, SEO fix, QA check, final mobile check, before/after, upload pack, done). The % comes from what Claude actually runs, so it works for every page building at the same time; the top bar shows it too. While the page itself is being built (the longest part) the % rises slowly with time.</p>
+<p><b>⭐ Build first (pick which dealership goes first):</b> every dealer card under <i>Revisions waiting for Claude</i> and <i>Pages not started</i> has a <b>☆ Build first</b> button. Click it and all that dealer's pages (its revisions, then its new pages) go to the top of Claude's queue. Pick several and they go in the order you clicked them (#1, #2…); a <i>Build first</i> line at the top shows the order, with ✕ to take one off and <b>Clear</b> to go back to normal (revisions first, then due date). The Now / Next card shows the same order with a ⭐. Claude takes it from the <i>next</i> page it picks, so you can change it while Start is running; the page already being built is not stopped.</p>
+<p><b>Progress % on everything Claude does:</b> page builds, revisions, city pages and blogs show the step they are on with a %. Every other Claude run (SEO audits, chat replies in Ask or Do) shows a % that grows with each step Claude takes, plus what it is doing now (reading, editing files, running a command, checking the page); it reaches 100% only when the run is done. The % shows in the top bar, on the Now card and under a chat reply that is still being written.</p>
+<p><b>Design ready, blank on monday:</b> a Final MLP assigned to you whose monday status is still blank comes here too, as soon as its <b>Page Design</b> subitem has a Figma link. The tracker counts it as <i>Assigned</i> (the monday column says <i>blank on monday · design ready</i>) and fills its brief with that Figma and the MLP Content doc. monday itself is not changed - set the status there yourself when you start posting.</p>
 <p><b>Other open monday tasks</b> (folded, at the bottom) are steps Claude does not do - Metatags, SEO Review, Mobile Check, Site Live. You do those on monday; point at a line for every step.</p>`],
 
 ["review","Every tab","With QA, Revisions and On hold",`
 <p><b>With QA</b>: pages that are <i>Waiting for Review</i> on monday. Nothing to do; a new QA comment moves a page out of here by itself.</p>
 <p><b>Revisions · Final MLP</b> and <b>Revisions · Mobile</b>: pages QA sent back on the Final MLP subitem or on the Final Mobile Check subitem. They show only when something is in them. See <a href="#" data-h="revisions">Revisions from QA</a>.</p>
-<p><b>On hold</b>: pages that are <i>On-Hold</i> on monday.</p>`],
+<p><b>On hold</b>: pages that are <i>On-Hold</i> on monday.</p>
+<p><b>On Sitemap, Site Live, Live</b>: a city page with one of these statuses on monday is finished, like Approved. It leaves the work lists and shows on the <b>Approved</b> list with <i>✓ On Sitemap</i> (or the status) next to its name. If QA sends it back, it comes back to the work lists by itself.</p>`],
 
 ["assigned","Every tab","Assigned",`
 <figure><img src="/help/img/assigned.webp"></figure>
@@ -150,6 +172,7 @@ window.HELP=[
 <p>Blogs on monday for your blog dealerships, one card per dealer, grouped by CMS platform.</p>
 <ul><li>Filters: <b>Your turn</b> (monday status For Web Posting / For SEO Review), <b>Built</b>, <b>⏸ On hold</b>, <b>All</b>. The red line lists the dealers with blogs on your turn.</li>
 <li><b>Build it</b> - Claude builds the blog from its Google Doc: folder, images (WebP), preview.html, cms.html, then the blog check. <b>Start (N)</b> on a platform group builds all of that group's waiting blogs.</li>
+<li><b>Claude working on it</b> - while Claude builds a blog, its row shows this in orange with a progress bar and the step it is on (Reading the doc → Images → Building the HTML → Blog check → Done), and its Build it button is greyed out. When it is done the tab reloads by itself.</li>
 <li>On a built blog: <b>monday</b>, <b>VS Code</b>, <b>Preview</b>, <b>Copy HTML</b> (paste into the CMS), <b>Check</b> (images load, alt text, links, bold, no H1, no placeholders), <b>Image links</b> (see <a href="#" data-h="imagelinks">Image links</a>), and links to the <b>Doc</b>, <b>Live</b> page and <b>Folder</b>.</li>
 <li><b>Login</b> next to the dealer: the CMS login from your encrypted backup. <b>Refresh</b> reads the folder and monday again.</li></ul>
 <p>Your blog dealers are listed in <code>blog_dealers.json</code> (tracker folder).</p>`],
@@ -167,9 +190,11 @@ window.HELP=[
 <p>One item at a time. The tracker reads the audit and keeps only what <b>you</b> change in the CMS.</p>
 <ol><li><b>New audit</b> (top right): paste the Google Sheets link and click <b>Start</b>. It can be a <b>Technical SEO Audit</b> (a "Suggested Action" column) or an <b>SEO handover workbook</b> (tabs like Meta &amp; H1, Page Copy, FAQs, Redirects with Status / Assigned to columns). (A private sheet is downloaded by Claude through Google Drive, which uses tokens.)</li>
 <li>Click <b>Login</b> for the CMS username and password.</li>
-<li>Do the item in the <b>Now</b> box: <b>Open page ↗</b>, follow the steps, <b>Copy</b> the text and paste it in the CMS. The 📊 link opens the spreadsheet in Excel at that item's row. If the change is inside the page content, <b>Fix the code</b> gives you the fixed content block.</li>
+<li>Do the item in the <b>Now</b> box: <b>Open page ↗</b>, follow the steps, <b>Copy</b> the text and paste it in the CMS. The 📊 link (e.g. <i>Meta &amp; H1 · row 4</i>) opens the SEO team's Google Sheet at that tab and row (Excel copy when the sheet's tab ids are not known yet). If the change is inside the page content, <b>Fix the code</b> gives you the fixed content block.</li>
 <li>Click <b>Done - next item</b>. The date goes into the spreadsheet (even while it is open in Excel) and the next item shows. <b>Skip for now</b> leaves it for later.</li>
 <li>When everything is done, click <b>Verify live pages</b>. If the site blocks the check, <b>Check N by hand</b>: each page opens and you click <b>✓ Matches</b> or <b>✗ Not yet</b>.</li></ol>
+<p><b>Updates from the Google Sheet:</b> the tracker reads each audit's Google Sheet again every 10 minutes (or <b>More › Sync now</b>). Change the sheet and the tracker follows: new or changed rows rebuild the checklist, rows marked Done in the sheet get ticked, and your ticks in the tracker stay. It only reads the sheet and never writes to it. The sheet must be shared as <b>Anyone with the link › Viewer</b>, otherwise the card shows <i>⚠ Sheet is private - can't sync</i>. <i>Synced 14:20</i> shows the last check.</p>
+<p><b>monday</b> (top right of the audit, next to Login) opens the audit on monday - the item or subitem where the SEO team posted it. Add or change it with <b>More › Add monday link</b>. <b>More › Google Sheet ↗</b> opens the SEO team's original Google Sheet (<b>Spreadsheet</b> opens the tracker's Excel copy).</p>
 <p><b>All items</b> (under the Now box) lists every item - click one to work on it, or tick/untick it there. <b>More</b> has the Worklist (every item on one page), <b>Copy vendor ticket</b> (what the website vendor must do), <b>Confirm first</b> (what to ask the dealership), the folder and <b>Remove audit</b> (takes it off the tracker - its folder moves to <code>SEO\\_removed</code>, nothing is deleted; move the folder back to bring it back). <b>How it works</b> shows the 4 steps. A red <b>need a decision</b> label means some rows fit no rule - <b>Let Claude sort them</b> (uses tokens).</p>
 <p><b>Only what you can do yourself</b>: the CMS list keeps only work you can finish in the CMS without asking anyone. Jobs the sheet says the platform template does (for example "add H1 via SRP template") go to the vendor ticket. Jobs that need a decision first (a "[REPLACE: …]" value, "if posts are intended to rank") go to Confirm first. Jobs for the content or SEO team go to Other teams. When an item still needs a check, it shows a <b>Check first</b> note (no copy given yet, or an H1 on an inventory page that may come from the template).</p>
 <p><b>Handover workbooks</b>: each page becomes one item with its new title, meta, H1, copy and FAQ block ready to copy. The sheet's <b>Assigned to</b> and <b>Status</b> decide who does each row: the website vendor (ticket), the dealership (Confirm first), another team such as SEO, marketing or Google Business Profile (listed under <b>Other teams</b> in Confirm first), or you. Rows the sheet already marks <b>Done</b> start ticked. <b>Done - next item</b> writes the date in <b>Date done</b> and sets <b>Status</b> to Done; unticking puts back what the sheet had.</p>`],
@@ -194,7 +219,8 @@ window.HELP=[
 <ul><li><b>Shift summary</b>: <b>This shift</b> or pick a date and <b>Show that shift</b>. Same list as the "summary" command. When a shift ends it is saved, copied and a pop-up tells you. Saved reports are linked by date.</li>
 <li><b>Needs you</b>: anything waiting only on you.</li>
 <li><b>Work per week</b>: MLP builds, revisions, city pages, approved, other work.</li>
-<li><b>Finished by shift</b>: every event with its time. Tick <i>show monday refresh lines</i> to see the background checks too.</li></ul>`],
+<li><b>Finished by shift</b>: every event with its time. Tick <i>show monday refresh lines</i> to see the background checks too.</li></ul>
+<div class="htip"><b>This shift</b> opens at once: the tracker gets the summary ready as soon as you open Activity (making it takes a second or two when the PC is busy with Claude).</div>`],
 
 ["dealer","Every tab","The dealer card",`
 <p>Click any <b>dealer name</b> (lists, Assigned, Blogs). The card shows the dealer's platform, fonts, colours, CTA links, CDN, every page of that dealer and their status, plus <b>Chat</b> (a chat that knows this dealer), <b>Dealer in VS Code</b>, <b>MLP folder</b> / <b>City pages</b> in VS Code, and <b>CMS</b> / <b>Credentials</b> / <b>Login</b>.</p>
@@ -203,7 +229,7 @@ window.HELP=[
 // ───────────────────────── DOING THE WORK ─────────────────────────
 ["posting","Doing the work","Posting a page, step by step",`
 <figure><img src="/help/img/postrow.webp"><figcaption>One page ready to post.</figcaption></figure>
-<ol><li><b>Preview</b> - open the page as built and look at desktop and phone. <b>QA clean</b> = Claude's automatic check passed (QA can still find things - use your eyes). <b>QA: re-check</b> = the check should run again.</li>
+<ol><li><b>Preview</b> - open the page as built and look at desktop and phone. <b>✓ Good to post</b> = Claude's automatic check passed on this exact page file with the current rules (QA can still find things - use your eyes). <b>QA: re-check</b> = the page changed since the check; it runs again by itself.</li>
 <li><b>Upload pack</b> - opens the project folder. Upload the images from <code>assets</code> (up to 8 at a time). If an image fails, delete the half-made entry first, then upload it alone. <i>Images · More files</i> (under the buttons) lists them, and you can tick each image batch as you upload it.</li>
 <li><b>Image links</b> - after uploading, puts the CMS links into the code and checks every image loads. See <a href="#" data-h="imagelinks">Image links</a>.</li>
 <li><b>Copy HTML</b> (and CSS / JS when the CMS has separate fields) - paste each into the CMS field with the same name. On a revision, changed fields have a <b>•</b>; faded ones didn't change - no need to paste them. The row says e.g. "paste HTML (Meta description, Meta title no change)".</li>
@@ -212,7 +238,7 @@ window.HELP=[
 <li>Post the monday note (<code>ready-for-review.txt</code>, or the copy button) on the subitem the row names.</li>
 <li>Press <b>Mark as posted</b>, then set the status to <b>Waiting for Review</b> on monday. (<b>Undo posted</b> if you clicked by mistake.)</li></ol>
 <div class="hwarn"><b>Mark as posted</b> is only a tick in the tracker. Always post your "ready for review" update on monday - a QA comment after your update is how the tracker knows it's a new revision.</div>
-<p>View code, Image links, Chat and Login open one side panel with tabs - click another tab to switch. Esc closes it.</p>`],
+<p>A copy button for a file with no change (greyed, e.g. Meta tags) sits under <i>More files</i>. The CMS login is the <b>Login</b> button next to the dealer name. View code, Image links, Chat and Login open one side panel with tabs - click another tab to switch. Esc closes it.</p>`],
 
 ["imagelinks","Doing the work","Image links (copy all at once)",`
 <p>After you upload a page's (or blog's) images, <b>Image links</b> puts the CMS links into the code and checks every image loads. Free - no Claude.</p>
@@ -243,6 +269,7 @@ window.HELP=[
 ["runs","Doing the work","Starting and stopping Claude",`
 <table><tr><th>Button</th><th>What it does</th></tr>
 <tr><td><b>Start</b> (top bar) / <b>Start the queue</b></td><td>Claude works the queue in the background, <b>one page per run</b>: revisions first, then new pages. After each page it checks monday (a new revision goes next) and starts the next by itself, until the queue is empty. City pages of one dealer go together (sample first). Empty queue = Claude isn't started.</td></tr>
+<tr><td><b>Normal / ⚡ Rush</b></td><td>The switch next to <b>Start</b> in the top bar. <b>Normal</b> builds every new page to the full standard. <b>Rush</b> is for pages needed fast: same Figma copy, layout, mobile rules, SEO fix and QA sweep, but <b>no image upscaling</b> (Figma images are used as they are), <b>no before/after screenshots</b>, and the final mobile check is re-run only once - anything left is written in the note as <i>Rush: check by hand</i>. Claude's note starts with <i>Rush mode</i> and lists the images that were not upscaled. The switch counts for the <b>next</b> page Claude starts; a page already building keeps its mode.</td></tr><tr><td><b>Revisions first / New first</b></td><td>The switch next to <b>1 by 1 / Many</b> in the top bar picks what Claude's queue does first. <b>Revisions first</b> (the normal order) does the revisions QA sent back, then the new pages. <b>New first</b> builds the new pages (creating MLPs) first, then the revisions. Each group still goes by due date, and <a href="#" data-h="claudeturn">⭐ Build first</a> dealers still go on top of either order. The Now / Next card shows the same order. A page already running is not stopped; the switch counts from the <b>next</b> page the queue starts.</td></tr><tr><td><b>New pages side by side</b></td><td>While the queue runs, up to two extra Claude runs build the next <b>new pages</b> at the same time (revisions, city pages and blogs stay one at a time). The top bar shows them as <i>+2: page, page · RAM %</i>. An extra run only starts when the PC's RAM is under 75%, and it <b>pauses by itself</b> when RAM reaches 90% (<i>⏸ 2nd page paused</i>), then carries on when RAM is lower - the main run never pauses. <b>Stop</b> ends both. Pick <b>1 by 1</b> or <b>Many</b> with the switch next to <b>Start</b> in the top bar; how many <i>Many</i> means (2 or 3) and the RAM % are in <b>Settings › Auto-update and pop-ups</b>. <b>Claude usage:</b> just under the stop % in Settings, every build (main ones too) is <b>paused, not stopped</b>, and goes on by itself when Claude's limit resets - the top bar says <i>⏸ All builds paused</i>.</td></tr>
 <tr><td><b>Start now</b> (green, on a page)</td><td>Builds just that page, then stops.</td></tr>
 <tr><td><b>Fix it now</b> (red, on a revision)</td><td>Fixes just that revision: every QA point, QA check, Final mobile check, before/after images, upload pack and note.</td></tr>
 <tr><td><b>Finish it</b></td><td>The run stopped before the end. Claude finishes from the files already there (no rebuild): checks, upload pack, note.</td></tr>
@@ -257,6 +284,10 @@ window.HELP=[
 ["revisions","Doing the work","Revisions from QA",`
 <ul><li>A new QA comment on monday (after your last update) gives a pop-up and puts the page in <b>Revisions · Final MLP</b> or <b>Revisions · Mobile</b>, depending on the subitem.</li>
 <li>QA comments that tag someone else (SEO, content team) are not revisions - the tracker skips them.</li>
+<li><b>Comments on other subitems count too.</b> When a page is sent back (Needs Revision), the tracker also reads Compliance Approval, SEO Review, Metatags &amp; Metadata, Page Design and the rest, whoever they are assigned to. The page then shows <b>QA comment on Compliance Approval ↗</b> (click it to open that subitem), and the post card says to post there too. Short notes like an application number are ignored.</li>
+<li><b>📍 Your step: put on site map</b>: when a QA comment asks only for the site map (for example <i>"please put this on site map"</i> on a live city page) and nothing on the page itself, it is <b>your CMS step</b>, not a revision. Claude does not run for it. The page shows <i>📍 Your step: put on site map</i> with the live link; add the page to the dealer's site map in the CMS, then set monday (for example <i>On Sitemap</i>). The line goes away by itself when monday moves on. A comment that also asks for a change on the page (fix, change, H2, image...) is still a normal revision.</li>
+<li><b>Claude checked it - CMS step only, nothing to upload</b>: in History, when Claude finished a request that needed no page files. Nothing to upload or paste.</li>
+<li><b>⚠ No comment found - check monday</b>: monday says Needs Revision, but nobody wrote anything after your last post on any subitem. Nothing to fix yet - ask whoever changed the status.</li>
 <li>The page panel shows QA's points as a numbered checklist with their screenshots.</li>
 <li><b>Fix it now</b> (or Start): Claude fixes every point, runs the QA check and the Final mobile check, makes before/after images and rebuilds the upload pack.</li>
 <li>Claude's notes say <b>Revision #N done</b>, what changed, which CMS fields to paste ("CMS: paste CSS (HTML, JS no change)") and <b>Lessons saved</b>.</li>
@@ -267,7 +298,7 @@ window.HELP=[
 <figure><img src="/help/img/chat.webp"></figure>
 <ul><li><b>Ask Claude</b> (top bar): the tracker-wide chat. Ask about any page, dealer, blog or SEO audit - e.g. "Which pages are late?", "What did QA ask for on the Corsair?".</li>
 <li><b>Chat</b> on a page row, the page panel or a dealer card: the chat already knows that page - status, QA's newest comment, Claude's notes.</li>
-<li><b>Ask</b> = read-only; works while a Start run is going. <b>Do</b> = Claude may change that page's files, then runs the page checks and rebuilds the upload pack (like a Fix run). Do waits for a running Start/Fix, and Start waits for a running Do.</li>
+<li><b>Ask</b> = read-only; works while a Start run is going. <b>Do</b> = Claude may change that page's files, then runs the page checks and rebuilds the upload pack (like a Fix run). Do works while Claude builds <b>another</b> page. If Claude is working on <b>this</b> page, send your message anyway: it is kept, the chat says <b>Starts after the run on this page</b>, and it starts by itself when that run ends (Stop cancels it). The Start queue waits for a running Do before its next page.</li>
 <li>Follow-ups continue the same conversation. Old chats are in the list at the top (<b>+ New chat</b>, 🗑 to delete). Paste a screenshot with <kbd>Ctrl+V</kbd>. <kbd>Enter</kbd> sends, <kbd>Shift+Enter</kbd> new line.</li>
 <li>Each reply shows the steps Claude took and the tokens used. Claude never changes monday, contacts anyone or posts anything. It never sees your CMS passwords.</li></ul>`],
 
@@ -316,8 +347,11 @@ window.HELP=[
 <h4>Tags on a row</h4>
 <table><tr><td><b>NEW</b></td><td>A new page (not a revision).</td></tr>
 <tr><td><b>REVISION #N</b></td><td>The Nth QA revision.</td></tr>
-<tr><td><b>QA clean</b></td><td>The automatic QA check passed.</td></tr>
+<tr><td><b>✓ Good to post</b></td><td>The automatic QA check passed on this exact page file with the current rules. Also shown on the post card. The check Claude runs while building counts too.</td></tr>
+<tr><td><b>QA clean · older rules</b> (grey)</td><td>The page passed and hasn't changed, but the QA rules were updated since. It re-checks by itself when no Claude run is going.</td></tr>
+<tr><td><b>QA: N FIX</b></td><td>The check found N problems - hover to see them.</td></tr>
 <tr><td><b>QA: re-check</b></td><td>The page changed since the check - it runs again by itself.</td></tr>
+<tr><td><b>QA not run</b></td><td>No check saved for this page yet.</td></tr>
 <tr><td><b>waiting N days</b></td><td>Ready but not posted for N days.</td></tr>
 <tr><td><b>N days late</b> / <b>today</b></td><td>Due date passed / due today.</td></tr>
 <tr><td><b>City page</b></td><td>A city page (under "City Pages" on monday).</td></tr></table>`],

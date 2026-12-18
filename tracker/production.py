@@ -412,6 +412,10 @@ def intake(updates_file, dealer, mlp):
     for it in data.get("items", []):
         ups += it.get("updates") or []
     brief = parse_brief(ups)
+    design = data.get("design") or {}          # design-ready pages (2026-12-16): Figma / content doc from the subitem links
+    for k in ("figma", "content_doc"):
+        if design.get(k) and not brief.get(k):
+            brief[k] = design[k]
     folder = MLP_ROOT / dealer / f"{mlp}, {dealer}"
     folder.mkdir(parents=True, exist_ok=True)
     base = dealer_base(dealer)

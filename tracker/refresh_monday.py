@@ -97,6 +97,33 @@ def link_url(text):
     return text
 
 
+def design_ready(recs):
+    """User, 2026-12-16: "everything that is assigned to me that already has a design put them on the claude turn".
+    A Final MLP assigned to the owner with a BLANK monday status counts as Assigned when its parent's Page Design
+    subitem already holds a Figma link. monday itself is not changed (read-only); the row is marked design_ready."""
+    blank = [r for r in recs if r["type"] == "MLP" and not r["status"]]
+    found = 0
+    for part in chunks(blank, 50):
+        d = gql('query($ids:[ID!]) { items(ids:$ids) { id subitems { id name column_values(ids:["status","link_mkypndq6"]) { id text } } } }',
+                {"ids": [str(r["item_id"]) for r in part]})
+        subs = {int(it["id"]): it.get("subitems") or [] for it in d.get("items") or []}
+        for r in part:
+            figma = doc = pd_status = pd_id = None
+            for s in subs.get(r["item_id"], []):
+                cv = {c["id"]: c.get("text") or "" for c in s.get("column_values") or []}
+                url = link_url(cv.get("link_mkypndq6"))
+                name = (s.get("name") or "").strip().lower()
+                if name == "page design" and "figma.com" in (url or ""):
+                    figma, pd_status, pd_id = url, cv.get("status") or "", int(s["id"])
+                elif name == "mlp content" and url and "google.com" in url:
+                    doc = url
+            if figma:
+                r["status"] = "Assigned"
+                r["design_ready"] = {"figma": figma, "content_doc": doc, "page_design_status": pd_status, "page_design_id": pd_id}
+                found += 1
+    return found
+
+
 # ---------------------------------------------------------------- steps 1 + 2
 def signature():
     """Cheap change check for auto-update (user, 2026-11-13: "update if it was updated on monday").
@@ -219,6 +246,7 @@ def to_record(it):
     return rec
 
 
+LIVE_DONE = ("On Sitemap", "Site Live", "Live")   # finished statuses of a page besides Approved (2026-12-18)
 SIDE_TASKS = ("final mlp", "final mobile check", "metatags & metadata", "seo review", "site live")
 
 
@@ -337,7 +365,7 @@ UPD = '''updates(limit:15) { id created_at creator { id name } text_body assets 
 def parent_updates(parent_ids):
     items = []
     for ids in chunks(sorted(set(parent_ids)), 10):
-        d = gql('query($ids:[ID!]) { items(ids:$ids) { id subitems { id name column_values(ids:["status","person"]) { id text } %s } } }' % UPD,
+        d = gql('query($ids:[ID!]) { items(ids:$ids) { id subitems { id name board { id } column_values(ids:["status","person"]) { id text } %s } } }' % UPD,
                 {"ids": [str(i) for i in ids]})
         items += d["items"]
     return {"items": items}
@@ -414,6 +442,9 @@ def main():
             cv = {c["id"]: c.get("text") or "" for c in it.get("column_values") or []}
             fmc[int(it["parent_item"]["id"])] = {"status": cv.get("status") or "", "id": int(it["id"])}
     print(f"  {len(boards)} dealer boards read, {len(recs)} Final MLP / city page subitems of {owner}")
+    n_ready = design_ready(recs)
+    if n_ready:
+        print(f"  {n_ready} Final MLP with a blank monday status but a Figma design - counted as Assigned (Claude's turn)")
     save_assigned(raw)
     save_unplaced(raw)
     unassigned_mlps(DEALER_BOARDS)
@@ -432,12 +463,18 @@ def main():
         f = mobile_open(r)
         if f:
             r.update({"status": f["status"], "mobile_only": True, "final_mlp_status": "Approved", "fmc_subitem_id": f["id"]})
-    items = [r for r in recs if r["status"] != "Approved"]
+    # finished like Approved (user, 2026-12-18): a city page set to On Sitemap / Site Live / Live on monday is done - it
+    # leaves the work lists (it fell into On hold) and goes on the Approved list with that status. Folder clean-up still
+    # waits for a real "Approved" (project_folders.json keeps the monday status).
+    done = lambda r: r["status"] == "Approved" or r["status"] in LIVE_DONE
+    items = [r for r in recs if not done(r)]
     approved = []
     for r in recs:
-        if r["status"] != "Approved":
+        if not done(r):
             continue
         a = {k: r[k] for k in ("dealer", "mlp", "subitem_id", "item_id", "board_id", "assigned", "due", "live_url")}
+        if r["status"] != "Approved":
+            a["done_as"] = r["status"]
         prev = old_appr.get(r["subitem_id"])
         a["first_seen_approved"] = (prev or {}).get("first_seen_approved") or date.today().isoformat()
         a["approved_before_tracking"] = (prev or {}).get("approved_before_tracking", r["subitem_id"] not in old_items)
@@ -484,10 +521,16 @@ def main():
         print(f"  ! CMS logins backup skipped ({type(e).__name__})")
 
     # intake for new Assigned MLPs
-    for i in added:
-        if i["type"] == "MLP" and i["status"] == "Assigned":
+    added_ids = {i["subitem_id"] for i in added}
+    for i in items:
+        dr = i.get("design_ready")
+        has_brief = (Path(settings.get("mlp_root") or "") / i["dealer"] / f"{i['mlp']}, {i['dealer']}" / "brief.json").exists() if dr else True
+        if i["type"] == "MLP" and i["status"] == "Assigned" and (i["subitem_id"] in added_ids or (dr and not has_brief)):
+            ids = [str(i["subitem_id"])] + ([str(dr["page_design_id"]), str(i["item_id"])] if dr else [])
             d = gql('query($ids:[ID!]) { items(ids:$ids) { updates(limit:30) { id created_at creator { name } text_body body } } }',
-                    {"ids": [str(i["subitem_id"])]})
+                    {"ids": ids})
+            if dr:      # the brief may sit on Page Design / the parent; the Figma + content doc come from the subitem links
+                d["design"] = {"figma": dr["figma"], "content_doc": dr["content_doc"]}
             f = HERE / "_intake_query.json"
             json.dump(d, open(f, "w", encoding="utf-8"), ensure_ascii=False)
             code, out = run(HERE / "production.py", "intake", f, i["dealer"], i["mlp"])

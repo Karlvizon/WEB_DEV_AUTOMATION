@@ -21,6 +21,9 @@ The only input is the audit spreadsheet (Google Sheets link). Everything else co
     python -I seo_audit.py tick <folder> <n> [--undo]   item n done in the CMS: date into Implementation Date
     python -I seo_audit.py verify <folder> [n ...]      check the live pages for the CMS items
     python -I seo_audit.py list [--root DIR]    every audit, for the tracker
+    python -I seo_audit.py sync <folder>        re-read the Google Sheet (public), rebuild if it changed
+    python -I seo_audit.py meta <folder> [--gids '{"<tab>": <sheetId>}'] [--monday <monday link>]
+                                    Google Sheet tab ids (row links open the sheet) and the monday link of the audit
 Each command prints one JSON line last.
 """
 import base64
@@ -1196,6 +1199,9 @@ def build(folder):
           "done": new_done, "verify": {str(t["n"]): (old.get("verify") or {})[str(on)] for t in tasks
                                         for on in [by_page.get(t["page"].rstrip("/").lower() + "|" + t["title"])]
                                         if on is not None and str(on) in (old.get("verify") or {})}}
+    for k in ("monday", "gids", "sync", "handmade"):   # set outside build (monday link, sheet tab ids, sheet sync) - keep them (2026-12-17)
+        if k in old and k not in st:
+            st[k] = old[k]
     write_json(folder / STATE, st)
     # full steps + paste-ready copy per item, for "Fix the code" (seo_codefix.py, 2026-12-10)
     write_json(folder / "tasks.json", [{k: t.get(k) for k in ("n", "title", "page", "kind", "steps", "snippets", "checks", "notes", "rows")}
@@ -1607,6 +1613,88 @@ def place(data, link, name, root):
     return build(folder)
 
 
+def sheet_tabs(sid):
+    """{tab title: gid} from a public sheet's htmlview page, or {} (2026-12-17)."""
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(f"https://docs.google.com/spreadsheets/d/{sid}/htmlview",
+                                                          headers={"User-Agent": UA}), timeout=30)
+        t = r.read().decode("utf-8", "replace")
+    except Exception:
+        return {}
+    out = {}
+    for name, gid in re.findall(r'name:\s*"((?:[^"\\]|\\.)*)"[^{}]*?gid=(\d+)', t):
+        try:
+            name = json.loads('"' + name + '"')
+        except ValueError:
+            pass
+        out.setdefault(html.unescape(name), int(gid))
+    return out
+
+
+def sync(folder):
+    """Re-read the audit's Google Sheet (user, 2026-12-17: "Once I updated the google sheet make sure the tracker will also
+    be updated"). The sheet is the source, read only: a changed sheet replaces the original copy and the audit is rebuilt -
+    tracker ticks stay (build() carries them over) and rows marked Done in the sheet get ticked. Public sheets only."""
+    folder = Path(folder)
+    st = read_json(folder / STATE, {})
+    sid = sheet_id(st.get("link") or "")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    if not sid:
+        return {"ok": False, "error": "this audit has no Google Sheets link"}
+    if st.get("handmade"):
+        return {"ok": False, "error": "this audit's files were made by hand - not synced"}
+
+    def keep(**k):   # record the result of this sync in the state
+        s = read_json(folder / STATE, {})
+        s["sync"] = dict(s.get("sync") or {}, at=now, **k)
+        write_json(folder / STATE, s)
+        return s["sync"]
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(f"https://docs.google.com/spreadsheets/d/{sid}/export?format=xlsx",
+                                                          headers={"User-Agent": UA}), timeout=60)
+        data = r.read()
+    except Exception:
+        data = b""
+    if not data.startswith(b"PK"):
+        keep(state="private")
+        return {"ok": False, "private": True, "error": "the Google Sheet is private - set it to 'Anyone with the link can view'"}
+    if not st.get("gids"):
+        g = sheet_tabs(sid)
+        if g:
+            s = read_json(folder / STATE, {})
+            s["gids"] = g
+            write_json(folder / STATE, s)
+    cur = folder / (st.get("original") or "")
+    if st.get("original") and cur.is_file() and cur.read_bytes() == data:
+        keep(state="same")
+        return {"ok": True, "changed": False}
+    # Google adds a fresh timestamp inside every export, so compare the cell values, not the bytes
+    tmp = folder / "_sync.xlsx"
+    tmp.write_bytes(data)
+    try:
+        same = cur.is_file() and load_audit(tmp) == load_audit(cur)
+    except Exception:
+        same = False
+    if same:
+        tmp.unlink(missing_ok=True)
+        keep(state="same")
+        return {"ok": True, "changed": False}
+    name = st.get("original") or "SEO audit (original).xlsx"
+    if cur.is_file():
+        os.replace(cur, cur.with_name(cur.stem.replace(" (original)", "") + f" (original, replaced {datetime.now():%Y%m%d-%H%M%S}).xlsx"))
+    os.replace(tmp, folder / name)
+    for old in sorted(folder.glob("* (original, replaced *).xlsx"), key=lambda p: p.stat().st_mtime)[:-3]:
+        old.unlink(missing_ok=True)   # keep the 3 newest replaced copies
+    before = len((st.get("done") or {}))
+    r = build(folder)
+    if not r.get("ok"):
+        keep(state="error", msg=str(r.get("error"))[:200])
+        return r
+    after = len(read_json(folder / STATE, {}).get("done") or {})
+    keep(state="updated", changed_at=now)
+    return {"ok": True, "changed": True, "tasks": r.get("tasks"), "newly_done": max(0, after - before)}
+
+
 def fetch(link, root):
     sid = sheet_id(link)
     if not sid:
@@ -1672,7 +1760,7 @@ def list_audits(root):
         wl = worklist_items(folder)
         res.append({"folder": str(folder), "name": folder.name, "client": st.get("client"), "site": st.get("site"),
                     "platform": st.get("platform"), "vendor": st.get("vendor"), "crawl_date": st.get("crawl_date"),
-                    "created": st.get("created"), "built": st.get("built"), "link": st.get("link"),
+                    "created": st.get("created"), "built": st.get("built"), "link": st.get("link"), "monday": st.get("monday"), "gids": st.get("gids") or {}, "sync": st.get("sync") or {},
                     "counts": st.get("counts"), "labels": st.get("labels"), "review": len(st.get("review") or []),
                     "done": st.get("done") or {}, "verify": v,
                     "tasks": [{"n": t["n"], "title": t["title"], "page": t["page"], "kind": t["kind"], "rows": len(t["rows"]), "rowlist": t["rows"],
@@ -1686,6 +1774,24 @@ def list_audits(root):
                               if f and (folder / f).exists()}})
     res.sort(key=lambda a: a.get("created") or "", reverse=True)
     return {"ok": True, "root": str(root), "audits": res}
+
+
+def set_meta(folder, gids=None, monday=None):
+    """Save the Google Sheet tab ids ({tab title: sheetId}) and/or the monday link of an audit (2026-12-17)."""
+    folder = Path(folder)
+    st_p = folder / STATE
+    if not st_p.is_file():
+        return {"ok": False, "error": "no audit in that folder"}
+    st = read_json(st_p, {})
+    if gids:
+        g = json.loads(gids) if isinstance(gids, str) else gids
+        st["gids"] = {str(k): int(v) for k, v in g.items()}
+    if monday:
+        if not re.match(r"^https://[a-z0-9-]+\.monday\.com/", monday):
+            return {"ok": False, "error": "not a monday.com link"}
+        st["monday"] = monday
+    write_json(st_p, st)
+    return {"ok": True, "gids": len(st.get("gids") or {}), "monday": st.get("monday")}
 
 
 def main(argv):
@@ -1719,6 +1825,10 @@ def main(argv):
         r = verify(args[0], [int(x) for x in args[1:] if x.isdigit()] or None)
     elif cmd == "list":
         r = list_audits(root)
+    elif cmd == "sync":
+        r = sync(args[0])
+    elif cmd == "meta":
+        r = set_meta(args[0], opt("--gids") or None, opt("--monday") or None)
     else:
         print(__doc__)
         return 1

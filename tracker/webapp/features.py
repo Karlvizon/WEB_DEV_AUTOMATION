@@ -601,7 +601,16 @@ def start_claude(cmd, log_path, job):
     stream = Path(str(log_path)[:-4] + ".stream.jsonl" if str(log_path).endswith(".log") else str(log_path) + ".stream.jsonl")
     full = cmd + ["--output-format", "stream-json", "--verbose"]
     with open(stream, "ab") as out:
-        kw = dict(cwd=str(HERE), stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **plat.group_kwargs())
+        env = dict(os.environ)
+        try:   # Rush mode (2026-12-16): tools/prep_images.py skips the upscaler when MLP_RUSH is set
+            import settings as _st
+            if _st.get("build_mode") == "rush":
+                env["MLP_RUSH"] = "1"
+            else:
+                env.pop("MLP_RUSH", None)
+        except Exception:
+            pass
+        kw = dict(cwd=str(HERE), stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, **plat.group_kwargs())
         try:
             p = subprocess.Popen(full, creationflags=NOWIN | (BREAKAWAY if plat.IS_WIN else 0), **kw)
         except OSError:   # the job object does not allow breakaway: start it the normal way (still a file, still survives)
@@ -1456,17 +1465,46 @@ def _fresh(r, folder):
             and (r.get("phone") or not needs_phone_check(folder)))
 
 
+def _project_sweep(folder):
+    """The result qa_sweep.js saved in <project>/qa/qa-sweep.json (any run: Claude's build, the tracker, by hand)."""
+    try:
+        r = json.loads((Path(folder) / "qa" / "qa-sweep.json").read_text(encoding="utf-8"))
+        return r if isinstance(r, dict) and r.get("mtime") else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def last_qa(res, folder):
+    """The newest QA result for the page: the tracker's own record or the project's qa-sweep.json (user, 2026-12-18:
+    "I thought its already got qa when being built"). A project result for the page as it is now wins over an older
+    tracker record; the tracker record keeps the Final mobile check part (phone) when both are for the same file."""
+    r, p = (res.get(str(folder)) if folder else None), (_project_sweep(folder) if folder else None)
+    if not p:
+        return r
+    if not r:
+        return p
+    m = _pmtime(folder)
+    if p.get("mtime") == m and (r.get("mtime") != m or str(p.get("at") or "") > str(r.get("at") or "")):
+        return p if r.get("mtime") != m else {**p, "phone": r.get("phone"),
+                                               "fixes": (p.get("fixes") or []) + [x for x in (r.get("fixes") or []) if x.startswith("Phone: ")]}
+    return r
+
+
 def qa_summary(items):
-    """Per page: the last QA sweep result, and whether the page changed since (improvement #4, 2026-11-13)."""
+    """Per page: the last QA sweep result, and whether the page changed since (improvement #4, 2026-11-13).
+    page_same: the page file is the one that was checked. Only the rules are newer (fresh False, page_same True) =
+    the old result still shows, greyed, while the auto QA re-checks it (user, 2026-12-18: one allowed word added to
+    the rules made 23 pages say "QA: re-check")."""
     res, out = read_json(QA_RES, {}), {}
     for i in items:
         f = i.get("folder")
-        r = res.get(str(f)) if f else None
+        r = last_qa(res, f)
         if not r:
             continue
         fresh = _fresh(r, f)
+        same = r.get("mtime") == _pmtime(f) and (r.get("phone") or not needs_phone_check(f))
         out[str(i["subitem_id"])] = {"n": len(r.get("fixes") or []), "checked": r.get("checked"), "at": r.get("at"),
-                                     "fresh": fresh, "fixes": (r.get("fixes") or [])[:8]}
+                                     "fresh": fresh, "page_same": same, "fixes": (r.get("fixes") or [])[:8]}
     return out
 
 
@@ -1701,7 +1739,7 @@ def auto_qa_loop(state_file, claude_running):
                 m = _pmtime(f)
                 if not m or time.time() - m < 120:
                     continue
-                if _fresh(res.get(str(f)), f):
+                if _fresh(last_qa(res, f), f):
                     continue
                 AUTOQA.update(sid=i["subitem_id"], page=f"{i.get('dealer')} - {i.get('mlp')}")
                 try:
@@ -1746,7 +1784,7 @@ def precheck(folder, use_cache=False, wait=False):
     """Run the QA sweep (qa_sweep.js) on the project before you mark it posted. One at a time (one Edge).
     use_cache: reuse the saved result when preview.html has not changed since (bulk 'mark as posted')."""
     if folder and use_cache:
-        r = read_json(QA_RES, {}).get(str(folder))
+        r = last_qa(read_json(QA_RES, {}), folder)
         if _fresh(r, folder):
             return {"ok": True, "fixes": r.get("fixes") or [], "checked": r.get("checked"), "cached": r.get("at")}
     if not folder or not (Path(folder) / "preview.html").exists():

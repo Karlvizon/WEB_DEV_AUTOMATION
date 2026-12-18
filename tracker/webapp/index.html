@@ -115,7 +115,7 @@ header .meta{font-size:11.5px;opacity:.7}
 @keyframes pulse{50%{opacity:.25}}
 .ctl button{padding:8px 16px;border-radius:9px;font-size:13px;display:inline-flex;align-items:center;gap:7px;transition:transform .1s,filter .15s}
 .ctl button:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
-.b-start{background:#1F9D55}.b-stop{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.bwork{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#E8590C;margin-right:6px}.bstat:empty{display:none}.bstat{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:6px}.mtog{display:inline-flex;border-radius:999px;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3);padding:2px;margin-right:6px;white-space:nowrap;flex:none}.mtog button{all:unset;cursor:pointer;font-size:12px;font-weight:600;padding:5px 11px;border-radius:999px;color:rgba(255,255,255,.8)}.mtog button:hover{color:#fff}.mtog button.on{background:#fff;color:#1b2a3a}.mtog button.on.rush{background:#E8590C;color:#fff}.b-start{background:#1F9D55}.b-stop{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
 .b-stop:hover{background:#C0262D!important}
 .b-ask{background:#6941C6}
 #chatp .cm{max-width:88%;padding:8px 11px;border-radius:12px;margin:6px 0;line-height:1.5;word-wrap:break-word}
@@ -388,7 +388,7 @@ html[data-theme="dark"] input.num:hover,html[data-theme="dark"] input.num:focus,
 
 /* ===== improvements 2026-11-13 ("Let do all the improvement") ===== */
 .qab{display:inline-block;margin-top:5px;font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 8px;cursor:help;white-space:nowrap}
-.qab.ok{background:#ECFDF3;color:#027A48}.qab.fix{background:#FEF3F2;color:#B42318}.qab.stale{background:#FEF0C7;color:#B54708}.qab.none{background:#F2F4F7;color:#667085}
+.qab.ok{background:#ECFDF3;color:#027A48}.qab.good{background:#D1FADF;color:#05603A;border:1px solid #6CE9A6}.qab.old{opacity:.6}.qab.fix{background:#FEF3F2;color:#B42318}.qab.stale{background:#FEF0C7;color:#B54708}.qab.none{background:#F2F4F7;color:#667085}
 .bulk{border:1px solid #B2DDFF;background:#EFF8FF;color:#175CD3;font-size:11px;font-weight:800;padding:3px 10px;border-radius:999px;cursor:pointer;margin-left:8px;vertical-align:1px}
 .bulk:hover{background:#175CD3;color:#fff}
 .tabtools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
@@ -558,6 +558,8 @@ html[data-theme="dark"] .ctag{background:#1F2937;color:#D0D5DD}
 .brow .mbtn{font-size:12px;padding:3px 9px;border-radius:7px;border:1px solid #FFCB00;background:#FFF8DB;color:#1F2937;text-decoration:none;font-weight:600}
 .brow .mbtn:hover{background:#FFEFA8}.bst{font-weight:600;color:var(--ink)}
 .bcard h3 .mlink{font-size:11px;font-weight:600;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.bcard h3 .bfirst{font-size:11px;font-weight:600;color:var(--muted);background:none;border:1px solid var(--line);border-radius:6px;padding:1px 7px;cursor:pointer}.bcard h3 .bfirst:hover{color:var(--ink);border-color:var(--muted)}.bcard h3 .bfirst.on{color:#B54708;background:#FEF0C7;border-color:#F5C26B}.bcard.isfirst{box-shadow:0 0 0 2px #F5C26B}
+.firstbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;font-size:13px}.firstbar .fd{background:#FEF0C7;color:#B54708;border-radius:999px;padding:2px 4px 2px 10px;font-weight:600}.firstbar .fd button{border:0;background:none;color:inherit;cursor:pointer;font-size:13px;padding:0 4px}
 .bcard h3 .mlink:hover{color:var(--ink);border-color:var(--muted)}.bnone a{color:inherit;text-decoration:none}.bnone a:hover b{text-decoration:underline}
 .bgstart{margin-left:6px;font:700 11px/1 inherit;text-transform:none;letter-spacing:0;padding:5px 10px;border-radius:6px;border:0;background:#16a34a;color:#fff;cursor:pointer}.bgstart:disabled{opacity:.45;cursor:default}.bgstart.on{background:var(--line);color:var(--ink);cursor:default}.bgnone{margin-left:6px;font-size:11px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)}
 .bnoauto{margin-left:6px;font-size:10.5px;font-weight:700;text-transform:none;letter-spacing:0;color:#b45309;background:#fef3c7;border-radius:6px;padding:3px 8px}
@@ -835,7 +837,12 @@ html[data-theme="dark"] #tabs input{background:#111827 url("data:image/svg+xml,%
 .pptab{border:1px solid transparent;border-bottom:none;background:transparent;color:inherit;padding:7px 16px;border-radius:8px 8px 0 0;font:inherit;font-weight:600;cursor:pointer;margin-bottom:-1px;opacity:.75}.pptab:hover{opacity:1}#ppbody button[onclick="vcClose()"],#ppbody button[onclick="ddcClose()"],#ppbody button[onclick="chatClose()"],#ppbody button[onclick="credClose()"]{display:none}.pptab.on{border-color:var(--line);background:var(--card,#fff);color:#6941C6;opacity:1}
 /* buttons never spill or break (user, 2026-12-10: "I dont want some buttons overlap or go outside of their place") */
 .bm{flex-wrap:wrap;row-gap:5px}.bm>*{white-space:nowrap;flex:none}
-.bcard h3{flex-wrap:nowrap;align-items:center}.bcard h3>*{white-space:nowrap;flex:none}
+.bcard h3{flex-wrap:wrap;align-items:center;row-gap:6px}.bcard h3>*{white-space:nowrap;flex:none}
+/* 2026-12-15 (user: CMS / Credentials / Login ran into the next card): the dealer name may wrap, the button group wraps under it, nothing spills */
+.bcard h3 .dlink{white-space:normal;flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
+.pctrow{margin-top:6px;display:flex;align-items:center;gap:8px}.pctb{flex:1;max-width:260px;height:8px;border-radius:99px;background:var(--line);overflow:hidden}.pctb i{display:block;height:100%;background:#16B364;border-radius:99px;transition:width .6s}.pctn{font-size:12px}
+.dbtns{flex-wrap:wrap;white-space:normal;max-width:100%;row-gap:5px}.dbtns>*{white-space:nowrap;flex:none}
+.bcard h3 .dbtns{margin-left:0}.bcard{min-width:0}.seoc .sh>div{min-width:0;overflow-wrap:anywhere}.seoc .sh .btns{flex-wrap:wrap}
 .bcard{min-width:0}.cps{flex-wrap:wrap}.cps>*{white-space:nowrap}
 .bmeta>*{white-space:nowrap}
 .lkb{font-size:11px;font-weight:600;border:1px solid var(--line);border-radius:6px;padding:0 6px;color:var(--muted);white-space:nowrap}.lkb.ok{color:#067647;border-color:#ABEFC6;background:#ECFDF3}.lkb.bad{color:#B42318;border-color:#FECDCA;background:#FEF3F2}
@@ -868,17 +875,20 @@ html[data-theme="dark"] #tabs input{background:#111827 url("data:image/svg+xml,%
 .hlp .hhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 @media(max-width:900px){.hlp{grid-template-columns:1fr}.hlp .htoc{position:static;max-height:none}.hlp .hsec figure.hside{float:none;margin:8px 0}}
 </style>
+<link rel="stylesheet" href="/glass/glass.css">
+<script>document.documentElement.classList.add("glass");document.documentElement.dataset.theme="dark";try{localStorage.removeItem("mlpLook")}catch(e){}</script>
 </head>
 <body>
+<div id="gsky" aria-hidden="true"></div><div id="gmtn" aria-hidden="true"><svg viewBox="0 0 1440 420" preserveAspectRatio="none"><defs><linearGradient id="gm1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A2C5C" stop-opacity=".55"/><stop offset="1" stop-color="#1A1430" stop-opacity=".9"/></linearGradient><linearGradient id="gm2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#241B3E"/><stop offset="1" stop-color="#110D20"/></linearGradient><linearGradient id="gm3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#140F24"/><stop offset="1" stop-color="#08060F"/></linearGradient></defs><path d="M0 220 L120 150 L210 190 L330 90 L450 170 L560 120 L690 200 L800 110 L930 180 L1050 70 L1170 160 L1290 110 L1440 180 L1440 420 L0 420Z" fill="url(#gm1)"/><path d="M0 290 L140 220 L260 270 L380 200 L520 280 L640 230 L760 300 L900 210 L1030 280 L1160 220 L1300 290 L1440 240 L1440 420 L0 420Z" fill="url(#gm2)"/><path d="M0 360 L180 310 L340 350 L520 300 L700 360 L880 320 L1060 370 L1240 320 L1440 360 L1440 420 L0 420Z" fill="url(#gm3)"/></svg></div>
 <div id="boot"><div class="bootcard"><span class="bootlogo">WD</span><div class="bootspin"></div><div id="boottxt">Loading the tracker…</div></div></div>
 <div id="actbar"></div>
 <div id="refpill"><span class="spin"></span>Refreshing from monday…</div>
 <header>
-  <h1><span class="logo">WD</span>Web Dev Tracker</h1><span id="me" class="me"></span>
+  <h1><span class="logo">WD</span>Web Dev Tracker</h1><nav id="gdock" class="gl" aria-label="Main"></nav><span id="me" class="me"></span>
   <span id="auto" class="badge"></span>
   <div class="hmeta"><span class="meta" id="meta"></span><span class="meta" id="watch"></span></div>
   <div class="ctl">
-    <span id="job" onclick="toggleLog()"></span><span id="sess" style="display:none;font-size:12px;background:rgba(255,255,255,.12);border-radius:999px;padding:6px 12px"></span>
+    <span id="job" onclick="toggleLog()"></span><span id="lane2" style="display:none;font-size:12px;background:rgba(255,255,255,.12);border-radius:999px;padding:6px 12px;margin-left:6px;white-space:nowrap"></span><span id="sess" style="display:none;font-size:12px;background:rgba(255,255,255,.12);border-radius:999px;padding:6px 12px"></span>
     <!-- 2026-11-23 simpler header: the less-used controls live in one "more" menu (orange dot = something needs a look) -->
     <button class="bhelp" id="bHelp" onclick="openGuide()" title="Start here: how the tracker and Claude work (5 short cards)">?</button>
     <div class="hmore" id="hmore"><button id="bMore" onclick="event.stopPropagation();$('#hmore').classList.toggle('open')" title="More: monday check, last Claude run, Claude usage, Refresh, theme">⋯</button>
@@ -890,10 +900,14 @@ html[data-theme="dark"] #tabs input{background:#111827 url("data:image/svg+xml,%
       <button class="theme" id="bTheme" onclick="cycleTheme()">◐ Auto</button>
      </div></div>
     <button class="b-ask" id="bAsk" onclick="chatOpen({kind:'general'})" title="Chat with Claude about the tracker, any page or dealer (Ask reads only; open the chat from a page to change it)"><svg width="13" height="12" viewBox="0 0 24 22" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"><path d="M3 3h18v12H9l-5 4v-4H3z"/></svg>Ask Claude</button>
-    <button class="b-start" id="bStart" onclick="run('start')" title="Claude Code works the queue: revisions first, then Assigned MLPs"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M1 1l9 5-9 5z" fill="#fff"/></svg>Start</button>
+    <span class="mtog" id="tMode" title="How Claude builds new pages. Normal = the full standard. Rush = same copy, layout and checks, but no image upscaling, no before/after screenshots and only one re-run of the final mobile check. Applies to the next page Claude starts."><button data-v="normal" onclick="setMode('build_mode','normal')">Normal</button><button data-v="rush" class="rush" onclick="setMode('build_mode','rush')">⚡ Rush</button></span>
+    <span class="mtog" id="tCount" title="How many new pages Claude builds at the same time while Start runs. 1 by 1 = one page, then the next. Many = several side by side (the number is in Settings); extra builds pause by themselves when RAM gets high."><button data-v="1" onclick="setMode('parallel_builds',1)">1 by 1</button><button data-v="many" onclick="setMode('parallel_builds','many')">Many</button></span>
+    <span class="mtog" id="tOrder" title="What Claude's queue does first. Revisions first = QA's revisions, then new pages (the normal order). New first = creating new MLPs first, then the revisions. Build first dealers still go on top. Counts from the next page the queue starts."><button data-v="revisions" onclick="setMode('queue_order','revisions')">Revisions first</button><button data-v="new" onclick="setMode('queue_order','new')">New first</button></span>
+    <button class="b-start" id="bStart" onclick="run('start')" title="Claude Code works the queue in the order the Revisions first / New first switch says"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M1 1l9 5-9 5z" fill="#fff"/></svg>Start</button>
     <button class="b-stop" id="bStop" onclick="run('stop')" title="Stop the automation and halt any running Claude job"><svg width="10" height="10"><rect width="10" height="10" rx="2" fill="#fff"/></svg>Stop</button>
   </div>
 </header>
+<div id="gsub"></div>
 <div class="tiles" id="tiles"></div>
 <div id="unplaced"></div>
 <nav id="tabs"></nav>
@@ -966,11 +980,11 @@ function turnChip(i){const t=turnOf(i),c=TURN[t];
 let CITY=false;   // "City pages only" filter (was the City Pages tab)
 // Final Mobile Check revisions (user, 2026-11-16: "if there is a revision for final mobile check include it on the MLP tracker so that I can see it")
 // The engine writes one line per QA revision in i.revisions: "[2026-11-16 00:47] Final Mobile Check - <QA>: <points> (saved ...)".
-const REV_RE=/^\[(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?)\]\s*(Final MLP|Final Mobile Check|City Page) - ([^:]+):\s*(.*)$/;
+const REV_RE=/^\[(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?)\]\s*([^\]]+?) - ([^:]+):\s*(.*)$/;   // src: Final MLP, Final Mobile Check, City Page or any other subitem (Compliance Approval... 2026-12-17)
 function revLines(i){return String(i.revisions||"").split("\n").map(l=>{const m=l.match(REV_RE);return m&&{at:m[1],src:m[2],by:m[3].trim(),text:m[4].replace(/\s*\(saved with .*$/,"")}}).filter(Boolean)}
 const revOpen=i=>["Revision needed","Claude working on it"].includes(i.claude);
 function mobileRev(i){            // {state:"open"|"post", lines} or null
- const ls=revLines(i);if(!ls.length)return null;const fin=String(i.finished||"").slice(0,16);
+ const ls=revLines(i);if(!ls.length||(i.rev_where||[]).length&&!i.mobile_only)return null;const fin=String(i.finished||"").slice(0,16);
  const lastDay=a=>{const d=a.map(x=>x.at.slice(0,10)).sort().pop();return a.filter(x=>x.at.startsWith(d))};
  if(revOpen(i)||i.status==="Needs Revision"&&i.claude!=="Claude is done"){
   const after=fin?ls.filter(x=>x.at>fin):[];const m=(after.length?after:lastDay(ls)).filter(x=>x.src==="Final Mobile Check");
@@ -980,6 +994,7 @@ function mobileRev(i){            // {state:"open"|"post", lines} or null
 // "Needs Revision" split by where QA asked (user, 2026-11-16: "What if we just remove the need revision and put Final MLP
 // revision and Mobile revision?"): which subitems the current revision round came from.
 function revLabels(i){
+ if((i.rev_where||[]).length&&!i.mobile_only)return ["Final MLP revision"];   // this round came from another subitem (2026-12-17)
  const ls=revLines(i),fin=String(i.finished||"").slice(0,16);
  const lastDay=a=>{const d=a.map(x=>x.at.slice(0,10)).sort().pop();return a.filter(x=>x.at.startsWith(d))};
  let round=[];
@@ -987,7 +1002,7 @@ function revLabels(i){
  else if(i.status==="Needs Revision")round=lastDay(ls.filter(x=>!fin||x.at<=fin));   // fixed by Claude, not posted yet
  const src=new Set(round.map(x=>x.src));
  const out=[];
- if(src.has("Final MLP"))out.push("Final MLP revision");
+ if(src.has("Final MLP")||[...src].some(x=>!["City Page","Final Mobile Check"].includes(x)))out.push("Final MLP revision");
  if(src.has("City Page"))out.push("City page revision");
  if(src.has("Final Mobile Check"))out.push("Mobile revision");
  if(!out.length&&i.status==="Needs Revision")out.push(i.mobile_only?"Mobile revision":i.type==="City Page"?"City page revision":"Final MLP revision");
@@ -1054,11 +1069,13 @@ function notStartedView(){
  const due=d=>{if(!d)return '<span class="small grey">no due date</span>';const late=d<today;return `<span class="small${late?" late":""}" style="${late?"color:#D92D20;font-weight:600":""}">${late?"late · ":"due "}${esc(fmtDate(d))}</span>`};
  const st=s=>`<span class="achip" style="--mc:${MC[s]||"#98A2B3"}" title="monday status">${esc(s||"no status on monday")}</span>`;
  const why=i=>i.claude==="Claude working on it"?(JOBST&&JOBST.running&&JOBST.claude?"Claude is building it now":"its Claude run was lost before the end (e.g. the tracker restarted) - press Finish it"):!i.status?"blank monday status - Claude skips it until it is set":i.claude==="Revision needed"?(queueOn()?"Claude fixes it in the running queue - nothing to press":"QA asked for changes - press Start the queue"):isPending(i)?(queueOn()?(i.type==="City Page"?"Claude does it in the running queue (with the other city pages) - nothing to press":"Claude does it in the running queue - nothing to press"):"waiting for Claude - press Start the queue"):"monday status keeps it out of Claude's queue";
- const card=(title,list,row)=>{const byD={};list.forEach(x=>(byD[x.dealer]=byD[x.dealer]||[]).push(x));
-  return Object.entries(byD).sort((a,b)=>byDue(a[1].sort(byDue)[0],b[1].sort(byDue)[0])||a[0].localeCompare(b[0])).map(([d,a])=>
-   `<div class="bcard"><h3><span class="dlink" onclick="openDealer(${esc(JSON.stringify(d))})">${esc(d)}</span>${dlinks(d)}<span class="ct">${a.length}</span></h3>${a.map(row).join("")}</div>`).join("")};
+ const nF=firstList().length,isF=d=>firstRank(d)<nF;
+ const fBtn=d=>`<button class="bfirst${isF(d)?" on":""}" onclick="event.stopPropagation();setFirst(${esc(JSON.stringify(d))},'${isF(d)?"remove":"add"}')" title="${isF(d)?"Built first now (#"+(firstRank(d)+1)+") - click to put it back in due-date order":"Claude builds this dealer's pages first (revisions and new pages) - the next page Claude picks"}">${isF(d)?"⭐ first #"+(firstRank(d)+1):"☆ Build first"}</button>`;
+ const card=(title,list,row,star)=>{const byD={};list.forEach(x=>(byD[x.dealer]=byD[x.dealer]||[]).push(x));
+  return Object.entries(byD).sort((a,b)=>(star?firstRank(a[0])-firstRank(b[0]):0)||byDue(a[1].sort(byDue)[0],b[1].sort(byDue)[0])||a[0].localeCompare(b[0])).map(([d,a])=>
+   `<div class="bcard${star&&isF(d)?" isfirst":""}"><h3><span class="dlink" onclick="openDealer(${esc(JSON.stringify(d))})">${esc(d)}</span>${dlinks(d)}${star?fBtn(d):""}<span class="ct">${a.length}</span></h3>${a.map(row).join("")}</div>`).join("")};
  const pageRow=i=>`<div class="arow" style="cursor:pointer" onclick="openItem(${i.subitem_id})"><div class="atl"><b>${esc(i.mlp)}</b>${i.type==="City Page"?'<span class="type">CITY</span>':""}${startBtn(i)}</div>
-  <div class="achips">${st(i.status)} ${due(i.due)} <span class="small grey">· ${esc(why(i))}</span></div></div>`;
+  <div class="achips">${st(i.status)} ${due(i.due)} <span class="small grey">· ${esc(why(i))}</span></div>${i.claude==="Claude working on it"&&buildPct(i.subitem_id)?`<div class="pctrow">${pctBar(buildPct(i.subitem_id))}</div>`:""}</div>`;
  const blogRow=x=>`<div class="arow"><div class="atl"><b>${esc(x.name)}</b><a class="mlink" href="${esc(x.url)}" target="_blank" rel="noopener">monday ↗</a>${x.doc?`<a class="mlink" href="${esc(x.doc)}" target="_blank" rel="noopener">doc ↗</a>`:""}</div>
   <div class="achips">${st(x.status)} ${due(x.date)} <span class="small grey">· no blog folder yet - build it from the Blogs tab</span></div></div>`;
  const otherRow=x=>{const top=ASPRI.find(k=>x.steps.some(s=>(s.status||"")===k))??"",at=x.steps.filter(s=>(s.status||"")===top),rest=x.steps.length-at.length;
@@ -1075,8 +1092,10 @@ function notStartedView(){
  let h=`<div class="tabtools"><span class="small">${nP?`${nP} page${nP===1?"":"s"} for Claude`:"No pages for Claude right now ✓"}${blogs.length?` · ${blogs.length} blog${blogs.length===1?"":"s"}`:""}${running?" · Claude is running now":""}</span>${pages.some(isPending)||revs.length?`<button class="sbtn" onclick="run('start')" ${running?"disabled":""} title="Claude works the queue: revisions first, then new pages">Start the queue</button>`:""}${nP||blogs.length?`<button class="sbtn alt" onclick="foldNs(true)" title="Fold every section">Fold all</button><button class="sbtn alt" onclick="foldNs(false)" title="Open every section">Show all</button>`:""}</div>`;
  h+=grp("📄 MLP &amp; city pages","mlp",nP,
    sec("working","Claude is working on these now","",working.length,card("",working,pageRow))
-  +sec("revs","Revisions waiting for Claude","QA asked for changes",revs.length,card("",revs,pageRow))
-  +sec("pages","Pages not started","new MLPs and city pages",pages.length,card("",pages,pageRow)));
+  +sec("revs","Revisions waiting for Claude","QA asked for changes",revs.length,card("",revs,pageRow,1))
+  +sec("pages","Pages not started","new MLPs and city pages",pages.length,card("",pages,pageRow,1)));
+ const fl=firstList();
+ if(fl.length)h=h.replace('</div>',`</div><div class="firstbar"><b>⭐ Build first:</b>${fl.map((d,k)=>`<span class="fd">${k+1}. ${esc(d)}<button title="Remove" onclick="setFirst(${esc(JSON.stringify(d))},'remove')">✕</button></span>`).join("→")}<span class="small grey">then everything else by due date</span><button class="sbtn alt" onclick="setFirst('','clear')">Clear</button></div>`);
  h+=grp("📝 Blogs","blog",blogs.length,
    sec("blogs","Blogs not built yet","your turn on monday, no folder in Blogs - also counted on the Blogs tab",blogs.length,card("",blogs,blogRow)));
  if(!nP&&!blogs.length)h+=`<div class="card small">${ql?"Nothing matches the search.":"Claude has started everything assigned to you ✓"}</div>`;
@@ -1112,7 +1131,15 @@ const fmtTok=n=>n>=1e6?(n/1e6).toFixed(1)+"M":n>=1e3?Math.round(n/1e3)+"k":Strin
 const mins=a=>{if(!a)return"";const m=Math.round((Date.now()-new Date(a.replace(" ","T")))/60000);return m<60?m+" min":Math.floor(m/60)+"h "+(m%60)+"m"};
 function jobText(j){if(!j.running)return null;if(!j.claude)return "Refreshing from monday";
  const p=j.progress,t=j.tokens||{};const where=p?`${p.page&&p.page!=="-"?p.page+" - ":""}${p.step}${p.pos?" ("+p.pos+")":""}`:(j.action==="fix"?"Fixing "+(j.page||"revision"):j.action==="build"?"Building "+(j.page||"page"):blogQ()?"Building "+blogQ().cms+" blogs":"Working the queue");
- return `${where} · ${mins(j.started)} · ${fmtTok((t.input||0)+(t.output||0)+(t.cache_write||0))} tokens`}
+ return `${j.pct?j.pct.pct+"% · ":""}${where} · ${mins(j.started)} · ${fmtTok((t.input||0)+(t.output||0)+(t.cache_write||0))} tokens`}
+// build progress % per page (2026-12-16): main run + extra builds, by subitem id - for the header and Claude's turn
+function buildPct(sid){const j=JOBST;if(!j)return null;if(j.running&&j.pct&&String(j.sid)===String(sid))return j.pct;
+ const l=((j.lane2&&j.lane2.lanes)||[]).find(x=>String(x.sid)===String(sid));return l&&l.pct?l.pct:null}
+// blog status (user, 2026-12-16: "put status on the blogs when claude is doing it")
+const blogBusy=u=>!!(u&&JOBST&&JOBST.proc_running&&JOBST.claude&&JOBST.unit==="blog"&&String(JOBST.sid)===String(u));
+const blogStat=()=>`<span class="bwork"><span class="spin"></span>Claude working on it</span> ${pctBar(JOBST&&JOBST.pct)}`;
+function showBlogStat(){document.querySelectorAll(".bstat").forEach(e=>{const h=blogBusy(e.dataset.u)?blogStat():"";if(e.innerHTML!==h)e.innerHTML=h})}
+const pctBar=p=>p?`<span class="pctb" title="${esc(p.label)}"><i style="width:${p.pct}%"></i></span><b class="pctn">${p.pct}%</b> <span class="small grey">${esc(p.label)}</span>`:"";
 function showFail(w){const e=$("#failbar");if(!e)return;const f=w&&w.fail;if(!f){e.style.display="none";return}   // loud update failure (2026-11-25)
  e.style.display="block";e.innerHTML=`⚠ <b>The monday update is failing</b> since ${esc(String(f.since||"").slice(11,16))} (${f.count} ${f.count===1?"try":"tries"}) - what you see may be out of date. <span class="fd">${esc(f.what)}: ${esc(f.detail)}</span> It tries again every few minutes; this bar goes away when an update works.`}
 function showWatch(w){showHealth(w);showFail(w);const e=$("#watch");if(!w){e.textContent="";return}
@@ -1178,19 +1205,36 @@ function showHealth(w){refBtn(w);const e=$("#mhealth");if(!e)return;if(!w){e.inn
  e.innerHTML=`<span class="mh"><b>monday</b><i class="${worst}"></i>${worst==="ok"?"OK":worst==="bad"?"needs a look":"…"}${upd?`<span class="mup">· ${upd}</span>`:""}</span>`;
  HALERT.h=worst==="bad"||worst==="warn";moreDot();
  e.title=($("#meta")?$("#meta").textContent+"\n":"")+tok[1]+"\n"+con[1]+"\n"+($("#watch")?$("#watch").textContent:"")+"\n(token = tracker refresh; connector = Claude jobs)"}
-function showSess(s){SESS=s;showNowNext();const e=$("#sess");if(!e)return;if(!s){e.style.display="none";return}e.style.display="inline-block";
- e.title="Claude (VS Code): "+s.task+" – "+s.step+(s.pos?" "+s.pos:"")+"\nStarted from VS Code, "+String(s.at||"").slice(11,16);
- e.innerHTML=(s.step==="Done"?"✓ ":`<span class="spin"></span>`)+"Claude (VS Code): "+esc(s.task)+" – "+esc(s.step)+(s.pos?" "+esc(s.pos):"")}
+// top-bar "Claude (VS Code): ..." pill removed (user, 2026-12-17: "I told you to remove THIS PART") - never shown again
+function showSess(s){SESS=s;showNowNext();const e=$("#sess");if(e)e.style.display="none"}
 // header badge (2026-11-19 #1): what is happening NOW - "Claude working" while a Claude run is going, "Refreshing" for a
 // monday refresh, else "Idle" (it said RUNNING after a Start run had finished)
 function autoBadge(){const e=$("#auto");if(!e)return;const j=JOBST;
  const st=j&&j.running?(j.claude?["CLAUDE WORKING","run"]:["REFRESHING","run"]):["IDLE","idle"];
  e.textContent=st[0];e.className="badge "+st[1];e.title=j&&j.running?"A "+(j.action||"")+" run is going - see the Now line":"Nothing is running. Start works the queue; Start now / Fix it now do one page."}
-function showJob(j){JOBST=j;autoBadge();setTimeout(showNowNext,0);const e=$("#job"),lr=$("#lastrun");
+// header switches (user, 2026-12-16): Normal / Rush, and 1 by 1 / Many new pages at once; 2026-12-18: Revisions first / New first
+function showModes(m){if(!m)return;const many=m.parallel>1;
+ document.querySelectorAll("#tOrder button").forEach(b=>b.classList.toggle("on",b.dataset.v===(m.order||"revisions")));
+ document.querySelectorAll("#tMode button").forEach(b=>b.classList.toggle("on",b.dataset.v===m.build));
+ document.querySelectorAll("#tCount button").forEach(b=>{b.classList.toggle("on",(b.dataset.v==="many")===many);if(b.dataset.v==="many")b.textContent="Many ("+(many?m.parallel:m.many)+")"})}
+async function setMode(k,v){const m=(JOBST&&JOBST.mode)||{};if(v==="many")v=m.many||3;
+ const j=await spost("/api/settings",{changes:{[k]:v}});if(!j.ok){toast(j.error);return}
+ if(JOBST&&JOBST.mode){JOBST.mode[k==="build_mode"?"build":k==="queue_order"?"order":"parallel"]=v;showModes(JOBST.mode)}
+ if(k==="queue_order"){toast(v==="new"?"New first: Claude's queue builds the new pages first, then the revisions":"Revisions first: Claude's queue does the revisions first, then the new pages");if(typeof showNowNext==="function")setTimeout(showNowNext,0);return}
+ toast(k==="build_mode"?(v==="rush"?"⚡ Rush mode: the next pages Claude starts skip upscaling and before/after screenshots":"Normal mode: the next pages Claude starts get the full standard"):(v>1?`Many: Claude builds up to ${v} new pages at the same time`:"1 by 1: Claude builds one new page at a time"))}
+function showJob(j){JOBST=j;autoBadge();showModes(j&&j.mode);showBlogStat();setTimeout(showNowNext,0);const e=$("#job"),lr=$("#lastrun");
  if(j&&j.action&&!j.running&&lr)lr.textContent=`Last ${j.action}: ${j.code===0?"finished":"ended"} ${String(j.ended||"").slice(11,16)} (click for the log)`;
  if(!j||!j.action||!j.running){e.style.display="none"}else{e.style.display="inline-block";e.title=j.activity||"";   // header shows a run only while it runs; the last run is in the ⋯ menu
  if(j.running&&j.claude){e.innerHTML=`<span class="spin"></span>${esc(jobText(j))} (log)`}else
  e.innerHTML=`<span class="spin"></span>${j.action==="start"?"Working the queue":"Refreshing from monday"}… (log)`}
+ // second build lane (2026-12-16): the other page Claude builds at the same time + the RAM guard
+ {const ls=(j&&j.lane2&&j.lane2.lanes)||[],e2=$("#lane2"),up=j&&j.lane2&&j.lane2.usage_paused;if(e2&&up){e2.style.display="inline-block";
+  e2.innerHTML=`⏸ All builds paused - Claude ${up==="five_hour"?"5-hour":"weekly"} limit near the stop %`;e2.title="Nothing was stopped: every Claude build is paused so the usage stays under your stop % (Settings). They go on by themselves when that limit resets."}
+ else if(e2){if(ls.length){e2.style.display="inline-block";
+  const nm=l=>String(l.page||"").replace(/^.* - /,""),ram=Math.round(ls[0].ram||0);
+  e2.innerHTML=(ls.some(l=>!l.paused)?'<span class="spin"></span>':"")+`+${ls.length}: `+ls.map(l=>(l.paused?"⏸ ":"")+esc(nm(l))+(l.pct?` ${l.pct.pct}%`:"")).join(", ")+` · RAM ${ram}%`;
+  e2.title=ls.map(l=>`${l.page} - extra Claude run, started ${String(l.started||"").slice(11,16)}${l.paused?" - PAUSED (RAM high)":""}${l.pauses?`, paused ${l.pauses} time(s)`:""}`).join("\n")+"\nExtra builds pause by themselves when RAM reaches the cap (90%) and go on when RAM is lower."}
+  else e2.style.display="none"}}
  $("#bStart").disabled=!!(j&&j.running&&j.claude);if($("#joblog").style.display==="block")$("#joblog").textContent=logText(j)}
 // Now & Next card on the All tab (user, 2026-11-17: "put a section where it will show what you are working on and whats next").
 // Now = the Start/Fix run (progress.py step chips) and Claude's VS Code task (session_progress.py).
@@ -1198,11 +1242,21 @@ function showJob(j){JOBST=j;autoBadge();setTimeout(showNowNext,0);const e=$("#jo
 // task's planned steps (session_progress.py --next). Updates with every poll; shown on the All tab only.
 let SESS=null,NN_ALL=false;
 const RUN_STEPS=["Picked up","Reading QA / brief","Building","Fixing revision","SEO auto-fix","QA check","Final mobile check","Before/after","Upload pack","Done"];
+// Build first (user, 2026-12-16): dealers picked on Claude's turn go to the top of the queue, in the picked order
+function firstList(){return (JOBST&&JOBST.mode&&JOBST.mode.first)||[]}
+function firstRank(d){const f=firstList().map(x=>String(x).toLowerCase()),k=f.indexOf(String(d||"").toLowerCase());return k<0?f.length:k}
+async function setFirst(d,how){let f=firstList().filter(x=>x.toLowerCase()!==String(d).toLowerCase());
+ if(how==="add")f.push(d);else if(how==="clear")f=[];
+ const j=await spost("/api/settings",{changes:{first_dealers:f}});if(!j.ok){toast(j.error);return}
+ if(JOBST&&JOBST.mode)JOBST.mode.first=f;
+ toast(how==="add"?`⭐ ${d}: Claude builds this dealer's pages first`+(f.length>1?` (after ${f.slice(0,-1).join(", ")})`:""):how==="clear"?"Build first cleared - back to revisions first, then due date":`${d} is no longer first`);
+ renderView()}
 function claudeQueue(){const items=((D&&D.state)||{}).items||[];
  const inQ=i=>i.next==="Now"||["Claude working on it","Revision needed"].includes(i.claude)||(["Assigned","Working on it"].includes(i.status)&&i.claude==="Not started");
- const rank=i=>i.next==="Now"||i.claude==="Claude working on it"?0:i.claude==="Revision needed"?1:2;
+ const nf=((JOBST&&JOBST.mode)||{}).order==="new";   // New first switch (2026-12-18): new pages before revisions
+ const rank=i=>i.next==="Now"||i.claude==="Claude working on it"?0:i.claude==="Revision needed"?(nf?2:1):(nf?1:2);
  const num=i=>/^\d+$/.test(String(i.next||""))?+i.next:999;
- return items.filter(inQ).sort((a,b)=>rank(a)-rank(b)||num(a)-num(b)||String(a.due||"9").localeCompare(String(b.due||"9"))||a.dealer.localeCompare(b.dealer))}
+ return items.filter(inQ).sort((a,b)=>(rank(a)?1:0)-(rank(b)?1:0)||firstRank(a.dealer)-firstRank(b.dealer)||rank(a)-rank(b)||num(a)-num(b)||String(a.due||"9").localeCompare(String(b.due||"9"))||a.dealer.localeCompare(b.dealer))}
 function nnExtra(){   // LATE + UPDATES lines of the Now/Next card (2026-12-07: one card instead of a tile, a bar and the card)
  if(tab!=="all")return"";let x="";
  const late=((D.state||{}).items||[]).filter(overdueUs);
@@ -1222,12 +1276,13 @@ function showNowNext(){const e=$("#nownext");if(!e)return;if(!["all","dash"].inc
   const steps=RUN_STEPS.filter(x=>!(cur&&(isRev(cur)?x==="Building":x==="Fixing revision")));
   const at=pr?steps.findIndex(x=>x.toLowerCase()===String(pr.step).toLowerCase()):-1;
   now.push(`<div><b>${esc(pr?pr.step:"Starting")}</b> · ${esc(name)} <span class="sub">${j.action==="fix"?"Fix run":j.action==="build"?"Start now run":"Start run"} · ${mins(j.started)}${pr&&pr.pos?" · page "+esc(pr.pos):""}</span>
+   ${j.pct?`<div class="pctrow">${pctBar(j.pct)}</div>`:""}
    ${at>=0?`<div class="steps">${steps.map((x,k)=>`<span class="st ${k<at?"done":k===at?"cur":""}">${k<at?"✓ ":""}${esc(x)}</span>`).join("")}</div>`:""}</div>`)}
  if(SESS&&SESS.step!=="Done")now.push(`<div${run?' style="margin-top:6px"':""}><span class="k vs">VS Code</span><b>${esc(SESS.task)}</b> · ${esc(SESS.step)}${SESS.pos?` <span class="sub">(${esc(SESS.pos)})</span>`:""}</div>`);
  else if(SESS&&SESS.step==="Done")now.push(`<div class="sub"${run?' style="margin-top:6px"':""}>✓ Just finished in VS Code: ${esc(SESS.task)}</div>`);
  if(!now.length)now.push(`<div class="sub">Claude isn't working on anything right now.</div>`);
  const rest=q.filter(i=>i!==cur),show=NN_ALL?rest:rest.slice(0,4);
- const qi=i=>`<li><span class="k ${isRev(i)?"rev":"new"}">${isRev(i)?"Revision":i.type==="City Page"?"City page":"New page"}</span><a href="#" onclick="event.preventDefault();openItem(${i.subitem_id})">${esc(i.dealer)} – ${esc(i.mlp)}</a>${i.due?` <span class="sub">due ${esc(fmtDate(i.due))}</span>`:""}</li>`;
+ const qi=i=>`<li><span class="k ${isRev(i)?"rev":"new"}">${isRev(i)?"Revision":i.type==="City Page"?"City page":"New page"}</span>${firstRank(i.dealer)<firstList().length?'<span title="Build first dealer">⭐ </span>':""}<a href="#" onclick="event.preventDefault();openItem(${i.subitem_id})">${esc(i.dealer)} – ${esc(i.mlp)}</a>${i.due?` <span class="sub">due ${esc(fmtDate(i.due))}</span>`:""}</li>`;
  let next="";
  if(SESS&&SESS.step!=="Done"&&(SESS.next||[]).length)next+=`<div><span class="k vs">VS Code</span>${SESS.next.map(esc).join(" → ")}</div>`;
  if(rest.length)next+=`<ol${next?' style="margin-top:4px"':""}>${show.map(qi).join("")}</ol>${rest.length>4?`<span class="more" onclick="NN_ALL=!NN_ALL;showNowNext()">${NN_ALL?"show less":"+"+(rest.length-4)+" more in the queue"}</span>`:""}
@@ -1251,7 +1306,8 @@ async function fixNow(sid){const it=((D.state||{}).items||[]).find(i=>i.subitem_
 const isPending=i=>i.claude==="Not started"&&["Assigned","Working on it"].includes(i.status);
 const queueOn=()=>!!(JOBST&&JOBST.running&&JOBST.action==="start"&&!(JOBST.queue&&JOBST.queue.cms));   // a Blogs CMS Start is not the page queue (2026-11-26)
 const blogQ=()=>JOBST&&JOBST.running&&JOBST.queue&&JOBST.queue.cms?JOBST.queue:null;   // Start queue running: no "press" hints, no Start now (2026-11-25)
-const lostRun=i=>i.claude==="Claude working on it"&&!(JOBST&&JOBST.running&&JOBST.claude);   // run lost (2026-12-02)
+const inLane=i=>((JOBST&&JOBST.lane2&&JOBST.lane2.lanes)||[]).some(l=>String(l.sid)===String(i.subitem_id));   // built by an extra run (2026-12-16)
+const lostRun=i=>i.claude==="Claude working on it"&&!inLane(i)&&!(JOBST&&JOBST.running&&JOBST.claude&&String(JOBST.sid)===String(i.subitem_id));   // run lost (2026-12-02)
 const finishBtn=i=>lostRun(i)?`<button class="snow" title="Its Claude run stopped before the end. Claude finishes it from the files already there (no rebuild): checks, upload pack, note" onclick="event.stopPropagation();finishNow(${i.subitem_id})">Finish it</button>`:"";
 async function finishNow(sid){const it=((D.state||{}).items||[]).find(i=>i.subitem_id==sid);if(!it)return toast("Page not found");if(!usageOk("Finishing this page"))return;
  if(JOBST&&JOBST.running&&JOBST.claude)return toast("Claude is already working - wait or press Stop");
@@ -1314,16 +1370,17 @@ function postCard(i,ns,post){const m=ns.match(/Upload (\d+) images?/),n=m?+m[1]:
  const code=files.filter(f=>["HTML","CSS","JS"].includes(f.label)),chg=files.filter(f=>f.state==="changed"||f.state==="new");
  const rfields=pk&&pk.cms?(chg.length?`paste ${chg.map(f=>f.label).join(" + ")}${files.some(f=>f.state==="same")?` <span class="grey">(${files.filter(f=>f.state==="same").map(f=>f.label).join(", ")} no change)</span>`:""}`:"no CMS change"):null;
  const head=`${n?`Upload ${n} image${n>1?"s":""} · `:"No new images · "}${rfields||fields}`;
- const main=f=>["HTML","CSS","JS"].includes(f.label)||files.length<=2;
+ // user, 2026-12-17 "remove buttons that is redundant": an unchanged non-code file (e.g. greyed Copy Meta tags) goes in the fold
+ const main=f=>["HTML","CSS","JS"].includes(f.label)||files.length<=2&&f.state!=="same";
  const cpb=f=>`<button class="cpb${f.state==="same"?" same":""}" onclick="event.stopPropagation();copyPack(${sid},${esc(JSON.stringify(f.name))},this)" title="${f.state==="same"?"No change in this revision - no need to paste. ":f.state==="changed"?`Changed in this revision (${f.lines} lines). `:""}Copy ${esc(f.name)} (${f.kb} KB) to paste into the CMS">Copy ${esc(f.label)}${f.state==="changed"||f.state==="new"?" •":""}</button>`;
  const copies=files.filter(main).map(cpb).join("");
  const more=files.filter(f=>!main(f)).map(cpb).join("");   // no Copy note / Copy page URL (user, 2026-12-02)
  // image batches (2026-12-02): the images are in assets now - list the files of each batch of 8, tick when uploaded
  const bt=(pk&&pk.batches)||[],imgs=bt.length?`<div class="pbt"><div class="pbt-h">Images in ${esc(pk.img_dir||"assets/webp")} · ${bt.filter(b=>b.done).length}/${bt.length} batches uploaded <button class="ghost" onclick="event.stopPropagation();openF(${sid},'batch:${esc(bt[0].name)}')" title="Open the image folder">Open images folder</button></div>${bt.map((b,k)=>`<label class="pbt-r${b.done?" done":""}" onclick="event.stopPropagation()"><input type="checkbox" ${b.done?"checked":""} onchange="tickBatch(${sid},'${esc(b.name)}',this.checked)"><b>${k+1}</b><span title="${esc((b.files||[]).join("\n"))}">${esc((b.files||[]).join(", ")||b.count+" images")}</span></label>`).join("")}</div>`:"";
  // 2026-11-19 #3: one line + one fold (copy buttons, Preview, Upload pack, meta / note) - rows were ~200px tall
- return `<div class="pc pcc" title="${esc(ns)}"><div class="pc-top"><div class="pc-s">${head}${postOn(i)?` <span class="pc-on2">· on ${esc(postOn(i))}</span>`:""}</div>${post}</div>
+ return `<div class="pc pcc" title="${esc(ns)}"><div class="pc-top"><div class="pc-s">${goodToPost(i)?'<span class="qab ok good" style="margin:0 6px 0 0" title="QA passed on this page file with the current rules">✓ Good to post</span>':""}${head}${postOn(i)?` <span class="pc-on2">· on ${esc(postOn(i))}</span>`:""}</div>${post}</div>
  <div class="pc-mon" title="Mark as posted only marks it in the tracker. The tracker reads monday but never changes it.">↳ then set monday to <b>Waiting for Review</b> yourself</div>
- <div class="cps" onclick="event.stopPropagation()">${copies}${ppBtns(i,files.length)}<button class="ghost" onclick="event.stopPropagation();openF(${sid},'preview')" title="Open the page (preview.html) in your browser">Preview</button><button class="ghost" onclick="event.stopPropagation();openF(${sid},'topost')" title="Open the project folder: images in assets, paste files in cms-fields, note in ready-for-review.txt">Upload pack</button></div>
+ <div class="cps" onclick="event.stopPropagation()">${copies}${i.monday_url?`<a class="ghost pmon" style="text-decoration:none" href="${esc(i.monday_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open this page on monday - post the update and set Waiting for Review there">monday</a>`:""}${ppBtns(i,files.length)}<button class="ghost" onclick="event.stopPropagation();openF(${sid},'preview')" title="Open the page (preview.html) in your browser">Preview</button><button class="ghost" onclick="event.stopPropagation();openF(${sid},'topost')" title="Open the project folder: images in assets, paste files in cms-fields, note in ready-for-review.txt">Upload pack</button></div>
  ${more||imgs?`<details class="pcx" onclick="event.stopPropagation()"><summary>${[imgs?"Images":"",more?"More files":""].filter(Boolean).join(" · ")}</summary>${more?`<div class="cps">${more}</div>`:""}${imgs}</details>`:""}</div>`}
 // View code (user, 2026-12-10: "not just the copy button ... it will also show the code"): read-only - preview.html stays the source
 let VC=null;
@@ -1380,8 +1437,13 @@ function qaBadge(i){if(!doneNotPosted(i))return "";   // badges only where you s
  if(AQ&&AQ.sid===i.subitem_id)return '<br><span class="qab stale" title="The QA sweep is running on this page now">QA: checking…</span>';
  const r=(D.qa||{})[String(i.subitem_id)];if(!r){return doneNotPosted(i)?'<br><span class="qab none" title="No QA sweep saved for this page yet">QA not run</span>':""}
  const when=String(r.at||"").slice(5,16);
- if(!r.fresh)return `<br><span class="qab stale" title="The page or the QA rules changed after the last QA sweep (${when}) - it re-checks by itself">QA: re-check</span>`;
- return r.n?`<br><span class="qab fix" title="${esc(r.fixes.join("\n"))}\n(checked ${when})">QA: ${r.n} FIX</span>`:`<br><span class="qab ok" title="${r.checked} checks, no problems (${when})">QA clean</span>`}
+ // user, 2026-12-18: a rules-only change keeps the old result (greyed) while the auto QA re-checks; re-check = the page itself changed
+ if(!r.fresh&&!r.page_same)return `<br><span class="qab stale" title="The page changed after the last QA sweep (${when}) - it re-checks by itself">QA: re-check</span>`;
+ if(!r.fresh)return r.n?`<br><span class="qab fix old" title="${esc(r.fixes.join("\n"))}\n(checked ${when} with older QA rules - re-checking with the new rules by itself)">QA: ${r.n} FIX · older rules</span>`
+  :`<br><span class="qab ok old" title="${r.checked} checks, no problems (${when}) - the QA rules changed since, it re-checks by itself. The page is the same file that passed.">QA clean · older rules</span>`;
+ return r.n?`<br><span class="qab fix" title="${esc(r.fixes.join("\n"))}\n(checked ${when})">QA: ${r.n} FIX</span>`:`<br><span class="qab ok good" title="Good to post: ${r.checked} QA checks, no problems, on this exact page file with the current rules (${when})">✓ Good to post</span>`}
+// "good to post" (user, 2026-12-18): finished, not posted, and the QA sweep passed on this page file with the current rules
+function goodToPost(i){const r=(D.qa||{})[String(i.subitem_id)];return !!(r&&r.fresh&&!r.n&&doneNotPosted(i))}
 function bulkBtn(g){const p=g.filter(doneNotPosted);return p.length>1?`<button class="bulk" onclick="event.stopPropagation();bulkPost(${esc(JSON.stringify(p.map(i=>i.subitem_id)))})" title="QA-check and mark every ready page of this dealer as posted">Mark all ${p.length} posted</button>`:""}
 async function bulkPost(sids){
  toast(`Checking ${sids.length} pages (saved QA results are reused; new checks take ~45 s each)…`,60000);
@@ -1537,10 +1599,17 @@ function revNo(i){   // revision number of the round Claude just finished, 0 = n
  const fin=String(i.finished||"").slice(0,16);return revLines(i).some(x=>!fin||x.at<=fin)?1:0}
 function postOn(i){  // which monday subitem(s) to post the update on
  if(i.type==="City Page")return "the city page";
+ if((i.rev_where||[]).length)return i.rev_where.map(w=>w.name).join(" + ");   // answer where QA wrote (2026-12-17)
  const l=revNo(i)?revLabels(i):[];const on=[];
  if(!i.mobile_only&&(!l.length||l.includes("Final MLP revision")))on.push("Final MLP");
  if(l.includes("Mobile revision"))on.push("Final Mobile Check");
+ (i.rev_where||[]).forEach(w=>{if(!on.includes(w.name))on.push(w.name)});   // e.g. Compliance Approval (user, 2026-12-17)
  return on.join(" + ")}
+// Where the revision was written when it is not the page's own subitem, and "sent back with no comment" (user, 2026-12-17)
+function revWhere(i){return (i.rev_where||[]).map(w=>`<div class="small" style="margin-top:3px">QA comment on <a href="${esc(w.url||i.monday_url||"#")}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open the ${esc(w.name)} subitem on monday - answer there">${esc(w.name)} ↗</a> · ${esc(w.by)}</div>`).join("")}
+// CMS-only QA request (2026-12-18: "please put this on site map") - your step, never on Claude's turn
+function cmsStep(i){return i.cms_step?`<div class="small" style="margin-top:3px;color:#2E90FA" title="${esc(i.cms_step)}">📍 Your step: put on site map</div>`:""}
+function revWarn(i){return cmsStep(i)+(i.rev_warn?`<div class="small" style="margin-top:3px;color:#F79009" title="${esc(i.rev_warn)}">⚠ No comment found - check monday</div>`:"")}
 function readyTag(i){if(!doneNotPosted(i))return "";const n=revNo(i);
  const age=i.finished?Math.floor((Date.now()-new Date(String(i.finished).slice(0,16).replace(" ","T")))/864e5):0;   // 2026-12-02
  const wait=age>=1?`<span class="type rtag" style="background:#FEE4E2;color:#B42318" title="Claude finished it ${age} day${age>1?"s":""} ago - QA cannot review it until it is posted">waiting ${age} day${age>1?"s":""}</span>`:"";
@@ -1559,7 +1628,7 @@ function turnCell(i,compact){   // whose turn + (small) where QA asked / Final M
  return `<td data-label="Whose turn" onclick="event.stopPropagation()">${turnChip(i)}${!compact?qaBadge(i):""}${rl?`<div class="tsub">${rl}</div>`:""}${i.mobile_only?'<div class="small grey" style="margin-top:3px" title="The Final MLP is approved on monday; the page stays here until the Final Mobile Check is approved">Final MLP approved</div>':""}</td>`}
 function mondayCell(i){   // monday status, read-only (tracker override removed - user, 2026-11-16)
  const rl=revChips(i);
- return `<td data-label="monday" onclick="event.stopPropagation()">${rl&&i.status==="Needs Revision"?rl:`<span class="mst" style="--mc:${MC[i.status]||"#999"}" title="From monday - changes when you change it on monday">${esc(i.status)}</span>${rl?" "+rl:""}`}${i.mobile_only?'<div class="small grey" style="margin-top:3px" title="The Final MLP is approved on monday; the page stays here until the Final Mobile Check is approved">Final MLP approved</div>':""}</td>`}
+ return `<td data-label="monday" onclick="event.stopPropagation()">${rl&&i.status==="Needs Revision"?rl:`<span class="mst" style="--mc:${MC[i.status]||"#999"}" title="From monday - changes when you change it on monday">${esc(i.status)}</span>${rl?" "+rl:""}`}${i.mobile_only?'<div class="small grey" style="margin-top:3px" title="The Final MLP is approved on monday; the page stays here until the Final Mobile Check is approved">Final MLP approved</div>':""}${revWhere(i)}${revWarn(i)}${i.design_ready?`<div class="small grey" style="margin-top:3px" title="Blank status on monday, but the Page Design already has a Figma link - the tracker counts it as Assigned, so it is in Claude's turn. monday is not changed.">blank on monday · design ready</div>`:""}</td>`}
 function notesCell(i){const lines=(i.cnotes||"").split("\n").filter(x=>x.trim());const cn=lines[lines.length-1]||"";
  return `<td data-label="Claude's notes" class="cncell"><div class="cn${lines.length?" can":""}" onclick="event.stopPropagation();this.classList.toggle('open')" title="Click to show all notes">${noteHtml(cn)}${lines.length>1?`<div class="cnall">${lines.slice(0,-1).reverse().map(l=>`<div>${noteHtml(l)}</div>`).join("")}</div><span class="cnmore">+${lines.length-1} older</span>`:""}</div></td>`}
 function rowFull(i){
@@ -1582,7 +1651,7 @@ function approvedView(ap){
  const ql=q.toLowerCase();ap=ap.filter(a=>!ql||(a.dealer+" "+a.mlp).toLowerCase().includes(ql)).sort((a,b)=>a.dealer.localeCompare(b.dealer)||a.mlp.localeCompare(b.mlp));
  let h=`<table><tr><th>MLP / page</th><th>Assigned</th><th>Due</th><th>Approved</th><th>Live page</th><th>monday</th></tr>`,last=null;
  for(const a of ap){if(a.dealer!==last){h+=`<tr class="dealer"><td colspan="6"><span class="dlink" onclick="openDealer(${esc(JSON.stringify(a.dealer))})">${esc(a.dealer)}</span>${dlinks(a.dealer)}</td></tr>`;last=a.dealer}
-  h+=`<tr><td><b>${esc(a.mlp)}</b>${a.type==="City Page"?'<span class="type">CITY</span>':""}</td><td>${fmtDate(a.assigned)}</td><td>${fmtDate(a.due)}</td>
+  h+=`<tr><td><b>${esc(a.mlp)}</b>${a.type==="City Page"?'<span class="type">CITY</span>':""}${a.done_as?` <span class="small grey" title="Done on monday as ${esc(a.done_as)} - counts as finished like Approved">✓ ${esc(a.done_as)}</span>`:""}</td><td>${fmtDate(a.assigned)}</td><td>${fmtDate(a.due)}</td>
    <td>${a.approved_before_tracking?'<span class="grey">before Nov 13</span>':fmtDate(a.first_seen_approved)}</td>
    <td>${a.live_url?`<a href="${esc(a.live_url)}" target="_blank">${esc(a.live_url.replace(/^https?:\/\/(www\.)?/,""))}</a>`:""}</td>
    <td><a href="https://a3-brands.monday.com/boards/${a.board_id}/pulses/${a.item_id}" target="_blank">Open</a></td></tr>`}
@@ -1690,6 +1759,9 @@ async function openItem(sid,keep){
     `<a class="lk" href="${esc(i.monday_url)}" target="_blank">monday</a>`].filter(Boolean).join("");
    return (main?`<div class="pmain">${main}</div>`:"")+`<div class="plinks">${L}</div>`})()}
 </div><div class="bd">
+  ${i.cms_step?`<div class="mob-banner post"><b>📍 Your step: put on site map</b>${esc(i.cms_step)}${i.live_url?` <a href="${esc(i.live_url)}" target="_blank" rel="noopener">Open the live page ↗</a>`:""}</div>`:""}
+  ${i.rev_warn?`<div class="mob-banner post"><b>⚠ Sent back with no comment</b>${esc(i.rev_warn)} <a href="${esc(i.monday_url)}" target="_blank" rel="noopener">Open on monday ↗</a></div>`:""}
+  ${(i.rev_where||[]).length?`<div class="mob-banner post"><b>QA wrote on another subitem</b>${i.rev_where.map(w=>`The comment is on <a href="${esc(w.url||i.monday_url)}" target="_blank" rel="noopener">${esc(w.name)} ↗</a> (${esc(w.by)}). Post your update there too.`).join("<br>")}</div>`:""}
   ${(r=>r?`<div class="mob-banner${r.state==="post"?" post":""}"><b>${PHONE}${r.state==="open"?"Final Mobile Check revision - QA asked for changes on the phone view":"Final Mobile Check revision fixed - post the update on the Final Mobile Check subitem too"}</b><ul>${r.lines.map(x=>`<li>${esc(x.at)} · ${esc(x.by)}: ${esc(x.text)}</li>`).join("")}</ul></div>`:"")(mobileRev(i))}
   <section><h3>Your next step</h3><div>${esc(i.next_step)}</div></section>
   <section><h3>Due</h3><div>${fmtDate(i.due)} ${i.days_left!=null?`(${i.days_left<0?Math.abs(i.days_left)+" days late":i.days_left+" days left"})`:""}</div></section>
@@ -1730,7 +1802,7 @@ function ppInfo(sid){const it=((D.state||{}).items||[]).find(i=>i.subitem_id==si
 function ppTabs(){const t=[];if(PP.files.length)t.push(["code","Code"]);if(PP.files.length)t.push(["ddc","Image links"]);t.push(["chat","Chat"]);if(PP.cred)t.push(["cred","Login"]);return t}
 function ppBtns(i,hasFiles){const sid=i.subitem_id,b=(k,l,t)=>`<button class="ghost" onclick="event.stopPropagation();ppOpen(${sid},'${k}')" title="${t}">${l}</button>`;
  const l=((D.state&&D.state.dealer_links)||{})[i.dealer]||{};
- return (hasFiles?b("code","View code","Read the code here before you copy it - on a revision, see exactly which lines changed"):"")+(hasFiles?b("ddc","Image links","Put the CMS image links into the code (paste one link, or import them all with the bookmark) and check that every image loads - free, no Claude"):"")+b("chat","Chat","Chat with Claude about this page")+(l.item?b("cred","Login","CMS username and password from the encrypted backup"):"")}
+ return (hasFiles?b("code","View code","Read the code here before you copy it - on a revision, see exactly which lines changed"):"")+(hasFiles?b("ddc","Image links","Put the CMS image links into the code (paste one link, or import them all with the bookmark) and check that every image loads - free, no Claude"):"")+b("chat","Chat","Chat with Claude about this page")}   // no Login here: the dealer line above the page name has it (user, 2026-12-17)
 function ppOpen(sid,tab){ppClose();PP=Object.assign(ppInfo(sid),{cur:null});
  const el=document.createElement("div");el.id="pp";el.style.cssText="position:fixed;right:0;top:0;bottom:0;width:min(860px,100vw);background:var(--card,#fff);color:inherit;border-left:1px solid var(--line);box-shadow:-10px 0 30px #0004;z-index:950;display:flex;flex-direction:column";
  el.innerHTML=`<div id="pphead" style="padding:10px 14px 0;border-bottom:1px solid var(--line)"></div><div id="ppbody" style="flex:1;min-height:0;position:relative"></div>`;document.body.appendChild(el);
@@ -1799,7 +1871,7 @@ function chatMd(t){const blocks=String(t||"").split(/```[a-z]*\n?/);return block
 async function chatOpen(sc){if(PP&&PP.cur==="chat"&&!(sc.kind==="page"&&sc.sid==PP.sid))ppClose();CH={sc,id:null,data:null,list:[],mode:"ask",imgs:[],draft:""};chatShow();
  const j=await chatPost(Object.assign({op:"list"},sc));if(!CH)return;if(j.error){toast(j.error,5000);chatClose();return}
  CH.scope=j.scope;CH.list=j.chats||[];const run=CH.list.find(c=>c.running);if(run||CH.list.length&&CH.sc.kind!=="general"){await chatLoad((run||CH.list[0]).id)}else chatShow()}
-function chatLiveH(live){return `<div class="cm ca">${live.text?chatMd(live.text):'<span class="grey">Thinking…</span>'}<div class="cmeta"><span class="slv qa">${live.mode==="do"?"Doing":"Working"}</span> ${esc(live.activity||"")} · ${live.tools.length} step${live.tools.length===1?"":"s"} <button class="cpy" onclick="chatStop()">Stop</button></div></div>`}
+function chatLiveH(live){return `<div class="cm ca">${live.text?chatMd(live.text):'<span class="grey">Thinking…</span>'}<div class="cmeta"><span class="slv qa">${live.mode==="do"?"Doing":"Working"}</span> ${esc(live.activity||"")} · ${live.tools.length} step${live.tools.length===1?"":"s"} <button class="cpy" onclick="chatStop()">Stop</button></div>${live.pct?`<div class="pctrow">${pctBar(live.pct)}</div>`:""}</div>`}
 async function chatLoad(id){if(!CH)return;const j=await chatPost({op:"get",id});if(!CH)return;if(j.error){toast(j.error,4000);return}
  const first=!CH.data||CH.data.id!==id,same=!first&&CH.data.live&&j.live&&(CH.data.messages||[]).length===(j.messages||[]).length,lw=$("#chatlive");
  CH.id=id;CH.data=j;
@@ -1839,8 +1911,8 @@ function chatShow(scroll){let el=$("#chatp");if(!CH){if(el)el.remove();return}
    ${CH.id?`<button class="ghost" onclick="chatNew()" title="Start a new chat">New</button><button class="ghost" onclick="chatDel()" title="Delete this chat">🗑</button>`:""}<button class="ghost" onclick="chatClose()">Close</button></div>
   <div id="chatmsgs" style="flex:1;overflow:auto;padding:8px 14px">${empty}${msgs}${liveH}</div>
   <div style="border-top:1px solid var(--line);padding:10px 14px">
-   <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span class="mode" style="display:inline-flex"><button class="${CH.mode==="ask"?"on":""}" onclick="chatMode('ask')" title="Read-only: Claude looks things up and answers. Works while a Start run is going.">Ask</button><button class="${CH.mode==="do"?"on do":""}" ${doOk?"":"disabled"} onclick="chatMode('do')" title="${doOk?"Claude changes this page's files, then runs the page checks (like a Fix run). Waits if a Start / Fix run is going.":"Open the chat from a page or dealer to change it"}">Do</button></span>
-    <span class="small grey" style="flex:1">${CH.mode==="do"?"Changes files in "+esc(sc.folder||"this page's folder"):"Read-only · paste a screenshot with Ctrl+V"}</span>${D&&D.busy_job&&CH.mode==="do"?'<span class="slv check">Run going - Do waits</span>':""}</div>
+   <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span class="mode" style="display:inline-flex"><button class="${CH.mode==="ask"?"on":""}" onclick="chatMode('ask')" title="Read-only: Claude looks things up and answers. Works while a Start run is going.">Ask</button><button class="${CH.mode==="do"?"on do":""}" ${doOk?"":"disabled"} onclick="chatMode('do')" title="${doOk?"Claude changes this page's files, then runs the page checks (like a Fix run). Works while Claude builds another page; if Claude is working on this page, your message is kept and starts by itself when that run ends.":"Open the chat from a page or dealer to change it"}">Do</button></span>
+    <span class="small grey" style="flex:1">${CH.mode==="do"?"Changes files in "+esc(sc.folder||"this page's folder"):"Read-only · paste a screenshot with Ctrl+V"}</span>${CH.mode==="do"&&CH.data&&CH.data.wait_for?`<span class="slv check" title="Claude is working on ${esc(CH.data.wait_for)}. Send your message now - it is kept and starts by itself when that run ends.">Starts after the run on this page</span>`:""}</div>
    <div id="chatimgs"></div>
    <div style="display:flex;gap:8px;align-items:flex-end"><textarea id="chatin" rows="3" placeholder="${CH.mode==="do"?"What should Claude change on this page?":"Ask Claude…"}" style="flex:1;resize:vertical;min-height:58px;max-height:200px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:inherit;color:inherit" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();chatSend()}" onpaste="chatPaste(event)" ${live?"disabled":""}></textarea>
     <button id="chatsend" class="sbtn" onclick="chatSend()" ${live?"disabled":""}>${CH.mode==="do"?"Do it":"Send"}</button></div>
@@ -1912,6 +1984,9 @@ async function settingsView(){
   <div class="sgrid">
    <label>Auto-update<select data-k="watch_enabled">${opt("true",String(c.watch_enabled),"On")}${opt("false",String(c.watch_enabled),"Off")}</select></label>
    <label>Stop the automation when Claude's usage reaches<select data-k="claude_stop_at">${[50,60,70,75,80,85,90,95,100].map(m=>opt(m,c.claude_stop_at||80,m+"%")).join("")}</select></label>
+   <label title="The header switch '1 by 1 / Many' picks one page at a time or several. This is how many 'Many' means. Revisions, city pages and blogs stay one at a time. More pages = done sooner, but Claude's usage goes up faster and the PC works harder.">'Many' = new pages Claude builds at the same time<select data-k="parallel_many">${[[2,"2 pages"],[3,"3 pages"]].map(([m,t])=>opt(m,c.parallel_many||3,t)).join("")}</select></label>
+   <label title="Same as the header switch. Rush = no image upscaling, no before/after screenshots, one re-run of the final mobile check. Copy, layout, SEO fix and QA sweep stay the same.">Build mode<select data-k="build_mode">${[["normal","Normal (full standard)"],["rush","⚡ Rush (faster)"]].map(([m,t])=>opt(m,c.build_mode||"normal",t)).join("")}</select></label>
+   <label title="An extra page only starts when RAM is under 75%. When RAM reaches this, the newest extra page pauses by itself and goes on when RAM is lower, so the PC does not hang. The main page never pauses.">Pause extra pages when RAM reaches<select data-k="ram_cap">${[80,85,90].map(m=>opt(m,c.ram_cap||90,m+"%")).join("")}</select></label>
    <label>Check monday every<select data-k="watch_minutes">${[1,2,3,5,10,15].map(m=>opt(m,c.watch_minutes,m+" minute"+(m>1?"s":""))).join("")}</select></label>
    <label>When<select data-k="watch_when">${opt("shift",c.watch_when,"Only during my shift")}${opt("always",c.watch_when,"All the time")}</select></label>
   </div>
@@ -1999,6 +2074,7 @@ async function restoreBk(n){if(!confirm("Restore the tracker data from this back
  const j=await spost("/api/restore",{name:n});toast(j.ok?j.msg:j.error);loadBackups();load()}
 async function sAct(url){const j=await spost(url,{});toast(j.ok?j.msg:j.error);poll()}
 async function saveSettings(){const ch={};$("#settings").querySelectorAll("[data-k]").forEach(e=>ch[e.dataset.k]=e.type==="checkbox"?e.checked:e.value);
+ if(ch.parallel_many&&JOBST&&JOBST.mode&&JOBST.mode.parallel>1)ch.parallel_builds=ch.parallel_many;   // Many is on: the new number counts now
  const j=await spost("/api/settings",{changes:ch});toast(j.ok?j.msg:j.error);if(j.ok)SDIRTY=false}
 async function savePlatforms(){const ov={};$("#settings").querySelectorAll("[data-dealer]").forEach(e=>{if(e.value)ov[e.dataset.dealer]=e.value});
  const j=await spost("/api/settings",{changes:{platform_overrides:ov}});toast(j.ok?"Platforms saved - the tracker updates in a few seconds":j.error);if(j.ok){SDIRTY=false;setTimeout(settingsView,4000)}}
@@ -2223,6 +2299,7 @@ async function blogsView(){
   ${b.nomatch?`<span class="blate" title="No monday item has this title - check the folder name">not found on monday</span>`:""}
   ${ext(b.doc,"Doc","Open the Google Doc (source)")}${ext(b.live,"Live","Open the live blog")}${b.status==="Published"&&!b.live&&b.monday?`<span class="blate" title="Published on monday but the Live URL column is empty">no live URL</span>`:""}
   <a class="blk" href="#" onclick="event.preventDefault();blogOpen(${J(b.name)},'folder')" title="Open the blog folder (images)">Folder</a></div>
+  <div class="bstat" data-u="${esc(b.monday||"")}">${blogBusy(b.monday)?blogStat():""}</div>
   <div class="bm">${mon(b.monday)}
   <button onclick="blogOpen(${J(b.name)},'vscode')" title="Open this blog's folder as a project in VS Code">VS Code</button>
   ${b.has_preview?`<button onclick="blogOpen(${J(b.name)},'preview')" title="Open preview.html in your browser">Preview</button>`:""}
@@ -2230,7 +2307,8 @@ async function blogsView(){
  // a blog only on monday (no folder yet)
  const mrow=x=>`<div class="bline${x.turn?" bturn":""}"><a class="bln" href="${esc(x.url)}" target="_blank" rel="noopener" title="Open on monday${x.writer?" · writer: "+esc(x.writer):""}">${esc(x.name)}</a>
   <div class="bmeta">${chip(x.status,x.turn,x.done,x.hold)}${when(x)}${ext(x.doc,"Doc","Open the Google Doc (source)")}${ext(x.live,"Live","Open the live blog")}</div>
-  ${x.turn&&x.noauto?`<div class="bm"><a class="mbtn" href="${esc(x.url)}" target="_blank" rel="noopener">monday</a><span class="bnoauto" title="This dealer's CMS (DealerOn / MotiveHQ) is not compatible with automation - build and post this blog by hand">build by hand</span></div>`:x.turn?`<div class="bm"><a class="mbtn" href="${esc(x.url)}" target="_blank" rel="noopener">monday</a><button class="bbuild" onclick="blogBuild(${J(x.url)},${J(x.name)},this)" title="Claude builds it from the Google Doc: folder, images (WebP), preview.html, cms.html, then the blog check">Build it</button></div>`:""}</div>`;
+  <div class="bstat" data-u="${esc(x.url)}">${blogBusy(x.url)?blogStat():""}</div>
+  ${x.turn&&x.noauto?`<div class="bm"><a class="mbtn" href="${esc(x.url)}" target="_blank" rel="noopener">monday</a><span class="bnoauto" title="This dealer's CMS (DealerOn / MotiveHQ) is not compatible with automation - build and post this blog by hand">build by hand</span></div>`:x.turn?`<div class="bm"><a class="mbtn" href="${esc(x.url)}" target="_blank" rel="noopener">monday</a><button class="bbuild" ${blogBusy(x.url)?"disabled":""} onclick="blogBuild(${J(x.url)},${J(x.name)},this)" title="Claude builds it from the Google Doc: folder, images (WebP), preview.html, cms.html, then the blog check">Build it</button></div>`:""}</div>`;
  // On hold (user, 2026-11-26: "In the blogs put if they are on hold"): monday status On Hold -> own "⏸ On hold" section
  // per dealer (not mixed into Coming up), a ⏸ chip, an "On hold" filter and a count in the top line
  const isHold=x=>x.hold||x.status==="On Hold";   // x.hold: On Hold status OR the monday "On Hold" group (2026-11-26)
@@ -2413,10 +2491,13 @@ async function seoAuditView(){const v=$("#view");if(!CREDIX)credIndex().then(()=
   const it=credItemFor(a.client||a.name);
   const more=`<details class="seoamore" style="position:relative"><summary class="ghost" style="list-style:none;cursor:pointer;padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-weight:700;font-size:13px">More ▾</summary>
    <div style="position:absolute;right:0;top:110%;z-index:5;background:var(--card,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0002;padding:8px;display:grid;gap:6px;min-width:190px;white-space:nowrap">
+   ${a.link?`<a class="ghost" style="width:100%;text-align:left;text-decoration:none;display:block;box-sizing:border-box" href="${esc(a.link)}" target="_blank" rel="noopener" title="The SEO team's Google Sheet this audit was read from">Google Sheet ↗</a>`:""}
+   ${a.link?`<button class="ghost" style="width:100%;text-align:left" onclick="seoaSync(${F},this)" title="Read the Google Sheet again now (it also happens by itself every 10 minutes)">Sync now</button>`:""}
    ${mi("worklist","Worklist","Steps and paste-ready copy for every CMS item")}
    ${a.files.ticket?`<button class="ghost" style="width:100%;text-align:left" onclick="seoaTicket(${F},this)" title="Everything the vendor (${esc(a.vendor||"")}) has to do, ready to paste">Copy vendor ticket</button>`:""}
    ${mi("confirm","Confirm first","What the dealership must confirm first")}
    <button class="ghost" style="width:100%;text-align:left" onclick="seoaOpen(${F},'folder')">Open folder</button>
+   <button class="ghost" style="width:100%;text-align:left" onclick="seoaMonday(${F})" title="Paste the monday link of this audit (the item or subitem with the audit update)">${a.monday?"Change monday link":"Add monday link"}</button>
    <button class="ghost" style="width:100%;text-align:left;color:#b42318" onclick="seoaRemove(${F},this)" data-name="${esc(a.client||a.name)}" title="Take this audit off the tracker - its folder moves to SEO\\_removed (nothing is deleted)">Remove audit</button>
    </div></details>`;
   const todo=ts.filter(t=>!isDone(t)),cur=ts.find(t=>t.n===SEOA_CUR[a.folder]&&!isDone(t))||todo[0];
@@ -2441,7 +2522,7 @@ async function seoAuditView(){const v=$("#view");if(!CREDIX)credIndex().then(()=
   h+=`<div class="card"><div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
    <div style="flex:1;min-width:240px"><div style="font-size:16px;font-weight:800">${esc(a.client||a.name)}</div>
     <div class="small">${a.site?`<a href="${esc(a.site)}" target="_blank">${esc(a.site)}</a> · `:""}${esc(a.platform||"platform not given")}</div></div>
-   <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center">${it?`<button class="ghost" onclick="credOpen('${esc(it)}')" title="CMS username and password for ${esc(a.client||a.name)} from the encrypted backup on this PC">Login</button>`:CREDIX?`<button class="ghost" disabled title="No CMS login for ${esc(a.client||a.name)} in the monday logins">No login</button>`:""}${a.files.owners?`<button class="ghost" onclick="seoaOpen(${F},'owners')" title="The audit copy in Excel, with who does each row">Spreadsheet</button>`:""}${more}</div></div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center">${it?`<button class="ghost" onclick="credOpen('${esc(it)}')" title="CMS username and password for ${esc(a.client||a.name)} from the encrypted backup on this PC">Login</button>`:CREDIX?`<button class="ghost" disabled title="No CMS login for ${esc(a.client||a.name)} in the monday logins">No login</button>`:""}${seoaSyncTag(a)}${a.monday?`<a class="ghost" style="text-decoration:none" href="${esc(a.monday)}" target="_blank" rel="noopener" title="Open this SEO audit on monday">monday</a>`:""}${a.files.owners?`<button class="ghost" onclick="seoaOpen(${F},'owners')" title="The audit copy in Excel, with who does each row">Spreadsheet</button>`:""}${more}</div></div>
    ${a.review?`<div style="margin:8px 0 0"><span class="slv fix">${a.review} row${a.review>1?"s":""} need a decision</span> <button class="ghost" onclick="seoaReview(${F},${a.review})">Let Claude sort them</button></div>`:""}
    <div style="display:flex;align-items:center;gap:10px;margin:12px 0 0;flex-wrap:wrap"><div style="flex:1;min-width:160px;height:8px;background:var(--line);border-radius:99px;overflow:hidden"><div style="width:${pct}%;height:100%;background:var(--approved,#12B76A)"></div></div>
     <span class="small"><b>${done} of ${ts.length}</b> done${vs.length&&vb<vs.length?` · ${vp} live ✓`:""}</span>
@@ -2450,15 +2531,29 @@ async function seoAuditView(){const v=$("#view");if(!CREDIX)credIndex().then(()=
    <details ${SEOA_LIST.has(a.folder)?"open":""} ontoggle="this.open?SEOA_LIST.add(${F}):SEOA_LIST.delete(${F})"><summary class="small" style="cursor:pointer;font-weight:700">All items (${done} of ${ts.length} done) - click one to work on it</summary><ul style="list-style:none;margin:6px 0 0;padding:0">${rowsH}</ul></details></div>`}
  v.innerHTML=h;if(b.op)seoaWatch()}
 function seaTickBox(el,folder,n){seoaTick(folder,n,el.checked)}
+// Google Sheet sync (user, 2026-12-17: "Once I updated the google sheet make sure the tracker will also be updated"):
+// the server re-reads every audit sheet every 10 min; the sheet must be "Anyone with the link can view"
+function seoaSyncTag(a){const s=a.sync||{};if(!a.link)return"";
+ if(s.state==="private")return`<span class="small" style="color:#FFC979;margin-right:4px" title="The tracker cannot read this Google Sheet. In the sheet: Share > General access > Anyone with the link > Viewer. Then click More > Sync now.">⚠ Sheet is private - can't sync</span>`;
+ if(s.state==="error")return`<span class="small" style="color:#F97066;margin-right:4px" title="${esc(s.msg||"")}">Sync failed</span>`;
+ return s.at?`<span class="small grey" style="margin-right:4px" title="Read from the Google Sheet every 10 minutes${s.changed_at?" - last change found "+esc(s.changed_at):""}">Synced ${esc(String(s.at).slice(11,16))}</span>`:""}
+async function seoaSync(folder,btn){if(btn){btn.disabled=true;btn.textContent="Syncing…"}
+ const j=await seoaPost({op:"sync",folder});toast(j.ok?j.msg:j.error,6000);await loadSeoa();renderView()}
+// monday link per audit (user, 2026-12-17: "put the Monday link of the SEO audit in the tracker")
+async function seoaMonday(folder){const a=(SEOA.audits||[]).find(x=>x.folder===folder);const t=prompt("monday link of this SEO audit (leave empty to remove):",a&&a.monday||"");if(t===null)return;
+ const j=await seoaPost({op:"monday",folder,link:t.trim()});toast(j.ok?(j.monday?"monday link saved":"monday link removed"):j.error,4000);if(j.ok){await loadSeoa();renderView()}}
 // Remove an audit (user, 2026-12-15): the folder moves to <SEO folder>\\_removed - nothing is deleted
 async function seoaRemove(folder,btn){const n=btn.dataset.name||"this audit";
  if(!confirm(`Remove ${n} from the tracker?\n\nIts folder moves to SEO\\_removed - nothing is deleted. Move the folder back to bring it back.`))return;
  const j=await seoaPost({op:"remove",folder});toast(j.ok?`Removed ${n} - the folder is in SEO\\_removed`:j.error,6000);if(j.ok){delete SEOA_CUR[folder];await loadSeoa();renderView()}}
-// Each checklist item links to its rows in the spreadsheet - opens in Excel on that tab and row (user, 2026-12-11)
+// Each checklist item links to its rows in the spreadsheet (user, 2026-12-11). 2026-12-17 ("make this link to the googlesheet"):
+// the Google Sheet at that tab and row when the tab id is known (seo_audit.json "gids"), otherwise Excel as before
 const SEOA_ROWS=new Set();
 function seoaRows(a,t,F){const L=t.rowlist||[];if(!L.length)return` <span class="small">· ${t.rows} row${t.rows===1?"":"s"}</span>`;
  const key=a.folder+"|"+t.n,all=SEOA_ROWS.has(key)||L.length<=4,K=JSON.stringify(key).replace(/"/g,"&quot;");
- const one=([tab,r])=>`<a href="#" data-tab="${esc(tab)}" data-row="${r}" onclick="event.preventDefault();seoaRow(${F},this)" title="Open the spreadsheet in Excel at the '${esc(tab)}' tab, row ${r}">${esc(tab)} · row ${r}</a>`;
+ const sid=(String(a.link||"").match(/\/spreadsheets\/d\/([\w-]+)/)||[])[1],G=a.gids||{};
+ const one=([tab,r])=>sid&&G[tab]!=null?`<a href="https://docs.google.com/spreadsheets/d/${sid}/edit#gid=${G[tab]}&range=A${r}" target="_blank" rel="noopener" title="Open the Google Sheet at the '${esc(tab)}' tab, row ${r}">${esc(tab)} · row ${r}</a>`
+  :`<a href="#" data-tab="${esc(tab)}" data-row="${r}" onclick="event.preventDefault();seoaRow(${F},this)" title="Open the spreadsheet in Excel at the '${esc(tab)}' tab, row ${r}">${esc(tab)} · row ${r}</a>`;
  return ` <span class="small">· 📊 ${(all?L:L.slice(0,3)).map(one).join(", ")}${all?"":`, <a href="#" onclick="event.preventDefault();SEOA_ROWS.add(${K});renderView()">+${L.length-3} more</a>`}</span>`}
 async function seoaRow(folder,el){const j=await seoaPost({op:"row",folder,tab:el.dataset.tab,row:+el.dataset.row});
  if(j.error)toast(j.error,5000);else toast(`Opening the spreadsheet at ${el.dataset.tab}, row ${el.dataset.row}`,2500)}
@@ -2801,5 +2896,6 @@ load().then(()=>{const h=decodeURIComponent(location.hash.slice(1));   // /#item
  else if(h.startsWith("blogs")){BFILT="turn";go("blogs");const n=h.split("=")[1];if(n)setTimeout(()=>{const e=document.getElementById("bd-"+n);if(e){e.scrollIntoView({block:"start"});e.classList.add("bflash");setTimeout(()=>e.classList.remove("bflash"),1800)}},1500)}
  else if(h.startsWith("fix=")){const sid=+h.slice(4);history.replaceState(null,"",location.pathname);openItem(sid);setTimeout(()=>fixNow(sid),600)}}).catch(bootFail);setInterval(poll,4000);
 </script>
+<script src="/glass/glass.js"></script>
 </body>
 </html>

@@ -33,6 +33,8 @@ import batch  # noqa: E402   (batch city pages: sample first, then copy, 2026-11
 import lean  # noqa: E402   (leaner Claude runs, same quality, 2026-12-02)
 import seoaudits  # noqa: E402
 import creds  # noqa: E402   (CMS logins backup: encrypted, for when monday is down, 2026-12-10)
+import buildpct  # noqa: E402   (build progress %, 2026-12-16)
+import lane2  # noqa: E402   (second build lane with a RAM guard, 2026-12-16)
 import chat  # noqa: E402   (tracker chat: Ask / Do, 2026-12-10)   (SEO audits tab: any dealer's audit sheet -> CMS worklist, 2026-12-09)
 
 
@@ -479,7 +481,9 @@ def job_state():
             tail = "\n".join(Path(JOB["log"]).read_text(encoding="utf-8", errors="ignore").splitlines()[-40:])
         return {"running": running or CHAIN["on"], "proc_running": running, "action": "start" if JOB.get("chain") or CHAIN["on"] else JOB["action"],
                 "unit": JOB["action"], "queue": {"pos": CHAIN["pos"], "total": CHAIN["total"], "cms": CHAIN.get("cms")} if CHAIN["on"] else None,
-                "started": JOB["started"], "ended": JOB["ended"],
+                "started": JOB["started"], "ended": JOB["ended"], "lane2": lane2.state(), "mode": {"build": settings.get("build_mode") or "normal", "parallel": int(settings.get("parallel_builds") or 1), "many": int(settings.get("parallel_many") or 3), "first": settings.get("first_dealers") or [], "order": settings.get("queue_order") or "revisions"},
+                "sid": JOB.get("sid"),
+                "pct": buildpct.progress(JOB.get("stream")) if JOB.get("claude") and JOB.get("action") in ("build", "fix", "finish", "batch", "batch-copy", "fixgroup") else buildpct.progress(JOB.get("stream"), kind="blog") if JOB.get("claude") and JOB.get("action") == "blog" else buildpct.generic(JOB.get("stream"), not running) if JOB.get("claude") else None,
                 "code": JOB["code"], "log": tail, "direct": has_token(), "activity": JOB.get("activity"),
                 "tokens": JOB.get("tokens"), "result": JOB.get("result"), "claude": JOB.get("claude", False),
                 "progress": features.progress_for(JOB["started"]) if JOB.get("claude") else None,
@@ -523,7 +527,10 @@ def fix_prompt(sid):
         "'Mobile (Final Mobile Check)' rules in _mlp-toolkit/qa_feedback.md and fix what fails (progress step 'Final mobile "
         "check'), put 'Final mobile check: passed (390/375/430) ...' in the note, make "
         "SEO auto-fix (every build and every revision, after the page is built/fixed and before the QA sweep): run python seo_fix.py '<project folder>' --sid <subitem id> - it turns ALL-CAPS headings into Title Case with CSS uppercase, adds missing spaces in headings and missing alt text, in every copy of the page, and checks the look. Re-run split_fields/production.py pack only if you change preview.html afterwards. "
-        "before/after images, rebuild the upload pack (production.py pack), write 'Revision #N done: ...' with "
+        "before/after images, rebuild the upload pack (production.py pack). If the revision came from another subitem "
+        "(revision.txt starts e.g. 'Compliance Approval revision from Jenro Dalisay'), write ready-for-review.txt to that "
+        "person, head the points with that subitem's name and name it in the note ('post on Compliance Approval') - "
+        "user, 2026-12-17. Write 'Revision #N done: ...' with "
         "the 'CMS: ...' line production.py pack prints (which CMS fields changed and need pasting - user, 2026-11-25) "
         "in it, with "
         "build_mlp_tracker.py --note, and mark it 'Claude is done'. No questions to the user - decide by the QA rules. "
@@ -534,7 +541,22 @@ def fix_prompt(sid):
         f"'{name}' '<step>' '1/1'. Finish with a short plain report.")
 
 
-def build_prompt(sid):
+RUSH_RULE = (
+    " RUSH MODE (user, 2026-12-16: header switch 'Rush'): this page is needed fast. Same Figma copy, same layout, same "
+    "mobile rules and the same SEO fix, QA sweep and Final mobile check - only these are skipped: (1) NO image upscaling - "
+    "use every Figma image as it is exported (MLP_RUSH=1 is set, so tools/prep_images.py skips the A3 upscaler by "
+    "itself - if the project's copy of tools/prep_images.py has no MLP_RUSH check, first add the same 2 lines as _mlp-toolkit/tools/prep_images.py at the top of remote_x2; never call any other upscaler and never wait for one); list the images that were not upscaled in the note "
+    "as 'Rush: not upscaled: ...'; (2) NO before/after screenshots (beforeafter.js); (3) the Final mobile check: run it, "
+    "fix every FIX line, but run it again only once - if a FIX line is still there after that, write it in the note as "
+    "'Rush: check by hand: ...' and go on. Write 'Rush mode' as the first line of the note.")
+
+
+def rush(prompt):
+    """Rush mode on (Settings build_mode, header switch): the RUSH_RULE goes on new-page builds and finishes."""
+    return prompt.rstrip() + RUSH_RULE if prompt and settings.get("build_mode") == "rush" else prompt
+
+
+def _build_prompt(sid):
     """"Start now" on a pending page (user, 2026-11-19: "add a start now button for the projects that are pending"):
     Claude builds THIS page only, like a page picked from the Start queue, then stops."""
     it = next((i for i in read_json(STATE, {}).get("items", []) if str(i["subitem_id"]) == str(sid)), None)
@@ -564,7 +586,12 @@ def build_prompt(sid):
         f"'{name}' '<step>' '1/1'. Finish with a short plain report.")
 
 
-def finish_prompt(sid):
+def build_prompt(sid):   # + Rush mode (2026-12-16)
+    name, p = _build_prompt(sid)
+    return name, rush(p)
+
+
+def _finish_prompt(sid):
     """"Finish it" (user, 2026-12-02: the 2027 Subaru Ascent build run was lost at 21:11 on Dec 1 - the page stayed
     'Claude working on it', Start skips it and nothing said so). Finish a page whose Claude run stopped before the end,
     from the files already there - no rebuild."""
@@ -597,6 +624,11 @@ def finish_prompt(sid):
         f"'{name}' '<step>' '1/1'. Finish with a short plain report.")
 
 
+def finish_prompt(sid):   # + Rush mode (2026-12-16)
+    name, p = _finish_prompt(sid)
+    return name, rush(p)
+
+
 def orphaned_pages():
     """Pages marked 'Claude working on it' while no Claude run is going (a lost run)."""
     if job_state()["proc_running"]:
@@ -619,7 +651,8 @@ def automation_running():
 
 
 def queue_units():
-    """Claude's queue as runs, in order: revisions first, then new pages; each by due date. [(action, sid, name)]"""
+    """Claude's queue as runs, in order: revisions first, then new pages; each by due date. [(action, sid, name)]
+    New pages first (header switch, settings queue_order "new", user 2026-12-18): new pages, then revisions."""
     items = [i for i in read_json(STATE, {}).get("items", []) if not i.get("team")]   # other developers' pages: not Claude's queue
     due = lambda i: str(i.get("due") or "9999")
     units = []
@@ -655,7 +688,22 @@ def queue_units():
                 units.append(("batch", pid, f"{i['dealer']} - city page sample ({len(todo)} pages)"))
                 continue
         units.append(("build", str(i["subitem_id"]), f"{i['dealer']} - {i['mlp']}"))
-    return units
+    if settings.get("queue_order") == "new":
+        units = [u for u in units if u[0] not in ("fix", "fixgroup")] + [u for u in units if u[0] in ("fix", "fixgroup")]
+    return first_dealers_first(units)
+
+
+def first_dealers_first(units):
+    """Build first (user, 2026-12-16): the dealers picked on Claude's turn (settings first_dealers) go to the top of the
+    queue in the picked order - their revisions, then their new pages. The rest keep revisions first, then due date."""
+    first = [d.strip().lower() for d in (settings.get("first_dealers") or []) if str(d).strip()]
+    if not first:
+        return units
+
+    def rank(u):
+        n = u[2].lower()
+        return next((k for k, d in enumerate(first) if n.startswith(d + " - ")), len(first))
+    return sorted(units, key=rank)   # stable: inside each group the old order stays
 
 
 def blog_units(cms):
@@ -728,7 +776,10 @@ def chain_next():
         if not automation_running():
             chain_end("stopped")
             return None
-        units = [u for u in (blog_units(CHAIN["cms"]) if CHAIN.get("cms") else queue_units()) if [u[0], u[1]] not in CHAIN["tried"]]
+        if chat.do_running():   # a Do chat is changing a page: wait for it, then go on (chain_loop calls again) - 2026-12-18
+            return {"ok": True, "msg": "A chat is changing a page (Do) - the queue starts its next page when it is done"}
+        busy = {str(l.get("sid")) for l in lane2.state().get("lanes", [])}   # pages an extra build has (2026-12-16)
+        units = [u for u in (blog_units(CHAIN["cms"]) if CHAIN.get("cms") else queue_units()) if [u[0], u[1]] not in CHAIN["tried"] and str(u[1]) not in busy]
         if not units:
             chain_end("finished - the queue is empty")
             return None
@@ -750,6 +801,8 @@ def chain_loop():
         time.sleep(10)
         try:
             if not CHAIN["on"] or job_state()["proc_running"]:
+                continue
+            if chat.do_running():   # wait for the Do chat before the next page (no monday check every 10 s meanwhile)
                 continue
             if JOB.get("stopped_by_user"):
                 chain_end("stopped by you")
@@ -783,6 +836,7 @@ def run_action(action, sid=None, chain=False):
         if p is not None and p.poll() is None:
             JOB["stopped_by_user"] = True                 # no "Claude stopped" pop-up for your own Stop
             plat.kill_tree(p.pid)
+        lane2.stop(plat)                                  # the second build lane stops too (2026-12-16)
         CHAIN["on"] = False
         subprocess.run([sys.executable, "-I", str(HERE / "build_mlp_tracker.py"), "--automation", "Stopped"], capture_output=True, cwd=str(HERE))
         log_history("Stop pressed in the web app (any running Claude job was halted)")
@@ -826,7 +880,7 @@ def run_action(action, sid=None, chain=False):
         if action == "blog":
             return {"error": f"a '{JOB['action']}' job is running - build the blog when it is done (or press Stop)"}
         if action == "fix" and (JOB.get("chain") or JOB.get("action") == "start"):
-            return {"error": "Start is already running - it works revisions first, so this one is in its queue"}
+            return {"error": "Start is already running - this revision is in its queue"}
         if action in ("build", "batch", "batch-copy"):
             return {"error": f"Claude is already working ({'the Start queue' if JOB.get('chain') or JOB['action'] == 'start' else JOB.get('page') or JOB['action']}) "
                              "- press Start now again when it is done, or press Stop first"}
@@ -845,6 +899,8 @@ def run_action(action, sid=None, chain=False):
         if not prompt:
             return {"error": "page not found in the tracker"}
     if action == "finish":   # "Finish it" on a page whose run was lost (2026-12-02)
+        if str(sid) in {str(l.get("sid")) for l in lane2.state().get("lanes", [])}:   # 2026-12-16: an extra build has it
+            return {"error": "an extra Claude build is working on this page right now - nothing to finish"}
         if not any(i.get("subitem_id") == int(sid) and i.get("claude") == "Claude working on it" for i in read_json(STATE, {}).get("items", [])):
             return {"error": "this page is not marked 'Claude working on it' - nothing to finish"}
         name, prompt = finish_prompt(sid)
@@ -934,6 +990,7 @@ def run_action(action, sid=None, chain=False):
     with JLOCK:
         JOB.update({"action": action, "started": started, "log": str(log), "ended": None, "code": None, "claude": not direct,
                     "activity": None, "tokens": None, "result": None, "result_text": None, "stopped_by_user": False, "stream": None,
+                    "limit_hit": False,   # a limit seen in an EARLIER run must not stop this one (2026-12-16: blogs queue stopped at 44%)
                     "page": name if action in ("fix", "fixgroup", "build", "finish", "blog", "batch", "batch-copy", "seoaudit") else None,
                     "chain": ("blogs:" + CHAIN["cms"]) if chain and CHAIN.get("cms") else chain,
                     "sid": sid if action in ("fix", "build", "finish", "blog") else first["subitem_id"] if action == "batch" else None})
@@ -1092,6 +1149,12 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"reports": features.shift_reports()})
         if u.path == "/api/job":
             return self.send(200, job_state())
+        if u.path == "/api/live":   # Home rings, live every few seconds (user, 2026-12-16: "cant you make this live?") - cheap: one file + one OS call
+            try:
+                ram = lane2.ram_percent()
+            except Exception:
+                ram = None
+            return self.send(200, {"ram": ram, "claude_usage": features.claude_usage()})
         if u.path == "/api/settings":
             return self.send(200, settings_view())
         if u.path == "/api/setup-status":   # new-user setup form (2026-11-23)
@@ -1107,6 +1170,19 @@ class H(BaseHTTPRequestHandler):
                                    "figma_key": features.figma_key_status()})
         if u.path == "/api/item":
             return self.send(200, item_detail(q.get("sid", [""])[0]))
+        if u.path.startswith("/design/"):   # UI redesign prototype (user, 2026-12-16): read-only pages in mlp_tracker/design
+            rel = u.path[len("/design/"):]
+            f = APP.parent / "design" / rel
+            if re.fullmatch(r"[A-Za-z0-9_-]+\.(html|js|css)", rel) and f.is_file():
+                ctype = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}[rel.rsplit(".", 1)[1]]
+                return self.send(200, f.read_bytes(), ctype)
+            return self.send(404, {"error": "not found"})
+        if u.path.startswith("/glass/"):   # New look - dark glass (user, 2026-12-16): webapp/glass/*.css|js only
+            rel = u.path[len("/glass/"):]
+            f = APP / "glass" / rel
+            if re.fullmatch(r"[A-Za-z0-9_-]+\.(js|css)", rel) and f.is_file():
+                return self.send(200, f.read_bytes(), "text/css; charset=utf-8" if rel.endswith(".css") else "text/javascript; charset=utf-8")
+            return self.send(404, {"error": "not found"})
         if u.path.startswith("/help/"):   # Help tab (2026-12-11): webapp/help/help.js + its pictures, nothing else
             rel = u.path[len("/help/"):]
             f = APP / "help" / rel
@@ -1144,6 +1220,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, features.open_updates())
         if u.path == "/api/claude-open":   # "Open in VS Code" button / row icon (page folder only, 2026-11-24)
             return self.send(200, claude_open(body.get("sid"), body.get("dealer")))
+        if u.path == "/api/lane-finish":   # Finish it in an extra lane, beside the main run (2026-12-16)
+            return self.send(200, lane2.finish_in_lane(sys.modules[__name__], body.get("sid")))
         if u.path == "/api/run":
             return self.send(200, run_action(body.get("action"), body.get("sid")))
         if u.path == "/api/chat":   # tracker chat (2026-12-10): POST only (Origin checked above) + Host must be this PC
@@ -1284,6 +1362,7 @@ class H(BaseHTTPRequestHandler):
 
 
 seoaudits.LOG = log_history
+seoaudits.start_sync()   # re-read the SEO audit Google Sheets every 10 min (2026-12-17)
 
 
 CREDS_SYNC = {"running": False, "result": None}
@@ -1332,8 +1411,22 @@ def ddc_api(body):
     return {"ok": True, "msg": "Checking every image link in the code..." if is_check else
             f"Matching {len(links)} link{'s' if len(links) != 1 else ''} - up to a minute (downloading and comparing)"}
 
+def busy_on():
+    """Pages Claude runs are working on now (main run + extra build lanes), for Do chats (user, 2026-12-18): sids, their
+    dealers, and the run's page name. "*" = a Claude run that is not about one page (it blocks every Do chat)."""
+    sids = set()
+    if job_state()["proc_running"] and JOB.get("claude"):
+        sids.add(str(JOB["sid"]) if JOB.get("sid") else "*")
+    for l in lane2.state().get("lanes", []) or []:
+        if l.get("sid"):
+            sids.add(str(l["sid"]))
+    items = read_json(STATE, {}).get("items", [])
+    return {"sids": sids, "dealers": {i["dealer"] for i in items if str(i["subitem_id"]) in sids},
+            "page": JOB.get("page") or JOB.get("action")}
+
+
 chat.HOOKS.update({
-    "claude": CLAUDE, "tools_do": PROMPTS["start"][1], "job_busy": lambda: bool(job_state()["proc_running"]),
+    "claude": CLAUDE, "tools_do": PROMPTS["start"][1], "job_busy": lambda: bool(job_state()["proc_running"]), "busy_on": busy_on,
     "item_detail": item_detail, "dealer_card": features.dealer_card, "log": log_history, "fmc": fmc_cmd(),
     "usage": getattr(features, "save_claude_usage", None), "kill_tree": plat.kill_tree, "group_kwargs": plat.group_kwargs,
     "win": plat.IS_WIN,
@@ -1457,7 +1550,8 @@ if __name__ == "__main__":
         print("reattach skipped:", e, flush=True)
     threading.Thread(target=features.watcher, args=(lambda: job_state()["running"] and JOB.get("action") == "refresh",),
                      daemon=True).start()              # auto-update from monday + pop-ups (Settings tab)
-    threading.Thread(target=chain_loop, daemon=True).start()   # Start queue: next run when one ends (2026-11-25)
+    threading.Thread(target=chain_loop, daemon=True).start()
+    threading.Thread(target=lane2.loop, args=(sys.modules[__name__],), daemon=True).start()   # 2 pages at once, RAM guard   # Start queue: next run when one ends (2026-11-25)
     threading.Thread(target=blogs.watch_loop, args=(features, settings), daemon=True).start()   # blog pop-ups (2026-11-17)
     threading.Thread(target=linkcheck_loop, daemon=True).start()   # CMS links checked before they are shown (2026-12-10)
     threading.Thread(target=features.auto_qa_loop, args=(STATE, lambda: job_state()["running"] and JOB.get("claude")),

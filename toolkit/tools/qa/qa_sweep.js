@@ -29,6 +29,12 @@ async function sweep(b, dir) {
     if (jf.length && hf.length) { const real = jf.some((f) => fs.readFileSync(path.join(cf, f), 'utf8').replace(/\s/g, '') !== '(function(){return;})();');
       const bad = hf.filter((f) => /<script/i.test(fs.readFileSync(path.join(cf, f), 'utf8')));
       out.push(bad.length && real ? `FIX WordPress JS in both the HTML field (${bad.join(', ')}) and the JS field - keep it in one place` : 'OK  WordPress JS in one field only'); } }
+  // Dealer Inspire inventory links must filter the model year (QA Singing River CDJR Ram 2500, 2026-12-17: "the current link
+  // does not include the 2027 model year"). Year = the first 20xx in the <h1>.
+  { const inv = [...css.matchAll(/href="([^"]*\/new-vehicles\/\?[^"]*_dFR[^"]*)"/g)].map((m) => m[1]);
+    const yr = ((css.match(/<h1[^>]*>[\s\S]*?<\/h1>/i) || [''])[0].match(/20\d\d/) || [])[0];
+    if (inv.length && yr) { const noy = inv.filter((u) => !new RegExp('_dFR(%5B|\\[)year(%5D|\\])(%5B|\\[)0(%5D|\\])=' + yr).test(u));
+      out.push(noy.length ? `FIX ${noy.length} of ${inv.length} inventory link(s) without the ${yr} model year - add &_dFR%5Byear%5D%5B0%5D=${yr} (QA Ram 2500 2026-12-17)` : `OK  inventory links filter the ${yr} model year`); } }
   // 3. flat edge-colour strip under phone photos (QA "fix the gradient effect here", Ram 2500 / Pacifica / Gladiator / Durango)
   out.push(/linear-gradient\(180deg,\s*var\(--edge/.test(css) ? 'FIX mobile gradient: text panels start with a flat edge-colour strip (fade the photo into the panel instead, as on Gladiator)' : 'OK  mobile gradient');
   for (const w of [1920, 1024, 390]) {
@@ -101,6 +107,8 @@ async function sweep(b, dir) {
         res.msrpColon = (allTxt.match(/MSRP at\s*:/gi) || []).length;
         // One Legacy Motors city pages 2026-12-08 (QA: "Change this to Mercedes-AMG"): never a bare "AMG" (text or alt)
         res.amg = ((allTxt + ' ' + [...wrap.querySelectorAll('img[alt]')].map((i) => i.alt).join(' ')).match(/(?<!Mercedes-)\bAMG\b(?![\s ]*®?[\s ]*(?:Line|Night|wheel|design|body|twin|styling|Performance|Track|Dynamic|\d{2}s\b))/gi) || []).length; // OEM package/part names (AMG 22s = AMG 22-inch wheels, GLS FWB 2026-12-10) (AMG Line, AMG Night Package, AMG wheels) stay - passed QA on the FWB GLC page
+        // Mercedes-Benz of Fort Walton Beach 2027 GLA SUV Final MLP 2026-12-15 (QA: "Please remove this word" on "Mercedes-AMG GLA 35 SUV"): this dealer's trim-card names drop "Mercedes-" - bare AMG allowed there
+        res.amgTrim = [...wrap.querySelectorAll('[class$="-trim__h"]')].reduce((n, e) => n + ((e.textContent || '').match(/(?<!Mercedes-)\bAMG\b/gi) || []).length, 0);
         res.fnum = discs.filter((d) => /^\*\s*\d+\.\s/.test(d)).map((d) => d.slice(0, 40));
       }
       // MOBILE QA points (user 2026-11-13: "specially in mobile preview since we always have a revision in that part")
@@ -157,7 +165,7 @@ async function sweep(b, dir) {
       // missing space in a heading (user 2026-11-13, Huston CDJR: H2 "Why Davenport Drivers ChooseHuston CDJR" -> "Choose Huston").
       // innerText (not textContent) so a <br> counts as a break. Brand camel-case words are allowed: anything followed by
       // (R)/TM, my* apps (myBuick, myChevrolet), and the list below (add a brand word here if it shows up as a false FIX).
-      const okCamel = /^(my[A-Z]\w*|CarPlay|TrailSport|HondaLink|SofTex|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|McAllen|DeSoto|LaGrange|DeKalb|SmartKey|ExpertSOLUTIONS|EyeSight|StarTex|DriverFocus|MySubaru|SubaruConnect|VinFast|ProPILOT|NissanConnect|TailorFit)$/;
+      const okCamel = /^(my[A-Z]\w*|CarPlay|PreRunner|TrailSport|HondaLink|SofTex|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|McAllen|DeSoto|LaGrange|DeKalb|SmartKey|ExpertSOLUTIONS|EyeSight|StarTex|DriverFocus|MySubaru|SubaruConnect|VinFast|ProPILOT|NissanConnect|TailorFit)$/;
       res.glued = []; res.caps = [];
       if (w === 1920) wrap.querySelectorAll('h1,h2,h3,h4').forEach((h) => {
         const t = h.innerText.replace(/\s+/g, ' ').trim();
@@ -174,7 +182,7 @@ async function sweep(b, dir) {
         if (bad.length) res.glued.push(`${h.tagName} "${src}" (${[...new Set(bad)].join(', ')})`);
         // ALL-CAPS heading text in the source (user 2026-11-14, Durango: "use normal text styling for headings, then just use
         // CSS to make it uppercase"). Reads textContent, so CSS text-transform does not hide it. Acronyms/brand caps allowed below.
-        const okCaps = /^(GR|HPD|SPORT|PHEV|NACS|RAV|ACTIV|HEMI|AWD|FWD|RWD|SRT|LED|SUV|SUVS|MSRP|CDJR|GMC|RAM|USB|GPS|EPA|MPG|BMW|AMG|SRX|XLT|LTZ|RST|ZR2|TRX|EV|AT4|HD|LB|CPO|VIN|APR|ADAS|RV|SXT|GTS|TPMS|NHTSA|IIHS|II|III|IV|VI|HP|DOHC|SOHC|CVT|GLC|GLE|GLS|GLA|GLB|CLA|CLE|EQS|EQE|EQB|MBUX|HVAC|SEL|XRT|CARE|TFT|HDMI|CMBS|RDM|ACC|LKAS|TSR|BSI|TRONIC|DISTRONIC|STX|SYNC|BLIS|FX4|XL|AEB|FLEXBED|DIY|MODE|BOXER|SUBARU|BRZ|STI|DNA|WRX|ZC15|TORSEN|IONIQ|KONA|HTRAC|OTA|XSE|XLE|JBL|DRL|SOS|AESA|RAEB|ALCA|ESA|RTL|MOLLE)$/;
+        const okCaps = /^(GR|HPD|SPORT|PHEV|NACS|RAV|ACTIV|HEMI|AWD|FWD|RWD|SRT|LED|SUV|SUVS|MSRP|CDJR|GMC|RAM|USB|GPS|EPA|MPG|BMW|AMG|SRX|XLT|LTZ|RST|ZR2|TRX|EV|AT4|HD|LB|CPO|VIN|APR|ADAS|RV|SXT|GTS|TPMS|NHTSA|IIHS|II|III|IV|VI|HP|DOHC|SOHC|CVT|GLC|GLE|GLS|GLA|GLB|CLA|CLE|EQS|EQE|EQB|MBUX|HVAC|SEL|XRT|CARE|TFT|HDMI|CMBS|RDM|ACC|LKAS|TSR|BSI|TRONIC|DISTRONIC|STX|SYNC|BLIS|FX4|XL|AEB|FLEXBED|DIY|MODE|BOXER|SUBARU|BRZ|STI|DNA|WRX|ZC15|TORSEN|IONIQ|KONA|HTRAC|OTA|XSE|XLE|JBL|DRL|SOS|AESA|RAEB|ALCA|ESA|RTL|MOLLE|TRD|TNGA|AUX|FORCE|MAX|SR5|PCS|DRCC|LDA|LTA|RSA|AHB|PDA|BSM|RCTA|MTS|SDM|MTM|TSS|HUD)$/;
         // "(FCA)" = an acronym in brackets after its full name keeps its caps (Santa Fe 2026-11-20); "(HDA 2)" with a version number too, IONIQ = Hyundai model spelling (Ioniq 5, 2026-11-26)
         const caps = (src.replace(/\([A-Z][A-Z0-9]{1,6}(?: \d)?\)/g, '').match(/\b[A-Z][A-Z'’]{2,}\b/g) || []).filter((x) => !okCaps.test(x.replace(/['’]/g, '')));
         if (caps.length) res.caps.push(`${h.tagName} "${src.slice(0, 60)}" (${caps.slice(0, 4).join(', ')})`); });
@@ -269,6 +277,9 @@ async function sweep(b, dir) {
     if (r.legalSize) out.push(r.seoSizes.length === 1 && r.seoSizes[0] === r.legalSize ? `OK  MLP content font size = disclaimer (${r.legalSize}) @${w}` : `FIX MLP content font size ${r.seoSizes.join('/')} vs disclaimer ${r.legalSize} @${w} (user 2026-11-13: always the same size)`);
     if (w === 390) {
       if (r.wide) out.push(r.wide.length ? `FIX mobile zoom: wide photos shown small on phones (>2.5:1) - add a 2.15:1 to 3:2 -m crop around the subject: ${r.wide.slice(0, 6).join(', ')}` : 'OK  no wide photos shown small on phones');
+      // Phone hero box shape copied from a sibling page (MB FWB GLS 2026-12-15: box 1625/871 from the GLC, photo 1364x647 -> car nose cut)
+      const hc = await p.evaluate(() => { const im = [...document.querySelectorAll('[class*="hero"] img')].find((i) => i.offsetWidth > 200 && i.naturalWidth); if (!im) return null; const cs = getComputedStyle(im); if (cs.objectFit !== 'cover') return null; const b = im.getBoundingClientRect(), box = b.width / b.height, nat = im.naturalWidth / im.naturalHeight; return { box: box.toFixed(3), nat: nat.toFixed(3), lost: Math.round(Math.abs(1 - Math.min(box, nat) / Math.max(box, nat)) * 100), src: (im.currentSrc || '').split('/').pop() }; }).catch(() => null);
+      if (hc) out.push(hc.lost > 6 ? `CHECK mobile hero photo cropped ${hc.lost}% by its box (box ${hc.box}:1, ${hc.src} ${hc.nat}:1) - a box ratio copied from a sibling page cuts the car; set the phone box to this photo's width/height` : `OK  mobile hero photo shown whole (${hc.lost}% crop)`);
       if (r.heroGap !== undefined) out.push(r.heroGap > 26 ? `FIX mobile hero: photo to title is ${r.heroGap}px (keep about 20px)` : `OK  mobile hero photo to title ${r.heroGap}px`);
       if (r.hgap) out.push(r.hgap.length ? `CHECK mobile heading-to-content gap over 22px (QA Blazer: "Reduce spacing here"; keep 12-16px): ${r.hgap.slice(0, 6).join('; ')}` : 'OK  mobile heading-to-content gaps');
       if (r.mphototitle) out.push(r.mphototitle.length ? `FIX mobile: card title touching its photo (QA CH-R: "Please add some space here") - padding-top 20px on the text box on phones: ${r.mphototitle.slice(0, 6).join('; ')}` : 'OK  photo -> card title space on phones');
@@ -299,6 +310,7 @@ async function sweep(b, dir) {
         if (d.mpg) out.push(d.epa ? 'OK  MPG shown + EPA disclaimer' : 'FIX MPG shown but no EPA disclaimer - add "*EPA estimated fuel economy. Compare the estimated mpg to the estimated mpg of other vehicles. You may get different mileage depending on how fast you drive, weather conditions and trip length. Your actual highway mileage will probably be less than the highway estimate." and a * on the MPG (QA Columbus GLB 250, 2026-11-24)'); }
       if (/mercedes/i.test(dir) && r.mbr) out.push(r.mbr.length ? `FIX Mercedes-Benz page: registered mark missing on ${r.mbr.join(', ')} - add ® to every instance in text (headings, copy, disclaimers; not alt) (QA Alexandria E-Class 2026-11-25)` : 'OK  ® on every 4MATIC / PRE-SAFE / DISTRONIC / Apple CarPlay / Android Auto / Burmester / Dolby Atmos');
       if (r.msrpColon !== undefined) out.push(r.msrpColon ? `FIX ${r.msrpColon} price label(s) "Starting MSRP at:" - remove the colon (QA Alexandria E-Class 2026-11-25: "Remove the colon in the trim prices")` : 'OK  no colon after "MSRP at"');
+      if (r.amg && /Fort Walton Beach/i.test(dir) && /mercedes/i.test(dir)) r.amg -= (r.amgTrim || 0);
       if (r.amg) out.push(`FIX ${r.amg} bare "AMG" in text/alt - write "Mercedes-AMG" (QA One Legacy Motors city pages 2026-12-08: "Change this to Mercedes-AMG")`);
       if (r.fnum && r.fnum.length) out.push(`FIX numbered footnote in the disclaimers - drop the number after the * (QA Alexandria E-Class 2026-11-25: "Remove this number"): ${r.fnum.join('; ')}`);
       // ANY page: fonts come from the Figma (user 2026-11-25: "the AI ... kept on using Roboto font ... always use the font that
@@ -318,7 +330,14 @@ async function sweep(b, dir) {
       { let src = ''; try { src = fs.readFileSync(path.join(dir, 'preview.html'), 'utf8'); } catch (e) { /* none */ }
         const txt = src.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ');
         const hits = (txt.match(/&(rarr|larr|raquo|rsaquo|laquo|lsaquo);|&#(8594|8592|187|8250|10132|10140);|[←-⇿➔-➿»›]/g) || []);
-        if (src) out.push(hits.length ? `FIX ${hits.length} arrow character(s) typed as text (${[...new Set(hits)].join(' ')}) - draw the Figma arrow as an inline SVG (measure it from the Figma render: width, height, stroke), the page font has no arrow glyph so it falls back to a different-looking one` : 'OK  no typed arrow characters'); }
+        if (src) out.push(hits.length ? `FIX ${hits.length} arrow character(s) typed as text (${[...new Set(hits)].join(' ')}) - draw the Figma arrow as an inline SVG (measure it from the Figma render: width, height, stroke), the page font has no arrow glyph so it falls back to a different-looking one` : 'OK  no typed arrow characters');
+        // full-width JS fit: margin-left from getBoundingClientRect().left must add pageXOffset, or a resize while the (DDC 960px
+        // desktop) site is scrolled sideways pushes the page off-screen = blank phone view (QA Parks Lincoln Nautilus 2026-12-15)
+        const js = (src.match(/<script[\s\S]*?<\/script>/gi) || []).join('\n');
+        if (/getBoundingClientRect\(\)\.left/.test(js) && /margin-left/.test(js)) out.push(/pageXOffset|scrollX/.test(js) ? 'OK  full-width fit adds the sideways scroll (pageXOffset)' : 'FIX full-width JS fit reads getBoundingClientRect().left without pageXOffset - add (pageXOffset > 0 ? pageXOffset : 0), clamp 0 > left to 0 and skip when 200 > clientWidth (a resize while scrolled sideways blanks the phone view)');
+        // footnote digits glued to a word ("BlueCruise127 allows") - QA "Please remove these numbers" (Parks Lincoln Nautilus 2026-12-15)
+        const fn = (txt.match(/[A-Za-z][a-z]{2,}(?:&reg;|&trade;|®|™)?[0-9]{1,3}(?=[ ,.;:])/g) || []).filter((m) => !/^(?:Model|Series|Class|Gen|Level|Stage|Type|Version|Wave|Gold|Silver|Platinum)[0-9]/.test(m));
+        if (src) out.push(fn.length ? `FIX ${fn.length} footnote number(s) glued to a word (${[...new Set(fn)].slice(0, 6).join(', ')}) - OEM footnote digits copied as text: remove them (or "*" when a disclaimer backs it)` : 'OK  no footnote digits glued to words'); }
       out.push(r.caps.length ? `FIX ALL-CAPS heading text (${r.caps.length}) - write Title Case in the HTML, uppercase via CSS text-transform (user 2026-11-14): ${r.caps.slice(0, 6).join('; ')}` : 'OK  heading text is not typed in ALL CAPS');
     }
     await ctx.close();
@@ -383,11 +402,32 @@ async function figCompare(p, frame, w) {
   }, { frame, w });
 }
 
+// Every sweep leaves its result in <project>/qa/qa-sweep.json, so the tracker's QA badge also counts the check Claude ran
+// during the build (user, 2026-12-18: "I thought its already got qa when being built"). preview_mtime / rules say which
+// page file and which rules it checked (seconds, same as the tracker's own record).
+function saveResult(dir, lines) {
+  try {
+    const file = path.join(dir, 'preview.html');
+    if (!fs.existsSync(file) || lines.some((l) => /^(ERROR|SKIP)/.test(l))) return;
+    const res = lines.filter((l) => /^(OK|FIX)/.test(l));
+    if (!res.length) return;
+    const rules = Math.max(...['qa_sweep.js', 'final_mobile_check.js'].map((n) => path.join(__dirname, n))
+      .filter((f) => fs.existsSync(f)).map((f) => Math.floor(fs.statSync(f).mtimeMs / 1000)));
+    const d = new Date(), z = (x) => String(x).padStart(2, '0');
+    const out = { at: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`,
+      mtime: Math.floor(fs.statSync(file).mtimeMs / 1000), rules, checked: res.length,
+      fixes: res.filter((l) => l.startsWith('FIX')).map((l) => l.slice(3).trim()) };
+    fs.mkdirSync(path.join(dir, 'qa'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'qa', 'qa-sweep.json'), JSON.stringify(out, null, 1));
+  } catch (e) { /* the result file is a convenience - never fail the sweep over it */ }
+}
+
 (async () => {
   const b = await chromium.launch({ channel: 'msedge' });
   for (const dir of process.argv.slice(2)) {
     let lines; try { lines = await sweep(b, dir); } catch (e) { lines = ['ERROR ' + e.message.split('\n')[0]]; }
     console.log(`== ${path.basename(path.dirname(dir))} / ${path.basename(dir)}`); lines.forEach((l) => console.log('   ' + l));
+    saveResult(dir, lines);
   }
   await b.close();
 })();

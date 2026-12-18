@@ -9,6 +9,7 @@ A public ("anyone with the link") sheet is downloaded directly - no Claude. A pr
 go to one Claude run (Google Drive connector + seo_audit.py review).
 """
 import json
+import re
 import sys
 import threading
 from datetime import datetime
@@ -24,6 +25,7 @@ import plat  # noqa: E402
 
 BUSY = {"op": None, "msg": "", "started": None, "result": None, "folder": None}
 LOCK = threading.Lock()
+SYNC_LOCK = threading.Lock()   # a sheet sync and a tick never write the audit state at the same time
 LOG = print   # server.py sets this to log_history
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -100,6 +102,36 @@ def start(link, claude):
     return _bg("start", "Reading the audit sheet", work)
 
 
+SYNC_EVERY = 600   # seconds: the tracker re-reads every audit's Google Sheet (user, 2026-12-17)
+
+
+def sync_one(f):
+    r = seo_audit.sync(f)
+    if r.get("changed"):
+        LOG(f"SEO audit {Path(f).name}: the Google Sheet changed - tracker updated" +
+            (f" ({r['newly_done']} item(s) now done)" if r.get("newly_done") else ""))
+    return r
+
+
+def sync_loop():
+    """Background: every SYNC_EVERY seconds, re-read each audit's sheet unless a job is using that audit."""
+    import time
+    time.sleep(20)
+    while True:
+        try:
+            for a in seo_audit.list_audits(root()).get("audits") or []:
+                if a.get("link") and not (BUSY["op"] and BUSY.get("folder") == a["folder"]):
+                    with SYNC_LOCK:
+                        sync_one(a["folder"])
+        except Exception as e:
+            LOG(f"SEO audit sync: {type(e).__name__}: {e}"[:200])
+        time.sleep(SYNC_EVERY)
+
+
+def start_sync():
+    threading.Thread(target=sync_loop, daemon=True).start()
+
+
 def claude_prompt(payload):
     """(name, prompt) for the Claude run, or (error, None)."""
     try:
@@ -109,7 +141,7 @@ def claude_prompt(payload):
     tool = HERE / "seo_audit.py"
     py = f'python -I "{tool}"'
     rules = (
-        "Never edit the '(original).xlsx' file. Never contact anyone, never change any website or CMS, never touch monday. "
+        "Never edit the '(original).xlsx' file. Never contact anyone, never change any website or CMS, never change anything on monday (reading it is fine). "
         "Results stay in the local folder only (do not upload anything to Google Drive).")
     review = (
         f"REVIEW: run `{py} review \"<folder>\"`. It lists groups of audit rows (one Suggested Action pattern each) that no rule "
@@ -174,6 +206,12 @@ def claude_prompt(payload):
             f"3. Run `{py} import \"<saved file path>\" --link \"{link}\" --name \"<title>\"`. It prints JSON with the folder and "
             "\"review\" (rows no rule could place). If the download was not saved to a file, or the import prints an error, stop "
             "and report it in one line (the user can share the sheet as 'anyone with the link' and press Start again).\n"
+            f"3b. Tab ids, so the tracker's row links open the Google Sheet (2026-12-17): mcp__claude_ai_Google_Sheets__get_spreadsheet "
+            f"with spreadsheetId {fid} and fields [\"sheets.properties.sheetId\", \"sheets.properties.title\"]. The monday link: "
+            f"mcp__claude_ai_monday_com__search with searchType UPDATES and searchTerm {fid} (read only) - the item or subitem whose "
+            "update posts this sheet; its link is https://a3-brands.monday.com/boards/<boardId>/pulses/<itemId>. Then run "
+            f"`{py} meta \"<folder>\" --gids '<{{tab title: sheetId}} as JSON>' --monday \"<monday link>\"` (leave out --monday "
+            "if no update has it - never guess).\n"
             f"4. If \"review\" is more than 0: {review}\n{rules}\n"
             "Finish with a 3-line plain report: the dealer, the folder, CMS items / vendor rows / rows decided.")
     return "unknown SEO audit request", None
@@ -187,7 +225,8 @@ def post(body, claude):
     if not f:
         return {"error": "That audit folder was not found"}
     if op == "tick":
-        r = seo_audit.tick(f, int(body.get("n") or 0), bool(body.get("undo")))
+        with SYNC_LOCK:
+            r = seo_audit.tick(f, int(body.get("n") or 0), bool(body.get("undo")))
         if r.get("ok"):
             LOG(f"SEO audit {f.name}: item {r['n']} {'ticked done' if r['done'] else 'un-ticked'}")
         return r
@@ -213,6 +252,21 @@ def post(body, claude):
         if r.get("ok"):
             LOG(f"SEO how-to for {r['platform']} / {r['field']}: {r['text'] or '(removed)'}"[:200])
         return r
+    if op == "sync":   # Sync now button
+        with SYNC_LOCK:
+            r = sync_one(str(f))
+        if r.get("ok"):
+            r["msg"] = "Updated from the Google Sheet" if r.get("changed") else "Already up to date with the Google Sheet"
+        return r
+    if op == "monday":   # monday link of the audit (user, 2026-12-17) - any dealer; empty text removes it
+        link = str(body.get("link") or "").strip()
+        if link and not re.match(r"^https://[a-z0-9-]+\.monday\.com/", link):
+            return {"error": "That is not a monday.com link"}
+        st = seo_audit.read_json(f / seo_audit.STATE, {})
+        st["monday"] = link or None
+        seo_audit.write_json(f / seo_audit.STATE, st)
+        LOG(f"SEO audit {f.name}: monday link {'set' if link else 'removed'}")
+        return {"ok": True, "monday": link}
     if op == "remove":   # user, 2026-12-15: remove an audit - the folder goes to <seo_root>\_removed\, nothing is deleted
         if BUSY["op"] and BUSY.get("folder") == str(f):
             return {"error": "That audit is busy - wait for it to finish"}
