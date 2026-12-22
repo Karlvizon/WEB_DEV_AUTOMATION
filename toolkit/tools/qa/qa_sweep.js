@@ -4,6 +4,7 @@
 // Prints one block per project: OK lines and FIX lines. Exit code 0 always (it is a report).
 const { chromium } = require(require('path').join(__dirname, '..', '..', 'node_modules', 'playwright-core'));
 const fs = require('fs'); const path = require('path');
+let dealerChecks = null; try { ({ dealerChecks } = require('./dealer_checks.js')); } catch (e) { /* the sweep still runs without them */ }
 
 async function sweep(b, dir) {
   const file = path.join(dir, 'preview.html');
@@ -96,7 +97,10 @@ async function sweep(b, dir) {
         const bodyTxt = wrap.innerText || '';
         hide.forEach(([e, d]) => { e.style.display = d; });
         const isLegal = box && (box.matches(`.${pre}-legal`) || discs.some((d) => /^[*†‡¹²³]/.test(d)));   // '-disc' can be a Discover/services section (Eagle Service Hub)
-        if (isLegal) res.disc = { n: discs.length, stars: (bodyTxt.match(/\*/g) || []).length,
+        if (isLegal) res.disc = { n: discs.length,
+          // numbered footnotes (<sup>1</sup> in the copy and on the disclaimer) count like the * - Audi's Figma style, QA approved it on the RS Q8 (2026-12-10; false FIX on the A3, 2026-12-21)
+          nums: [...box.querySelectorAll('sup')].filter((e) => /^\d{1,2}$/.test(e.textContent.trim()) && e.parentElement.textContent.trim().startsWith(e.textContent.trim())).map((e) => e.textContent.trim()),
+          marks: [...wrap.querySelectorAll('sup')].filter((e) => !box.contains(e)).flatMap((e) => e.textContent.trim().split(/\s*,\s*/)), stars: (bodyTxt.match(/\*/g) || []).length,
           dup: discs.filter((d, i) => discs.findIndex((x) => x.toLowerCase() === d.toLowerCase()) !== i).map((d) => d.slice(0, 50)),
           mpg: /\bmpg\b|miles per gallon/i.test(bodyTxt), epa: discs.some((d) => /\bEPA\b/.test(d)) };
         // Mercedes-Benz: text in MB Corpo S Text (headings corpoacond), never Roboto (QA 2026-11-24 Columbus GLB 250 / CPO)
@@ -143,6 +147,11 @@ async function sweep(b, dir) {
           const nx = im.nextElementSibling; if (!nx || nx.tagName === 'IMG') return; const t = nx.querySelector('h2,h3,h4,p'); if (!t || !t.textContent.trim()) return;
           const a = R2(im), c = R2(t); if (a.height < 20 || c.height < 2 || a.width < 100) return; const g = c.top - a.bottom;
           if (g > -3 && g < 8) res.mphototitle.push(`"${t.textContent.trim().slice(0, 30)}" ${Math.round(g)}px`); });
+        // button / link text spilling out of its box on phones (RAV4 FWB 2026-12-20 "make sure the space is the same in both sides": carousel NEXT -> ended 10px from the edge, its 44px button 20px): over 3px = FIX
+        res.moverflow = [];
+        { const rg = document.createRange(); wrap.querySelectorAll('button, a').forEach((e) => { if (e.closest('[data-clone]') || e.closest('[aria-hidden="true"]') || !e.textContent.trim()) return;
+          const b = R2(e); if (b.width < 1) return; rg.selectNodeContents(e); const c = rg.getBoundingClientRect(); const o = Math.max(b.left - c.left, c.right - b.right);
+          if (o > 3) res.moverflow.push(`"${e.textContent.trim().slice(0, 20)}" ${Math.round(o)}px`); }); }
         // heading -> content gap on phones (Blazer mobile 2026-11-13 "Reduce spacing here" on 8 heading gaps of 20-42px): keep about 12-16px
         res.hgap = [];
         wrap.querySelectorAll('h2').forEach((h) => { if (h.closest(`.${pre}-seo`) || h.closest(`.${pre}-hero`)) return;
@@ -175,14 +184,14 @@ async function sweep(b, dir) {
         // innerText shows them on two lines, so also read the source text with <br> as a space and compare word joins.
         const cl = h.cloneNode(true); cl.querySelectorAll('br').forEach((b) => b.replaceWith(' '));
         const src = cl.textContent.replace(/\s+/g, ' ').trim();
-        [...h.querySelectorAll('span,b,strong,em,a')].forEach((el) => { const nx = el.nextSibling, pv = el.previousSibling;
+        [...h.querySelectorAll('span,b,strong,em,a')].filter((el) => !/(^|\s)\w+-lc(\s|$)/.test(el.className)).forEach((el) => { const nx = el.nextSibling, pv = el.previousSibling;   // <p>-lc = case-keeping span inside one brand word (eTrunk, myGMC under CSS uppercase; Hummer EV 2026-12-22)
           const glue = (a, b) => /[A-Za-z0-9.,]$/.test(a) && /^[A-Za-z0-9]/.test(b);
           if (nx && glue(el.textContent, nx.textContent)) bad.push(`${el.textContent.trim().split(' ').pop()}|${nx.textContent.trim().split(' ')[0]}`);
           if (pv && pv.nodeType === 3 && glue(pv.textContent, el.textContent)) bad.push(`${pv.textContent.trim().split(' ').pop()}|${el.textContent.trim().split(' ')[0]}`); });
         if (bad.length) res.glued.push(`${h.tagName} "${src}" (${[...new Set(bad)].join(', ')})`);
         // ALL-CAPS heading text in the source (user 2026-11-14, Durango: "use normal text styling for headings, then just use
         // CSS to make it uppercase"). Reads textContent, so CSS text-transform does not hide it. Acronyms/brand caps allowed below.
-        const okCaps = /^(GR|HPD|SPORT|PHEV|NACS|RAV|ACTIV|HEMI|AWD|FWD|RWD|SRT|LED|SUV|SUVS|MSRP|CDJR|GMC|RAM|USB|GPS|EPA|MPG|BMW|AMG|SRX|XLT|LTZ|RST|ZR2|TRX|EV|AT4|HD|LB|CPO|VIN|APR|ADAS|RV|SXT|GTS|TPMS|NHTSA|IIHS|II|III|IV|VI|HP|DOHC|SOHC|CVT|GLC|GLE|GLS|GLA|GLB|CLA|CLE|EQS|EQE|EQB|MBUX|HVAC|SEL|XRT|CARE|TFT|HDMI|CMBS|RDM|ACC|LKAS|TSR|BSI|TRONIC|DISTRONIC|STX|SYNC|BLIS|FX4|XL|AEB|FLEXBED|DIY|MODE|BOXER|SUBARU|BRZ|STI|DNA|WRX|ZC15|TORSEN|IONIQ|KONA|HTRAC|OTA|XSE|XLE|JBL|DRL|SOS|AESA|RAEB|ALCA|ESA|RTL|MOLLE|TRD|TNGA|AUX|FORCE|MAX|SR5|PCS|DRCC|LDA|LTA|RSA|AHB|PDA|BSM|RCTA|MTS|SDM|MTM|TSS|HUD)$/;
+        const okCaps = /^(GR|HPD|SPORT|PHEV|NACS|RAV|ACTIV|HEMI|AWD|FWD|RWD|SRT|LED|SUV|SUVS|MSRP|CDJR|GMC|RAM|USB|GPS|EPA|MPG|BMW|AMG|SRX|XLT|LTZ|RST|ZR2|TRX|EV|AT4|HD|LB|CPO|VIN|APR|ADAS|RV|SXT|GTS|TPMS|NHTSA|IIHS|II|III|IV|VI|HP|DOHC|SOHC|CVT|GLC|GLE|GLS|GLA|GLB|CLA|CLE|EQS|EQE|EQB|MBUX|HVAC|SEL|XRT|SLE|SLT|DRW|SRW|CGI|CARE|TFT|HDMI|CMBS|RDM|ACC|LKAS|TSR|BSI|TRONIC|DISTRONIC|DYNAMIC|SELECT|ECO|STX|SYNC|BLIS|FX4|XL|AEB|FLEXBED|DIY|MODE|BOXER|SUBARU|BRZ|STI|DNA|WRX|ZC15|TORSEN|IONIQ|KONA|HTRAC|OTA|XSE|XLE|JBL|DRL|SOS|AESA|RAEB|ALCA|ESA|RTL|MOLLE|TRD|TNGA|AUX|FORCE|MAX|SR5|PCS|DRCC|LDA|LTA|RSA|AHB|PDA|BSM|RCTA|MTS|SDM|MTM|TSS|HUD|MMI|TFSI|TDI)$/;
         // "(FCA)" = an acronym in brackets after its full name keeps its caps (Santa Fe 2026-11-20); "(HDA 2)" with a version number too, IONIQ = Hyundai model spelling (Ioniq 5, 2026-11-26)
         const caps = (src.replace(/\([A-Z][A-Z0-9]{1,6}(?: \d)?\)/g, '').match(/\b[A-Z][A-Z'’]{2,}\b/g) || []).filter((x) => !okCaps.test(x.replace(/['’]/g, '')));
         if (caps.length) res.caps.push(`${h.tagName} "${src.slice(0, 60)}" (${caps.slice(0, 4).join(', ')})`); });
@@ -249,6 +258,8 @@ async function sweep(b, dir) {
       // it too small"): wrapped symbol = about 0.7 of the text around it (OK from 0.6 / 12px, max 22px needed, up to 0.75)
       if (r.tm && r.tm.bad.length) out.push(`FIX ${r.tm.bad.length} of ${r.tm.n} ®/™ symbol(s) the wrong size @${w} - run python -I "<toolkit>/tools/tm_fix.py" "<project folder>" (sizes the (R) like the live Mercedes-Benz of Alexandria GLS page, in every copy incl. the CSS inside the HTML field): ${r.tm.bad.slice(0, 4).join('; ')}`);
       else if (r.tm && r.tm.n) out.push(`OK  ®/™ size @${w} (${r.tm.n})`);
+    // dealer preferences: label / headline gaps, price wording, (R) words, font (user, 2026-12-21) - values in _mlp-toolkit/dealer_prefs.json
+    if (w === 1920) { if (dealerChecks) { try { out.push(...await dealerChecks(p, dir)); } catch (e) { out.push('CHECK dealer checks did not run: ' + e.message.split('\n')[0]); } } else out.push('CHECK dealer checks did not run: tools/qa/dealer_checks.js missing or broken'); }
     const fr = FIG && (w === 1920 ? FIG.desktop : w === 390 ? FIG.mobile : null);
     if (fr) { const c = await figCompare(p, fr, w);
       if (c && c.n) out.push(c.off.length ? `CHECK spacing vs Figma @${w} (${c.off.length} of ${c.n} spots off - match the Figma unless QA asked otherwise): ${c.off.slice(0, 5).map((x) => `above "${x.t}" ${x.pg}px, Figma ${x.fg}px`).join('; ')}${c.off.length > 5 ? ' (+' + (c.off.length - 5) + ' more)' : ''}` : `OK  spacing matches the Figma @${w} (${c.n} spots compared)`); }
@@ -282,6 +293,7 @@ async function sweep(b, dir) {
       if (hc) out.push(hc.lost > 6 ? `CHECK mobile hero photo cropped ${hc.lost}% by its box (box ${hc.box}:1, ${hc.src} ${hc.nat}:1) - a box ratio copied from a sibling page cuts the car; set the phone box to this photo's width/height` : `OK  mobile hero photo shown whole (${hc.lost}% crop)`);
       if (r.heroGap !== undefined) out.push(r.heroGap > 26 ? `FIX mobile hero: photo to title is ${r.heroGap}px (keep about 20px)` : `OK  mobile hero photo to title ${r.heroGap}px`);
       if (r.hgap) out.push(r.hgap.length ? `CHECK mobile heading-to-content gap over 22px (QA Blazer: "Reduce spacing here"; keep 12-16px): ${r.hgap.slice(0, 6).join('; ')}` : 'OK  mobile heading-to-content gaps');
+      if (r.moverflow) out.push(r.moverflow.length ? `FIX mobile: button/link text spills out of its box (QA RAV4: "make sure the space is the same in both sides") - width:auto / flex on phones: ${r.moverflow.slice(0, 6).join('; ')}` : 'OK  no button text spilling out of its box on phones');
       if (r.mphototitle) out.push(r.mphototitle.length ? `FIX mobile: card title touching its photo (QA CH-R: "Please add some space here") - padding-top 20px on the text box on phones: ${r.mphototitle.slice(0, 6).join('; ')}` : 'OK  photo -> card title space on phones');
       if (r.mcollapsed) out.push(r.mcollapsed.length ? `FIX mobile: cards collapsed to 0px height (empty gap, content missing) - give the items flex:0 0 auto on phones: ${r.mcollapsed.slice(0, 4).join(', ')}` : 'OK  no collapsed cards on phones');
       if (r.mtouch) out.push(r.mtouch.length ? `FIX mobile spacing: block touching a coloured band (add 20px): ${[...new Set(r.mtouch)].slice(0, 4).join('; ')}` : 'OK  no block touching a band on phones');
@@ -302,7 +314,9 @@ async function sweep(b, dir) {
       out.push(r.touch.length ? `FIX no space between photo and band: ${[...new Set(r.touch)].join('; ')}` : 'OK  no photo touching a band');
       out.push(r.glued.length ? `FIX missing space in heading (QA Huston CDJR: "ChooseHuston" -> "Choose Huston"): ${r.glued.slice(0, 6).join('; ')}` : 'OK  no missing spaces in headings');
       if (r.disc) { const d = r.disc;
-        if (d.n && !d.stars) out.push(`FIX ${d.n} disclaimer(s) but no * anywhere in the copy - QA removes disclaimers nothing points to (Columbus GLB 250 / CPO 2026-11-24): put the * on each claim the disclaimer backs, or remove the disclaimer`);
+        const lost = d.nums.filter((x) => !d.marks.includes(x));
+        if (d.n && d.nums.length === d.n) out.push(lost.length ? `FIX numbered disclaimer(s) ${lost.join(', ')} with no matching number in the copy - add the number to the claim or remove the disclaimer` : `OK  ${d.n} numbered disclaimers, each with its number in the copy`);
+        else if (d.n && !d.stars) out.push(`FIX ${d.n} disclaimer(s) but no * anywhere in the copy - QA removes disclaimers nothing points to (Columbus GLB 250 / CPO 2026-11-24): put the * on each claim the disclaimer backs, or remove the disclaimer`);
         else if (d.stars && !d.n) out.push('FIX * in the copy but no disclaimer list - add the disclaimer for each * or remove the *');
         else if (d.n > d.stars) out.push(`CHECK ${d.n} disclaimers but only ${d.stars} * in the copy - each disclaimer needs a claim with a * on the page, remove the others (QA Columbus 2026-11-24: "Please remove these disclaimers")`);
         else if (d.n) out.push(`OK  ${d.n} disclaimers, ${d.stars} * in the copy`);

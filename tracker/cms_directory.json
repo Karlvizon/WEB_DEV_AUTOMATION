@@ -1,6 +1,6 @@
 {
  "source": "monday board 'Dealer Login and Setup' (18392876953), column CMS (link_mkzsam3e)",
- "checked_at": "2026-12-19",
+ "checked_at": "2026-12-22",
  "board": 18392876953,
  "cms": {
   "Acura of Ocean": "Dealer Inspire",
@@ -19,8 +19,7 @@
   "Briggs Kia of Topeka": "DealerOn",
   "Briggs Subaru of Topeka": "DealerOn",
   "Chatham Parkway Lexus": "MotiveHQ",
-  "Dalton Hyundai National City": "DealerOn",
-  "Dalton Subaru National City": "DealerOn",
+  "Dalton Subaru National City": "Motive CMS",
   "Dalton Toyota National City": "DealerOn",
   "Drive Philly": "Dealer Inspire",
   "Findlay Subaru of Las Vegas": "Dealer Inspire",
@@ -73,7 +72,8 @@
   "Huston Chevrolet": "DealerOn",
   "Huston CDJR": "Dealer Inspire",
   "Wray Ford": "Apollo",
-  "Mercedes-Benz of Columbus": "Dealer Inspire"
+  "Mercedes-Benz of Columbus": "Dealer Inspire",
+  "North Knox CDJR": "DDC"
  },
  "links": {
   "Mercedes-Benz of Alexandria": {
@@ -145,11 +145,11 @@
    "item": "12549176530"
   },
   "Dalton Hyundai National City": {
-   "cms": "https://account.dealeron.com/Login/CustomLogin?returnUrl=%2Fconnect%2Fauthorize%2Fcallback%3Fclient_id%3Dcmsfrontend%26redirect_uri%3Dhttps%253A%252F%252Fcms.dealeron.com%252Fdash%252Fdist%252Fcms%252Fcallback.html%26response_type%3Did_token%2520token%26scope%3Dopenid%2520dealeron.cms%2520dealeron.powertrain%2520dealeron.shell%2520dealeron.dql%26state%3D68244164a3f749b6ba805af1cfc83fcd%26nonce%3Dd5810d8975e847a293623b7f9e4ee5ed",
+   "cms": "",
    "item": "10828734574"
   },
   "Dalton Subaru National City": {
-   "cms": "https://account.dealeron.com/Login/CustomLogin?returnUrl=%2Fconnect%2Fauthorize%2Fcallback%3Fclient_id%3Dcmsfrontend%26redirect_uri%3Dhttps%253A%252F%252Fcms.dealeron.com%252Fdash%252Fdist%252Fcms%252Fcallback.html%26response_type%3Did_token%2520token%26scope%3Dopenid%2520dealeron.cms%2520dealeron.powertrain%2520dealeron.shell%2520dealeron.dql%26state%3D68244164a3f749b6ba805af1cfc83fcd%26nonce%3Dd5810d8975e847a293623b7f9e4ee5ed",
+   "cms": "https://app.ridemotive.com/",
    "item": "10828751711"
   },
   "Dalton Toyota National City": {
@@ -367,6 +367,10 @@
   "Geri Lynn Nissan": {
    "cms": "",
    "item": "13355680669"
+  },
+  "North Knox CDJR": {
+   "cms": "http://apps.dealer.com/",
+   "item": "13843220133"
   }
  }
 }

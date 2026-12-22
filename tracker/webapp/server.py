@@ -24,6 +24,8 @@ AUTO, LOCK = HERE / "automation_state.json", HERE / ".tracker.lock"
 sys.path.insert(0, str(HERE))
 import settings  # noqa: E402
 import plat  # noqa: E402   (Windows / Mac differences, 2026-11-19)
+import splitpages
+import histstore  # noqa: E402   (the only safe way to write history.json, 2026-12-21)
 sys.path.insert(0, str(APP))
 import features  # noqa: E402
 import blogs  # noqa: E402   (Blogs tab, 2026-11-17)
@@ -134,13 +136,11 @@ def edit_state(sid, field, value):
         tmp = str(STATE) + ".tmp"
         json.dump(st, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         os.replace(tmp, STATE)
-        hist = read_json(HIST, [])
-        hist.insert(0, [datetime.now().strftime("%Y-%m-%d %H:%M:%S"), it["dealer"], it["mlp"],
+        histstore.add([[datetime.now().strftime("%Y-%m-%d %H:%M:%S"), it["dealer"], it["mlp"],
                         ("You marked it as posted (uploaded + pasted in the CMS)" if field == "posted" and value else
                          "You undid 'posted'" if field == "posted" else
                          f"You changed {'Notes' if field == 'notes' else 'Next Up' if field == 'next' else 'monday Status'} in the web app" +
-                         (f": {value}" if field != "notes" else "")), it.get("claude")])
-        json.dump(hist, open(HIST, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+                         (f": {value}" if field != "notes" else "")), it.get("claude")]])
         if field == "posted":                     # recompute "Your next step" right away (engine reads 'posted' back)
             threading.Thread(target=lambda: subprocess.run([sys.executable, "-I", str(HERE / "build_mlp_tracker.py")], cwd=str(HERE),
                              capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)), daemon=True).start()
@@ -501,14 +501,15 @@ def session_state():
 
 
 def log_history(text):
-    hist = read_json(HIST, [])
-    hist.insert(0, [datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "", "", text, ""])
-    json.dump(hist, open(HIST, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    histstore.add([[datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "", "", text, ""]])
 
 
 def fmc_cmd():
     """Final mobile check command (2026-11-16), from Settings > Folders so the team copy points at its own toolkit."""
     return f'node "{Path(settings.get("toolkit_root")).as_posix()}/tools/qa/final_mobile_check.js" "<project folder>"'
+
+
+DONE_RULE = (" 'Claude is done' is refused while the QA sweep or the Final mobile check has a FIX line (donegate.py): fix every one - never keep one 'on purpose' or 'as in the Figma' - pack again and set it again.")   # user, 2026-12-22: "make sure that when it is done it is good to post"
 
 
 def fix_prompt(sid):
@@ -538,7 +539,7 @@ def fix_prompt(sid):
            f"write 'Dealer lessons checked' in the note): {lessons} " if lessons else "") +
         "monday is READ-ONLY. If a monday connector call fails run python monday_health.py connector error '<short error>'. "
         "Do not start any other page. Report progress at every step with: python progress.py "
-        f"'{name}' '<step>' '1/1'. Finish with a short plain report.")
+        f"'{name}' '<step>' '1/1'. Finish with a short plain report." + DONE_RULE + splitpages.prompt_rule(it))
 
 
 RUSH_RULE = (
@@ -583,7 +584,7 @@ def _build_prompt(sid):
         "built and every 'Decided: ...' with build_mlp_tracker.py --note, and mark it 'Claude is done'. No questions to "
         "the user - decide by the QA rules, then the Figma. monday is READ-ONLY. If a monday connector call fails run "
         "python monday_health.py connector error '<short error>'. Report progress at every step with: python progress.py "
-        f"'{name}' '<step>' '1/1'. Finish with a short plain report.")
+        f"'{name}' '<step>' '1/1'. Finish with a short plain report." + DONE_RULE + splitpages.prompt_rule(it))
 
 
 def build_prompt(sid):   # + Rush mode (2026-12-16)
@@ -621,7 +622,7 @@ def _finish_prompt(sid):
         "'Decided: ...', and mark it 'Claude is done'. No questions to the user - decide by the QA rules, then the "
         "Figma. Do not start any other page. monday is READ-ONLY. If a monday connector call fails run python "
         "monday_health.py connector error '<short error>'. Report progress at every step with: python progress.py "
-        f"'{name}' '<step>' '1/1'. Finish with a short plain report.")
+        f"'{name}' '<step>' '1/1'. Finish with a short plain report." + DONE_RULE + splitpages.prompt_rule(it))
 
 
 def finish_prompt(sid):   # + Rush mode (2026-12-16)
@@ -1598,7 +1599,12 @@ if __name__ == "__main__":
         (_ptr / "tracker_path.txt").write_text(str(HERE), encoding="utf-8")
     except OSError:
         pass
-    srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+    if os.name == "nt":   # Windows lets a second server share the port: two trackers ran at once on 2026-12-21
+        ThreadingHTTPServer.allow_reuse_address = False
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+    except OSError as e:
+        raise SystemExit(f"The tracker is already running on port {PORT} ({e})")
     if settings.get("require_key"):
         access_key()   # make the key file now, so start_tracker.cmd can read it
     try:   # a run that was going when the server stopped is lost - say so once per page (2026-12-02)

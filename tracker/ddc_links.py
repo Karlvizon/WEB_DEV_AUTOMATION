@@ -91,6 +91,8 @@ def page_images(proj):
 
 
 def links_in(text):
+    # Dealer.com's media list copies the small preview (thumb_<id>, about 110px wide): always use the full-size file (Audi A3, 2026-12-21)
+    text = re.sub(r"(pictures\.dealer\.com/[^\s\"'<>,)]*/)thumb_(?=[0-9a-f]{32})", r"\1", text)
     return list(dict.fromkeys(m.group(0) for m in URL_RE.finditer(text or "")))
 
 

@@ -124,6 +124,10 @@ reading the Figma. It lists each photo / tint / layer with opacity below 100% an
 does NOT show photo opacity. Build those numbers in the CSS (photo opacity over the 'behind it' colour, tints in the same order),
 then compare the tone with a screenshot of the Figma design in place (a node rendered alone has nothing behind it and is darker -
 never tune against it). Sample a few pixels of both; within ~10 grey levels = match. Write 'Figma opacity checked' in the note.
+**Done = good to post (user, 2026-12-22):** `--set <id> "Claude is done"` runs the QA sweep + Final mobile check itself (donegate.py) and is
+refused, with nothing saved, while a FIX line is open. Fix every line; never keep one "on purpose" or "as in the Figma". A proven
+false alarm = correct the check in _mlp-toolkit/tools/qa. Only the user can give it = keep "Claude working on it" and use --ask.
+
 **QA sweep (user, 2026-11-13):** before marking any build or revision "Claude is done", run
 `node "<toolkit>/tools/qa/qa_sweep.js" "<project folder>"` and fix every FIX line (points QA keeps
 sending back: hero per Figma + rule to the end of the title, MLP top margin = left margin + title, mobile photo fade,

@@ -564,6 +564,11 @@ html[data-theme="dark"] .ctag{background:#1F2937;color:#D0D5DD}
 .bgstart{margin-left:6px;font:700 11px/1 inherit;text-transform:none;letter-spacing:0;padding:5px 10px;border-radius:6px;border:0;background:#16a34a;color:#fff;cursor:pointer}.bgstart:disabled{opacity:.45;cursor:default}.bgstart.on{background:var(--line);color:var(--ink);cursor:default}.bgnone{margin-left:6px;font-size:11px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)}
 .bnoauto{margin-left:6px;font-size:10.5px;font-weight:700;text-transform:none;letter-spacing:0;color:#b45309;background:#fef3c7;border-radius:6px;padding:3px 8px}
 .bsec.bhold{color:#475467}
+/* one monday update with several pages: own rows, drawn as one block (user, 2026-12-22) */
+tr.splith td{padding:9px 12px;border-bottom:0;border-left:3px solid #7F8EF7;font-size:12.5px;color:var(--muted)}tr.splith td b{color:var(--ink);font-size:13.5px}
+tr.splith .sgo{color:inherit;text-decoration:underline;margin-left:6px}
+tr.row.inspl td:first-child,tr.row.inspl:hover td:first-child{border-left:3px solid #7F8EF7;padding-left:28px}
+.splt{display:inline-block;font-size:11px;font-weight:700;color:#7F8EF7;border:1px solid #7F8EF7;border-radius:999px;padding:0 8px;margin-left:6px;cursor:help}
 .bgroup{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:16px 0 8px;display:flex;gap:6px;align-items:center}.bgroup:first-of-type{margin-top:4px}
 .bsec{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:10px 0 2px}
 .bline{padding:6px 0;border-top:1px solid var(--line)}.bsec+.bline,.bsec+.brow,summary+.bline{border-top:0}
@@ -901,7 +906,7 @@ html[data-theme="dark"] #tabs input{background:#111827 url("data:image/svg+xml,%
      </div></div>
     <button class="b-ask" id="bAsk" onclick="chatOpen({kind:'general'})" title="Chat with Claude about the tracker, any page or dealer (Ask reads only; open the chat from a page to change it)"><svg width="13" height="12" viewBox="0 0 24 22" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"><path d="M3 3h18v12H9l-5 4v-4H3z"/></svg>Ask Claude</button>
     <span class="mtog" id="tMode" title="How Claude builds new pages. Normal = the full standard. Rush = same copy, layout and checks, but no image upscaling, no before/after screenshots and only one re-run of the final mobile check. Applies to the next page Claude starts."><button data-v="normal" onclick="setMode('build_mode','normal')">Normal</button><button data-v="rush" class="rush" onclick="setMode('build_mode','rush')">⚡ Rush</button></span>
-    <span class="mtog" id="tCount" title="How many new pages Claude builds at the same time while Start runs. 1 by 1 = one page, then the next. Many = several side by side (the number is in Settings); extra builds pause by themselves when RAM gets high."><button data-v="1" onclick="setMode('parallel_builds',1)">1 by 1</button><button data-v="many" onclick="setMode('parallel_builds','many')">Many</button></span>
+    <span class="mtog" id="tCount" title="How many pages Claude works on at the same time while Start runs - new pages, MLP revisions and blogs (Blogs tab Start). 1 by 1 = one, then the next. Many = several side by side (the number is in Settings); extra builds pause by themselves when RAM gets high."><button data-v="1" onclick="setMode('parallel_builds',1)">1 by 1</button><button data-v="many" onclick="setMode('parallel_builds','many')">Many</button></span>
     <span class="mtog" id="tOrder" title="What Claude's queue does first. Revisions first = QA's revisions, then new pages (the normal order). New first = creating new MLPs first, then the revisions. Build first dealers still go on top. Counts from the next page the queue starts."><button data-v="revisions" onclick="setMode('queue_order','revisions')">Revisions first</button><button data-v="new" onclick="setMode('queue_order','new')">New first</button></span>
     <button class="b-start" id="bStart" onclick="run('start')" title="Claude Code works the queue in the order the Revisions first / New first switch says"><svg width="11" height="12" viewBox="0 0 11 12"><path d="M1 1l9 5-9 5z" fill="#fff"/></svg>Start</button>
     <button class="b-stop" id="bStop" onclick="run('stop')" title="Stop the automation and halt any running Claude job"><svg width="10" height="10"><rect width="10" height="10" rx="2" fill="#fff"/></svg>Stop</button>
@@ -1074,7 +1079,7 @@ function notStartedView(){
  const card=(title,list,row,star)=>{const byD={};list.forEach(x=>(byD[x.dealer]=byD[x.dealer]||[]).push(x));
   return Object.entries(byD).sort((a,b)=>(star?firstRank(a[0])-firstRank(b[0]):0)||byDue(a[1].sort(byDue)[0],b[1].sort(byDue)[0])||a[0].localeCompare(b[0])).map(([d,a])=>
    `<div class="bcard${star&&isF(d)?" isfirst":""}"><h3><span class="dlink" onclick="openDealer(${esc(JSON.stringify(d))})">${esc(d)}</span>${dlinks(d)}${star?fBtn(d):""}<span class="ct">${a.length}</span></h3>${a.map(row).join("")}</div>`).join("")};
- const pageRow=i=>`<div class="arow" style="cursor:pointer" onclick="openItem(${i.subitem_id})"><div class="atl"><b>${esc(i.mlp)}</b>${i.type==="City Page"?'<span class="type">CITY</span>':""}${startBtn(i)}</div>
+ const pageRow=i=>`<div class="arow" style="cursor:pointer" onclick="openItem(${i.subitem_id})"><div class="atl"><b>${esc(i.mlp)}</b>${splitTag(i)}${i.type==="City Page"?'<span class="type">CITY</span>':""}${startBtn(i)}</div>
   <div class="achips">${st(i.status)} ${due(i.due)} <span class="small grey">· ${esc(why(i))}</span></div>${i.claude==="Claude working on it"&&buildPct(i.subitem_id)?`<div class="pctrow">${pctBar(buildPct(i.subitem_id))}</div>`:""}</div>`;
  const blogRow=x=>`<div class="arow"><div class="atl"><b>${esc(x.name)}</b><a class="mlink" href="${esc(x.url)}" target="_blank" rel="noopener">monday ↗</a>${x.doc?`<a class="mlink" href="${esc(x.doc)}" target="_blank" rel="noopener">doc ↗</a>`:""}</div>
   <div class="achips">${st(x.status)} ${due(x.date)} <span class="small grey">· no blog folder yet - build it from the Blogs tab</span></div></div>`;
@@ -1558,18 +1563,18 @@ function renderView(){
  const f=TABS.find(t=>t[0]===tab)[2],ql=q.toLowerCase();
  const inTab=(st.items||[]).filter(f),nCity=inTab.filter(i=>i.type==="City Page").length;
  let rows=inTab.filter(i=>!CITY||i.type==="City Page").filter(i=>!ql||JSON.stringify([i.dealer,i.mlp,i.notes,i.cnotes,i.next_step]).toLowerCase().includes(ql));
- rows.sort((a,b)=>a.dealer.localeCompare(b.dealer)||String(a.due||"9").localeCompare(String(b.due||"9"))||a.mlp.localeCompare(b.mlp));
+ rows.sort((a,b)=>a.dealer.localeCompare(b.dealer)||String(a.due||"9").localeCompare(String(b.due||"9"))||byPage(a,b));
  const cityBtn=nCity&&nCity<inTab.length||CITY?`<div class="tabtools"><button class="cityf${CITY?" on":""}" onclick="CITY=!CITY;renderView()" title="Show only city pages (was the City Pages tab)">${CITY?"✓ ":""}City pages only <span class="ct">${nCity}</span></button></div>`:"";
  let h=statusKey()+cityBtn
   +`<table class="list"><tr><th>MLP / page</th><th>Whose turn</th><th>Your next step</th><th>Due</th><th>Claude's notes</th></tr>`;
  for(const sg of STAGES){
   const part=rows.filter(i=>stageOf(i)===sg.k);if(!part.length)continue;
   if(sg.k.startsWith("post")){const dmin={};part.forEach(i=>{const d=String(i.due||"9999");if(!(i.dealer in dmin)||d<dmin[i.dealer])dmin[i.dealer]=d});   // soonest due first (2026-11-16)
-   part.sort((a,b)=>dmin[a.dealer].localeCompare(dmin[b.dealer])||a.dealer.localeCompare(b.dealer)||String(a.due||"9").localeCompare(String(b.due||"9"))||a.mlp.localeCompare(b.mlp))}
+   part.sort((a,b)=>dmin[a.dealer].localeCompare(dmin[b.dealer])||a.dealer.localeCompare(b.dealer)||String(a.due||"9").localeCompare(String(b.due||"9"))||byPage(a,b))}
   const shut=STG_SHUT[sg.k]===undefined?(tab==="all"&&sg.shut):STG_SHUT[sg.k];   // own tab (e.g. On hold) opens unfolded
   h+=`<tr class="stage s-${sg.k}"><td colspan="5" onclick="toggleStage('${sg.k}',${!shut})"><span class="sarr">${shut?"▸":"▾"}</span><b>${sg.t}</b><span class="scnt">${part.length}</span><span class="shint">${sg.h}</span></td></tr>`;
   if(shut)continue;
-  let last=null,gshut=false;
+  let last=null,gshut=false,lastSp=null;
   for(const i of part){
    if(i.dealer!==last&&part.filter(r=>r.dealer===i.dealer).length===1){   // one page: dealer goes on the page row (user 2026-11-17: "make it simple")
     last=i.dealer;gshut=false;h+=withDealer(sg.compact?rowCompact(i):rowFull(i),i);continue}
@@ -1577,12 +1582,25 @@ function renderView(){
     // big batches (e.g. 11 city pages) start folded in the ready sections so the list stays short
     const gk=sg.k+"|"+i.dealer;gshut=sg.k.startsWith("post")&&n>4&&(GRP_OPEN[gk]===undefined?true:!GRP_OPEN[gk]);h+=`<tr class="dealer"><td colspan="5"><span class="dlink" onclick="openDealer(${esc(JSON.stringify(i.dealer))})" title="Dealer card: fonts, links, colours, pages">${esc(i.dealer)}</span>${dlinks(i.dealer)}<span class="cnt">${n} page${n>1?"s":""}</span>${batchBtns(i.dealer)}${sg.k.startsWith("post")&&n>4?`<button class="grp-tg" onclick="toggleGrp(${esc(JSON.stringify(gk))},${gshut})">${gshut?"Show "+n+" pages ▸":"Fold ▾"}</button>`:""}</td></tr>`;last=i.dealer}
    if(gshut)continue;
-   h+=sg.compact?rowCompact(i):rowFull(i);
+   const spl=i.split&&part.filter(r=>r.split&&r.split.sid===i.split.sid).length>1;   // 2+ pages of one monday update here
+   if(spl&&lastSp!==i.split.sid)h+=splitHead(i);
+   lastSp=spl?i.split.sid:null;
+   const row=sg.compact?rowCompact(i):rowFull(i);
+   h+=spl?row.replace('<tr class="row','<tr class="row inspl').replace(splitTag(i),""):row;
   }
  }
  if(!rows.length)h+=`<tr><td colspan="5" class="empty">Nothing here right now.</td></tr>`;
  $("#view").innerHTML=h+"</table>";
 }
+// One monday update with several pages (user, 2026-12-22: "separate them in the tracker but make it show like they are in 1
+// monday update"): the engine makes one row per page (i.split); rows of one update are drawn under one header.
+const splitMates=i=>i.split?((D&&D.state&&D.state.items)||[]).filter(r=>r.split&&r.split.sid===i.split.sid).sort((a,b)=>a.split.n-b.split.n):[];
+const byPage=(a,b)=>(a.split?a.split.name:a.mlp).localeCompare(b.split?b.split.name:b.mlp)||((a.split||{}).n||0)-((b.split||{}).n||0)||a.mlp.localeCompare(b.mlp);
+const splitTurn=r=>isPosted(r)&&NOT_POSTED.includes(r.status)?"posted":doneNotPosted(r)?"ready to post":r.claude==="Claude working on it"?"Claude is building it":r.claude==="Revision needed"?"revision":isPending(r)?"not started":r.status;
+function splitTag(i){if(!i.split)return"";const o=splitMates(i).filter(r=>r!==i&&r.subitem_id!==i.subitem_id);
+ return `<span class="splt" title="${esc("The monday update '"+i.split.name+"' asks for "+i.split.of+" pages. Other page: "+o.map(r=>r.mlp+" - "+splitTurn(r)).join(", "))}">1 monday update · page ${i.split.n} of ${i.split.of}</span>`}
+function splitHead(i){const m=splitMates(i),p=m.filter(isPosted).length,go=m.some(doneNotPosted);
+ return `<tr class="splith"><td colspan="5"><b>${esc(i.split.name)}</b><span class="splt" title="Same monday item: one update asked for these pages">1 monday update · ${m.length} pages</span> ${go?`<span>${p?p+" of "+m.length+" posted. ":""}Put every page in the CMS, then post one update on monday.${i.split.shared?` ${i.split.shared} images are the same in the pages - upload those once.`:""}</span>`:""}${i.monday_url?`<a class="sgo" href="${esc(i.monday_url)}" target="_blank" rel="noopener">monday ↗</a>`:""}</td></tr>`}
 const STAGES=[
  {k:"postrev",t:"👤 Your turn · post fixed revisions",h:"Claude fixed them, QA is waiting - post these first"},
  {k:"post",t:"👤 Your turn · post new pages",h:"upload, paste in the CMS, then Waiting for Review on monday"},
@@ -1637,14 +1655,14 @@ function rowFull(i){
   const step=/^Say 'start'/.test(ns)?"":waitingOnYou(i)?((ns.startsWith("Post from the project folder")||ns.startsWith("Open the to-post folder"))?postCard(i,ns,post):`<div class="todo${/revision|fix|overdue|late/i.test(ns)?" urgent":""}" title="${esc(ns)}">${esc(ns)}</div>${post?`<div class="todo-act">${post}</div>`:""}`)
    :isPosted(i)&&NOT_POSTED.includes(i.status)?`<span class="posted">Posted ${esc(String(i.posted).slice(5,16))}</span>`
    :ns.startsWith("Nothing - with QA")?'<span class="tag-qa">With QA</span>':`<span class="done-step">${esc(ns)}</span>${post}`;
-  return `<tr class="row" onclick="openItem(${i.subitem_id})"><td data-label="Page"><b>${esc(i.mlp)}</b>${ccBtn(i.subitem_id)}${i.type==="City Page"?'<span class="type">CITY</span>':""}${readyTag(i)}${i.notes?`<span class="nicon" title="Your note: ${esc(i.notes)}">${ICON.note}</span>`:""}</td>
+  return `<tr class="row" onclick="openItem(${i.subitem_id})"><td data-label="Page"><b>${esc(i.mlp)}</b>${ccBtn(i.subitem_id)}${splitTag(i)}${i.type==="City Page"?'<span class="type">CITY</span>':""}${readyTag(i)}${i.notes?`<span class="nicon" title="Your note: ${esc(i.notes)}">${ICON.note}</span>`:""}</td>
    ${turnCell(i)}
    <td data-label="Your next step" class="step">${step}${startBtn(i)}</td>
    <td data-label="Due">${dueHtml(i)}</td>
    ${notesCell(i)}</tr>`}
 function withDealer(row,i){return row.replace('<td data-label="Page">',`<td data-label="Page"><span class="dline"><span class="dsub dlink" onclick="event.stopPropagation();openDealer(${esc(JSON.stringify(i.dealer))})" title="Dealer card: fonts, links, colours, pages">${esc(i.dealer)}</span>${dlinks(i.dealer)}</span>`)}
 function rowCompact(i){
-  return `<tr class="row compact" onclick="openItem(${i.subitem_id})"><td data-label="Page"><b>${esc(i.mlp)}</b>${ccBtn(i.subitem_id)}${i.type==="City Page"?'<span class="type">CITY</span>':""}${i.notes?`<span class="nicon" title="Your note: ${esc(i.notes)}">${ICON.note}</span>`:""}</td>
+  return `<tr class="row compact" onclick="openItem(${i.subitem_id})"><td data-label="Page"><b>${esc(i.mlp)}</b>${ccBtn(i.subitem_id)}${splitTag(i)}${i.type==="City Page"?'<span class="type">CITY</span>':""}${i.notes?`<span class="nicon" title="Your note: ${esc(i.notes)}">${ICON.note}</span>`:""}</td>
    ${turnCell(i,true)}<td></td>
    <td data-label="Due" class="small">${i.due?fmtDate(i.due):""}</td>${notesCell(i)}</tr>`}
 function approvedView(ap){
@@ -1740,7 +1758,7 @@ function notesHtml(t){t=String(t||"").trim();if(!t)return'<div class="small">-</
  return parts.slice(0,2).map(one).join("")+(parts.length>2?`<details class="nold"><summary>Older notes (${parts.length-2})</summary>${parts.slice(2).map(one).join("")}</details>`:"")}
 async function openItem(sid,keep){
  openSid=sid;const r=await fetch("/api/item?sid="+sid);const d=await r.json();if(d.error)return;const i=d.item;
- let h=`<div class="hd"><button class="x" onclick="closeItem()">&times;</button><h2>${esc(i.mlp)}${i.type==="City Page"?" (city page)":""}</h2><div class="small" style="color:#fff"><span class="dlink" style="border-color:#fff8" onclick="openDealer(${esc(JSON.stringify(i.dealer))})">${esc(i.dealer)}</span> · ${esc(i.platform||"")}${dlinks(i.dealer)}</div>
+ let h=`<div class="hd"><button class="x" onclick="closeItem()">&times;</button><h2>${esc(i.mlp)}${i.type==="City Page"?" (city page)":""}</h2><div class="small" style="color:#fff"><span class="dlink" style="border-color:#fff8" onclick="openDealer(${esc(JSON.stringify(i.dealer))})">${esc(i.dealer)}</span> · ${esc(i.platform||"")}${dlinks(i.dealer)}</div>${i.split?`<div class="small" style="color:#fff;margin-top:4px">1 monday update · page ${i.split.n} of ${i.split.of}. Also: ${splitMates(i).filter(r=>r.subitem_id!==i.subitem_id).map(r=>`<span class="dlink" style="border-color:#fff8" onclick="openItem(${r.subitem_id})">${esc(r.mlp)}</span> (${esc(splitTurn(r))})`).join(", ")}</div>`:""}
   <div class="btns">${revChips(i)&&i.status==="Needs Revision"?revChips(i):`<span class="chip" style="background:${MC[i.status]||"#999"}">${esc(i.status)}</span>${revChips(i)}`}<span class="chip c-soft" style="background:${CC[i.claude]||"#eee"}">${esc(i.claude)}</span>
 </div>${(()=>{   // 2026-11-19 #6: one main action, everything else as a row of small links
    const fix=i.claude==="Revision needed"||i.status==="Needs Revision"&&i.claude!=="Claude is done";
@@ -1984,7 +2002,7 @@ async function settingsView(){
   <div class="sgrid">
    <label>Auto-update<select data-k="watch_enabled">${opt("true",String(c.watch_enabled),"On")}${opt("false",String(c.watch_enabled),"Off")}</select></label>
    <label>Stop the automation when Claude's usage reaches<select data-k="claude_stop_at">${[50,60,70,75,80,85,90,95,100].map(m=>opt(m,c.claude_stop_at||80,m+"%")).join("")}</select></label>
-   <label title="The header switch '1 by 1 / Many' picks one page at a time or several. This is how many 'Many' means. Revisions, city pages and blogs stay one at a time. More pages = done sooner, but Claude's usage goes up faster and the PC works harder.">'Many' = new pages Claude builds at the same time<select data-k="parallel_many">${[[2,"2 pages"],[3,"3 pages"]].map(([m,t])=>opt(m,c.parallel_many||3,t)).join("")}</select></label>
+   <label title="The header switch '1 by 1 / Many' picks one page at a time or several. This is how many 'Many' means. New pages, MLP revisions and blogs run side by side; city-page batches and city revision groups stay one at a time. More pages = done sooner, but Claude's usage goes up faster and the PC works harder.">'Many' = pages / blogs Claude works on at the same time<select data-k="parallel_many">${[[2,"2 pages"],[3,"3 pages"]].map(([m,t])=>opt(m,c.parallel_many||3,t)).join("")}</select></label>
    <label title="Same as the header switch. Rush = no image upscaling, no before/after screenshots, one re-run of the final mobile check. Copy, layout, SEO fix and QA sweep stay the same.">Build mode<select data-k="build_mode">${[["normal","Normal (full standard)"],["rush","⚡ Rush (faster)"]].map(([m,t])=>opt(m,c.build_mode||"normal",t)).join("")}</select></label>
    <label title="An extra page only starts when RAM is under 75%. When RAM reaches this, the newest extra page pauses by itself and goes on when RAM is lower, so the PC does not hang. The main page never pauses.">Pause extra pages when RAM reaches<select data-k="ram_cap">${[80,85,90].map(m=>opt(m,c.ram_cap||90,m+"%")).join("")}</select></label>
    <label>Check monday every<select data-k="watch_minutes">${[1,2,3,5,10,15].map(m=>opt(m,c.watch_minutes,m+" minute"+(m>1?"s":""))).join("")}</select></label>
@@ -2344,12 +2362,12 @@ async function blogsView(){
  const toBuild=c=>r.dealers.filter(d=>(d.cms||"")===c).reduce((n,d)=>n+d.upcoming.filter(x=>x.turn&&x.doc).length,0);
  const gStart=c=>{if(!c)return"";if(r.dealers.some(d=>(d.cms||"")===c&&d.auto===false))return`<span class="bnoauto" title="${esc(c)} is not compatible with automation: these blogs stay on the tracker, but Claude does not build them - build and post them by hand">not compatible with automation</span>`;if(bq&&bq.cms===c)return`<span class="bgstart on" title="Claude is building these blogs one by one - press Stop in the header to stop">Building ${bq.pos} of ${bq.total}…</span>`;
   const n=toBuild(c);if(!n)return`<span class="bgnone" title="No ${esc(c)} blog is your turn without a folder">nothing to build</span>`;
-  return `<button class="bgstart" ${busy?`disabled title="Claude is busy - wait for it or press Stop"`:`title="Claude builds the ${n} ${esc(c)} blog(s) that are your turn and have no folder yet, one at a time (oldest publication date first)"`} onclick="blogCmsStart(${J(c)},${n})">▶ Start (${n})</button>`};
+  return `<button class="bgstart" ${busy?`disabled title="Claude is busy - wait for it or press Stop"`:`title="Claude builds the ${n} ${esc(c)} blog(s) that are your turn and have no folder yet (oldest publication date first) - one at a time, or several side by side when the top bar is on Many"`} onclick="blogCmsStart(${J(c)},${n})">▶ Start (${n})</button>`};
  h+=grp.map(g=>`<div class="bgroup"><span title="${g.c?"CMS from monday Dealer Login and Setup":"The CMS column is empty on monday Dealer Login and Setup"}">${g.c?esc(g.c):"CMS not set on monday"}</span> <span class="ct">${g.ds.length}</span>${gStart(g.c)}</div><div class="bgrid">${g.ds.map(card).join("")}</div>`).join("");
  if(!ds.length)h+=`<div class="card small">${ql?"Nothing matches the search.":F==="turn"?"Nothing is your turn right now - blogs show here when monday moves them to "+esc(r.turn_labels.join(", "))+".":"No built blogs yet."}</div>`;
  if(oth.length&&F==="all")h+=`<details class="card" style="margin-top:12px"${ql?" open":""}><summary><b>Other dealers' blogs</b> <span class="small">(${oth.length}) - folders for dealers not on your list</span></summary><div style="margin-top:8px">${oth.map(b=>built({...b,title:b.title+(b.site?" — "+b.site:"")})).join("")}</div></details>`;
  $("#view").innerHTML=h}
-async function blogCmsStart(cms,n){if(!confirm(`Claude builds the ${n} ${cms} blog${n>1?"s":""} that are your turn, one at a time (folder, images, preview.html, cms.html, blog check). Start?`))return;
+async function blogCmsStart(cms,n){if(!confirm(`Claude builds the ${n} ${cms} blog${n>1?"s":""} that are your turn, one at a time or side by side on Many (folder, images, preview.html, cms.html, blog check). Start?`))return;
  const j=await (await fetch("/api/run",{method:"POST",body:JSON.stringify({action:"blogcms",sid:cms})})).json();toast(j.ok?j.msg:j.error,6000);poll()}
 async function blogBuild(url,name,btn){if(!confirm("Claude builds this blog from its Google Doc (folder, images, preview.html, cms.html, blog check). Start? - "+name))return;btn.disabled=true;
  const j=await (await fetch("/api/run",{method:"POST",body:JSON.stringify({action:"blog",sid:url})})).json();toast(j.ok?j.msg:j.error,5000);btn.disabled=false;poll()}

@@ -5,6 +5,7 @@ Usage:  python build_mlp_tracker.py
         python build_mlp_tracker.py --ask <subitem_id> "<question for the user>"
         python build_mlp_tracker.py --answer <subitem_id> "<the user's answer>"   (--set-answers to rewrite the cell)
         python build_mlp_tracker.py --folder <subitem_id> "<project folder>"
+        python build_mlp_tracker.py --batch file.json   ([["folder", id, "..."], ["note", id, "..."], ["set", id, "Claude is done"]] in one run)
         python build_mlp_tracker.py --set-questions|--clear-questions <subitem_id> ["<text>"]
         python build_mlp_tracker.py --started|--finished <subitem_id> "YYYY-MM-DD[ HH:MM]"   (fix a timestamp)
         python build_mlp_tracker.py --automation Running|Stopped   (user typed "start" / "stop"; shown on Overview)
@@ -24,7 +25,12 @@ from datetime import date, datetime, timedelta
 
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # run with python -I: the script folder is not on the path
+import donegate  # noqa: E402  (no 'Claude is done' with a QA FIX open, 2026-12-22)
+import splitpages  # noqa: E402  (one monday update with several pages, 2026-12-22)
 import settings  # noqa: E402  (page folders, 2026-11-24)
+import histstore  # noqa: E402  (the only safe way to write history.json, 2026-12-21)
+
+HIST_LOADED = []   # history.json rows as read at the start: rows added by the web app during the run are kept on save
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.comments import Comment
@@ -182,6 +188,7 @@ CONFIG = os.path.join(HERE, "tracker_config.json")
 PREV_KEYS = ("notes", "cnotes", "first_seen", "dealer", "mlp", "folder", "status", "claude", "monday_read", "questions",
              "started", "finished", "answers", "revisions", "rev_seen", "live", "next", "posted", "due",
              "rev_status",   # rev_status kept across runs (2026-11-23) so "fixed by you" reads the real value after a restart
+             "qa_hold",       # the QA check found a FIX on a finished page: not ready to post (2026-12-22)
              "cms_step", "cms_step_status")   # a QA comment that is only a CMS step (site map) - your step, not Claude's (2026-12-18)
 
 
@@ -223,7 +230,8 @@ def load_previous():
             prev[int(r["subitem_id"])] = {k: _when(r.get(k)) for k in PREV_KEYS}
     hist_file = os.path.join(HERE, "history.json")
     if os.path.exists(hist_file):
-        history = [[_when(w) if isinstance(w, str) else w, d, m, t, st] for w, d, m, t, st in json.load(open(hist_file, encoding="utf-8"))]
+        HIST_LOADED[:] = histstore.read()
+        history = [[_when(w) if isinstance(w, str) else w, d, m, t, st] for w, d, m, t, st in HIST_LOADED]
     return prev, history
 
 
@@ -252,7 +260,7 @@ def write_state(items, prev, data, platforms):
     """tracker_state.json: everything the web app shows (and the engine's kept values)."""
     out = []
     try:
-        raw_upd = json.load(open(UPDATES, encoding="utf-8"))
+        raw_upd = splitpages.alias(json.load(open(UPDATES, encoding="utf-8")))
     except (OSError, ValueError):
         raw_upd = {}
     today = date.today()
@@ -268,7 +276,7 @@ def write_state(items, prev, data, platforms):
                     "mlp": i["mlp"], "type": i.get("type", "MLP"), "status": i["status"], "monday_read": i.get("monday_read", i["status"]),
                     "claude": i["claude"], "next": i.get("next"), "due": i.get("due"), "assigned": i.get("assigned"),
                     "live_url": i.get("live_url"), "platform": platform_for(i["dealer"], platforms),
-                    "mobile_only": i.get("mobile_only"), "final_mlp_status": i.get("final_mlp_status"), "design_ready": i.get("design_ready"),
+                    "split": i.get("split"), "mobile_only": i.get("mobile_only"), "final_mlp_status": i.get("final_mlp_status"), "design_ready": i.get("design_ready"),
                     "fmc_subitem_id": i.get("fmc_subitem_id"), "rev_where": i.get("rev_where"), "rev_warn": i.get("rev_warn"),
                     "days_left": (due - today).days if due else None,
                     "monday_url": MONDAY.format(board=i.get("board_id"), item=i.get("item_id")),
@@ -276,8 +284,12 @@ def write_state(items, prev, data, platforms):
                                              "questions": p.get("questions"), "answers": p.get("answers"), "folder": rec.get("folder"),
                                              "platform": platform_for(i["dealer"], platforms),
                                              "posted": _ser(p.get("posted")), "finished": _ser(p.get("finished"))})})
+        if p.get("qa_hold") and i["claude"] == "Claude working on it":
+            n = len(p["qa_hold"].get("fixes") or [])
+            rec["next_step"] = f"Not ready to post yet - the QA check found {n} to fix. Press Finish it and Claude fixes it."
         rec["team"] = team_owner(i["subitem_id"], raw_upd)
         out.append(rec)
+    splitpages.shared_images(out)
     st = {"generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "refreshed_at": data.get("refreshed_at"),
           "owner": data.get("owner"), "automation": load_state(), "items": out, "approved": data.get("approved") or [],
           "dealer_links": dealer_links({i["dealer"] for i in items} | {a["dealer"] for a in (data.get("approved") or []) if a.get("dealer")})}
@@ -568,15 +580,28 @@ def took(start, end):
     return f"{m // 60}h {m % 60:02d}m"
 
 
+BATCH_KINDS = {"set", "claude-silent", "note", "folder", "ask", "answer", "set-answers", "set-questions", "clear-questions",
+               "started", "finished"}
+
+
 def main(set_status=None, extra=None):
     data = json.load(open(DATA, encoding="utf-8"))
     checked = data.get("checked_at") or date.today().isoformat()
     now = datetime.now().replace(second=0, microsecond=0)
     prev, history = load_previous()
     first_run = not prev and not history
-    items = data["items"]
+    try:
+        raw0 = json.load(open(UPDATES, encoding="utf-8"))
+    except (OSError, ValueError):
+        raw0 = {}
+    items, new_split = splitpages.expand(data["items"], raw0, prev)   # one row per page
+    data["approved"] = splitpages.expand_approved(data.get("approved"))
     current_ids = {i["subitem_id"] for i in items}
     events = []
+    for i in items:
+        if i["subitem_id"] in new_split:
+            events.append([now, i["dealer"], i["mlp"], f"Own row now: the monday update '{i['split']['name']}' asks for "
+                           f"{i['split']['of']} pages", i["status"]])
 
     # Pages that leave the tracker keep their last tracker record in removed_items.json, so a page that comes back
     # (Final MLP approved but its Final Mobile Check needs a revision - 2026 Buick Envision, 2026-11-16) keeps its
@@ -618,8 +643,7 @@ def main(set_status=None, extra=None):
     for i in items:
         p = prev.get(i["subitem_id"]) or {}
         i["claude"] = p.get("claude") or ("Claude is done" if i["status"] in ("Waiting for Review", "Needs Revision") else "Not started")
-    if set_status:
-        sid, new = set_status
+    def do_set(sid, new):
         it = by_id(sid)
         p = prev.setdefault(sid, {"status": it["status"], "claude": it["claude"]})
         if new not in CLAUDE_STATUSES + ("Not started",):
@@ -627,7 +651,7 @@ def main(set_status=None, extra=None):
         old = it["claude"]
         it["claude"] = new
         # revision rounds = earlier "Claude started revision" events of this MLP (one round can hold several QA comments)
-        mine = [h for h in history if h[1] == it["dealer"] and h[2] == it["mlp"]]
+        mine = [h for h in history if h[1] == it["dealer"] and h[2] in splitpages.names(it)]
         nrev = sum(1 for h in mine if str(h[3]).startswith("Claude started revision")) + 1
         # 2026-11-13: notes sometimes count rounds the tracker never logged ("Revision #2 done" while History said #1);
         # the round number is the highest either side has seen + 1, so History and notes agree.
@@ -658,7 +682,10 @@ def main(set_status=None, extra=None):
             d = took(p["started"], now)
             events.append([now, it["dealer"], it["mlp"], "Claude finished building this MLP (files ready to upload)"
                            + (f" - took {d}" if d else ""), new])
-        p["claude"] = new
+        p["claude"], p["qa_hold"] = new, None
+
+    if set_status:
+        do_set(*set_status)
     forced = None
     if extra and extra[0] == "automation":
         st = {"start": "Running", "running": "Running", "stop": "Stopped", "stopped": "Stopped"}.get(extra[2].strip().lower())
@@ -673,10 +700,18 @@ def main(set_status=None, extra=None):
     # --batch file.json: [[kind, sid, text], ...] applied in ONE run (one Excel close/reopen, user 2026-11-13)
     batch = [extra] if extra and extra[0] not in ("automation", "queue", "batch") else []
     if extra and extra[0] == "batch":
-        batch = [tuple(x) for x in json.load(open(extra[2], encoding="utf-8"))]
+        # "--note" and "note" both work, "set" too; an unknown kind stops the run instead of being skipped while it prints
+        # "saved" (2026-12-21: the Impreza's notes and "Claude is done" were lost that way)
+        batch = [(str(x[0]).lstrip("-"), x[1], x[2] if len(x) > 2 else "") for x in json.load(open(extra[2], encoding="utf-8"))]
+        bad = sorted({k for k, _, _ in batch} - BATCH_KINDS)
+        if bad:
+            raise SystemExit(f"--batch: unknown kind {', '.join(bad)} - nothing was saved. Use: {', '.join(sorted(BATCH_KINDS))}")
     for kind, sid, text in batch:
         sid = int(sid)
         it = by_id(sid)
+        if kind == "set":
+            do_set(sid, text)
+            continue
         p = prev.setdefault(sid, {"status": it["status"], "claude": it["claude"]})
         if kind == "claude-silent":   # fix a Claude Status without logging a build (pages built before the tracker)
             p["claude"] = text
@@ -685,7 +720,7 @@ def main(set_status=None, extra=None):
         if kind == "note":
             # user 2026-11-13: "Once you are done doing the revision put on the note on what did you change"
             # The note uses the tracker's round number (the open "Claude started revision #N"), so they never disagree.
-            mine = [h for h in history + events if h[1] == it["dealer"] and h[2] == it["mlp"]]
+            mine = [h for h in history + events if h[1] == it["dealer"] and h[2] in splitpages.names(it)]
             open_rev = next((h for h in sorted(mine, key=lambda h: str(h[0]), reverse=True) if str(h[3]).startswith("Claude started")), None)
             m = re.match(r"Claude started revision #(\d+)", str(open_rev[3])) if open_rev else None
             if m:
@@ -731,7 +766,7 @@ def main(set_status=None, extra=None):
     # Revisions requested on monday (read-only) on the owner's "Final MLP" and "Final Mobile Check" subitems
     # (user, 2026-11-12), and on every other subitem of the MLP once it is sent back (2026-12-17). updates_raw.json: {"<Final MLP subitem id>": {"Final MLP": {"status", "updates"},
     #                                                                  "Final Mobile Check": {"status", "updates"}}}
-    raw = json.load(open(UPDATES, encoding="utf-8")) if os.path.exists(UPDATES) else {}
+    raw = splitpages.alias(json.load(open(UPDATES, encoding="utf-8")) if os.path.exists(UPDATES) else {})
     owner = data.get("owner_id")
     for i in items:
         sid = i["subitem_id"]
@@ -752,7 +787,7 @@ def main(set_status=None, extra=None):
         seen = set(filter(None, str(p.get("rev_seen") or "").split(",")))
         # when Claude last finished work on this page (a revision or the build); a QA comment older than that is
         # already handled (user, 2026-11-23: "If we already fix the revision you dont need to work on it")
-        fin = [h[0] for h in history + events if h[1] == i["dealer"] and h[2] == i["mlp"] and isinstance(h[0], datetime)
+        fin = [h[0] for h in history + events if h[1] == i["dealer"] and h[2] in splitpages.names(i) and isinstance(h[0], datetime)
                and (str(h[3]).startswith("Claude finished") or str(h[3]).startswith("Claude note: Revision #"))]
         claude_done_at = max(fin) if fin else None
         # Every other subitem of the MLP (Compliance Approval, SEO Review, ...) counts too once the page is sent back
@@ -837,6 +872,24 @@ def main(set_status=None, extra=None):
         events.append([now, i["dealer"], i["mlp"], "Revision fixed by you (monday: Waiting for Review) - Claude does not need to work on it",
                        "Claude is done"])
 
+    # Finished, not posted, and the QA check of this exact file has a FIX (e.g. a newer QA rule): not good to post, so it goes
+    # back to Claude's turn with a "Finish it" button (user, 2026-12-22). Same file clean again (rule corrected) = done again.
+    for i in items:
+        p = prev.get(i["subitem_id"])
+        if p is None or not p.get("folder"):
+            continue
+        hold, fx = p.get("qa_hold"), None
+        if i["claude"] == "Claude is done" and i["status"] in ("Assigned", "Working on it", "Needs Revision") and not p.get("posted"):
+            fx = donegate.known(p["folder"])
+            if fx:
+                p["qa_hold"] = {"mtime": donegate.page_mtime(p["folder"]), "fixes": fx[:8]}
+                i["claude"] = p["claude"] = "Claude working on it"
+                events.append([now, i["dealer"], i["mlp"], f"Not ready to post: the QA check found {len(fx)} to fix - " + "; ".join(fx)[:300], i["claude"]])
+        elif hold and i["claude"] == "Claude working on it" and hold.get("mtime") == donegate.page_mtime(p["folder"]) and donegate.known(p["folder"]) == []:
+            p["qa_hold"] = None
+            i["claude"] = p["claude"] = "Claude is done"
+            events.append([now, i["dealer"], i["mlp"], "Ready to post again: the QA check is clean", i["claude"]])
+
     # Live page checks (live_check_all.py writes live_checks.json)
     lc = {}   # live page checks switched off (user 2026-11-13)
     for i in items:
@@ -900,8 +953,7 @@ def main(set_status=None, extra=None):
         i["_n"], i["_cn"], i["_rev"] = pp.get("notes"), pp.get("cnotes"), pp.get("revisions")
     for i in items:   # Claude Status lives in prev too (the state file keeps it)
         prev.setdefault(i["subitem_id"], {})["claude"] = i["claude"]
-    json.dump([[_ser(w), d, m, t, st] for w, d, m, t, st in history],
-              open(os.path.join(HERE, "history.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    histstore.save([[_ser(w), d, m, t, st] for w, d, m, t, st in history], HIST_LOADED)
     write_state(items, prev, data, platforms)
     if not excel_enabled():
         added = sum(1 for i in items if i["subitem_id"] not in prev)
@@ -1768,6 +1820,26 @@ if __name__ == "__main__":
             arg = (sid, text)
         else:
             extra = (sys.argv[1][2:], sid, text)
+    # "Claude is done" only when the page is good to post (user, 2026-12-22). Checked before the lock, so nobody waits on it.
+    sets = [(arg[0], arg[1])] if arg else []
+    regs = {}
+    if extra and extra[0] == "batch":
+        rows = [(str(x[0]).lstrip("-"), int(x[1]), x[2] if len(x) > 2 else "") for x in json.load(open(extra[2], encoding="utf-8"))]
+        regs = {s: t for k, s, t in rows if k == "folder"}
+        sets = [(s, t) for k, s, t in rows if k in ("set", "claude-silent")]
+    done = {s for s, t in sets if t == "Claude is done"}
+    if done:
+        todo = []
+        for r in (json.load(open(TSTATE, encoding="utf-8")).get("items", []) if os.path.exists(TSTATE) else []):
+            if int(r["subitem_id"]) in done:
+                f = regs.get(int(r["subitem_id"])) or settings.page_folder(r["dealer"], r["mlp"], r.get("type", "MLP"), r.get("folder"))
+                if f:
+                    todo.append((f"{r['dealer']} - {r['mlp']}", str(f)))
+        stop = donegate.refuse(todo)
+        if stop:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+            print(stop)
+            raise SystemExit(2)
     reopen = False
     LOCK = os.path.join(HERE, ".tracker.lock")
     import time as _t

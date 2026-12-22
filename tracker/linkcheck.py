@@ -14,6 +14,7 @@ Results (links only - no usernames or passwords) are saved in the app folder: cm
 """
 import json
 import re
+import socket
 import sys
 import time
 import urllib.error
@@ -55,6 +56,17 @@ def alt(url):
     return (m.group(1) + ("/wp-admin/" if m.group(2) else "/wp/wp-admin/")) if m else ""
 
 
+def online():
+    """True when well-known sites resolve - tells "the site is gone" apart from "this PC has no internet"."""
+    for host in ("www.google.com", "www.cloudflare.com", "www.microsoft.com"):
+        try:
+            socket.getaddrinfo(host, 443)
+            return True
+        except OSError:
+            continue
+    return False
+
+
 def probe(url):
     """'ok' | 'broken' | 'blocked', detail"""
     req = urllib.request.Request(url, headers={"User-Agent": UA})
@@ -68,7 +80,16 @@ def probe(url):
     except urllib.error.URLError as e:
         reason = str(getattr(e, "reason", e))
         if "getaddrinfo" in reason or "Name or service" in reason or "nodename" in reason:
-            return "broken", "no such site"
+            # a name that does not resolve is only "no such site" when the internet itself is up (2026-12-21: every
+            # link was marked "no such site" during an internet outage) - and it must fail twice
+            if not online():
+                return "offline", "no internet"
+            time.sleep(2)
+            try:
+                socket.getaddrinfo(urllib.parse.urlparse(url).hostname, 443)
+                return probe(url)
+            except OSError:
+                return ("broken", "no such site") if online() else ("offline", "no internet")
         return "blocked", reason[:60]
     except Exception as e:
         return "blocked", type(e).__name__
@@ -102,9 +123,18 @@ def load():
 def run(urls):
     """Check every url (deduplicated) and save. Returns the saved data."""
     urls = [u for u in dict.fromkeys(str(x).strip() for x in urls) if u]
+    if not online():   # no internet: keep the last results, try again at the next 10-minute round
+        return load()
     with ThreadPoolExecutor(max_workers=6) as ex:
         res = list(ex.map(check, urls))
-    data = {"at": time.time(), "links": {r["source"]: r for r in res}}
+    prev = load().get("links") or {}
+    links, lost = {}, False
+    for r in res:
+        if r["status"] == "offline":   # the internet dropped mid-check: keep what was known before
+            lost = True
+            r = prev.get(r["source"]) or dict(r, status="none", detail="")
+        links[r["source"]] = r
+    data = {"at": 0 if lost else time.time(), "links": links}
     STORE.parent.mkdir(parents=True, exist_ok=True)
     STORE.write_text(json.dumps(data, indent=1), encoding="utf-8")
     return data

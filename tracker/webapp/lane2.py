@@ -1,8 +1,9 @@
 """Second build lane (user, 2026-12-16: "do 2 MLP at the same time but be carefull with the RAM usage and dont let the
 laptop hang. Probably 90% of ram usage is enough").
 
-While the Start queue runs, this lane builds ONE more new page (action "build" only - never revisions, city batches or
-blogs) in a second Claude run. RAM guard, checked every few seconds:
+While the Start queue runs, this lane builds ONE more new page in a second Claude run. Since 2026-12-22 (user: "I want it
+to work in revision MLP and also in BLOGS") a lane also takes single-page MLP revisions ("fix") and, during a Blogs CMS
+Start, blogs ("blog"). City batches and city revision groups stay in the main queue only. RAM guard, checked every few seconds:
   - lane 2 only STARTS when RAM is below START_BELOW (75%), so a second build's browsers have room;
   - at the cap (Settings "ram_cap", default 90%) every process of the lane-2 run is PAUSED (suspended), the main queue
     keeps going; it is resumed when RAM is back under cap - 8.
@@ -22,7 +23,10 @@ START_BELOW = 75
 def _blank():
     return {"proc": None, "sid": None, "page": None, "started": None, "log": None, "paused": False, "paused_at": None,
             "pauses": 0, "ram": None, "ended": None, "code": None, "activity": None, "tokens": None, "result": None,
-            "claude": True, "stream": None, "stopped_by_user": False, "limit_hit": False}
+            "claude": True, "stream": None, "stopped_by_user": False, "limit_hit": False, "action": "build"}
+
+
+LANE_ACTS = ("build", "fix", "blog")   # what an extra lane may take from the queue (2026-12-22: + revisions and blogs)
 
 
 # extra runs beside the queue: Settings parallel_builds - 1 of them (user, 2026-12-16: 3 pages "within 1hr")
@@ -112,7 +116,9 @@ def _one(L, ram):
     return {"running": r, "page": L["page"] if r or L["ended"] else None, "sid": L["sid"], "started": L["started"],
             "ended": L["ended"], "paused": L["paused"] and r, "pauses": L["pauses"], "ram": ram,
             "activity": L.get("activity") if r else None,
-            "pct": __import__("buildpct").progress(L.get("stream")) if r else None}
+            "action": L.get("action") or "build",
+            "pct": (__import__("buildpct").progress(L.get("stream"), kind="blog") if L.get("action") == "blog"
+                    else __import__("buildpct").progress(L.get("stream"))) if r else None}
 
 
 def state():
@@ -139,13 +145,17 @@ def stop(plat):
 
 def lane_prompt(prompt, lean_on):
     """Same build prompt as the queue, made safe to run beside the other Claude run."""
-    p = prompt.replace("(sent from the MLP Tracker 'Start now' button)", "(sent from the MLP Tracker Start queue - SECOND LANE)")
+    p = prompt
+    for src in ("(sent from the MLP Tracker 'Start now' button)", "(sent from the MLP Tracker 'Fix it now' button)",
+                "(sent from the Web Dev Tracker 'Build it' button)"):
+        p = p.replace(src, "(sent from the MLP Tracker Start queue - SECOND LANE)")
     if lean_on:
         p = p.replace("webapp/qa_for_page.md", "webapp/qa_for_page-lane2.md")
     # the Now card / progress file belongs to the main run
     p = re.sub(r"Report progress at every step with: python progress\.py '[^']*' '<step>' '[^']*'\.\s*", "", p)
+    p = re.sub(r"Report progress with: python progress\.py .*?\(steps: [^)]*\)\.\s*", "", p, flags=re.S)   # blog prompt
     return p.rstrip() + (
-        " SECOND LANE (user, 2026-12-16): another Claude run is building a DIFFERENT page at the same time on this PC. "
+        " SECOND LANE (user, 2026-12-16): another Claude run is building a DIFFERENT page (or blog) at the same time on this PC. "
         "Never open, edit or delete that page's project folder or anything in another project. Keep it light on RAM: at "
         "most ONE browser (Edge / Playwright) open at a time and close it as soon as that check is done; no parallel "
         "image jobs; upscale only one image at a time. This run may be paused for a while when the PC's RAM is high - "
@@ -153,17 +163,19 @@ def lane_prompt(prompt, lean_on):
 
 
 def pick(units, busy_sids):
-    """The next new-page build the main queue has not taken: [(action, sid, name)] -> (sid, name) or None."""
+    """The next unit the main queue has not taken, in queue order: [(action, sid, name)] -> (action, sid, name) or None.
+    New pages, single-page revisions and blogs (LANE_ACTS); city batches / city revision groups stay in the main queue."""
     for act, sid, name in units:
-        if act == "build" and str(sid) not in busy_sids:
-            return str(sid), name
+        if act in LANE_ACTS and str(sid) not in busy_sids:
+            return act, str(sid), name
     return None
 
 
 def save(srv):
     """Running extra builds -> jobs/lanes.json, so a tracker restart reconnects them (RAM guard keeps working)."""
     keep = [{"slot": k, "pid": L["proc"].pid, "sid": L["sid"], "page": L["page"], "started": L["started"], "log": L["log"],
-             "stream": L.get("stream"), "pauses": L["pauses"]} for k, L in enumerate(LANES) if running(L)]
+             "stream": L.get("stream"), "pauses": L["pauses"], "action": L.get("action") or "build"}
+            for k, L in enumerate(LANES) if running(L)]
     try:
         (srv.JOBS / "lanes.json").write_text(__import__("json").dumps(keep), encoding="utf-8")
     except OSError:
@@ -180,7 +192,8 @@ def reattach(srv):
             continue
         L = LANES[j["slot"]]
         L.update({"proc": srv.PidProc(j["pid"]), "sid": j["sid"], "page": j["page"], "started": j["started"], "log": j["log"],
-                  "stream": j.get("stream"), "pauses": j.get("pauses", 0), "ended": None, "paused": False})
+                  "stream": j.get("stream"), "pauses": j.get("pauses", 0), "ended": None, "paused": False,
+                  "action": j.get("action") or "build"})
         _suspend(tree(j["pid"]), resume=True)              # never leave a run suspended across a restart
         if j.get("stream"):
             try:
@@ -250,7 +263,7 @@ def loop(srv):
                                      cwd=str(srv.HERE), capture_output=True), daemon=True).start()
             slots = max(0, min(len(LANES), int(srv.settings.get("parallel_builds") or 1) - 1))
             free = [L for L in LANES[:slots] if not running(L)]
-            if not free or not srv.CHAIN["on"] or srv.CHAIN.get("cms"):
+            if not free or not srv.CHAIN["on"]:
                 continue
             if not srv.automation_running() or not srv.job_state()["proc_running"]:
                 continue
@@ -261,11 +274,13 @@ def loop(srv):
             if srv.features.claude_limit_hit():
                 continue
             busy = {str(srv.JOB.get("sid"))} | {str(t[1]) for t in srv.CHAIN["tried"]} | {str(L["sid"]) for L in live}
-            nxt = pick(srv.queue_units(), busy)
+            cms = srv.CHAIN.get("cms")                           # Blogs Start: that CMS's blogs; else the MLP queue
+            nxt = pick(srv.blog_units(cms) if cms else srv.queue_units(), busy)
             if not nxt:
                 continue
             last_start = time.time()
-            start(srv, *nxt, lane=free[0])
+            act, sid, name = nxt
+            start(srv, sid, name, lane=free[0], act=act)
         except Exception as e:   # never let the loop die
             try:
                 srv.log_history(f"Extra build error: {type(e).__name__}: {e}"[:200])
@@ -273,46 +288,59 @@ def loop(srv):
                 pass
 
 
-def start(srv, sid, name, lane=None, finish=False):
+def start(srv, sid, name, lane=None, finish=False, act="build"):
     L = lane or LANE
-    name, prompt = srv.finish_prompt(sid) if finish else srv.build_prompt(sid)   # finish = "Finish it" in an extra lane
+    if finish:                                               # "Finish it" in an extra lane
+        name, prompt = srv.finish_prompt(sid)
+    elif act == "fix":                                       # single-page MLP revision (2026-12-22)
+        name, prompt = srv.fix_prompt(sid)
+    elif act == "blog":                                      # blog of a Blogs CMS Start (2026-12-22): sid = monday URL
+        name, prompt = srv.blogs.build_prompt(sid)
+    else:
+        name, prompt = srv.build_prompt(sid)
+    srv.CHAIN["tried"].append([act, sid])                   # the main queue must not pick the same page / blog
     if not prompt:
+        srv.log_history(f"Extra lane skipped {name or sid}: no prompt (not found or not automatable)")
         return
-    srv.CHAIN["tried"].append(["build", sid])               # the main queue must not pick the same page
     try:
         srv.features.write_dealer_lessons()
     except Exception:
         pass
     lean_on = False
-    try:
-        all_items = srv.read_json(srv.STATE, {}).get("items", [])
-        run_items = [i for i in all_items if str(i["subitem_id"]) == str(sid)]
-        qa_src = Path(srv.qa_file())
-        dealers = {str(i.get("dealer") or "").lower() for i in all_items + srv.read_json(srv.HERE / "mlp_data.json", {}).get("approved", [])}
-        if run_items and qa_src.exists():
-            (srv.APP / f"qa_for_page-lane{LANES.index(L) + 2}.md").write_text(
-                srv.lean.qa_for_page(qa_src.read_text(encoding="utf-8"), run_items, dealers, str(qa_src)), encoding="utf-8")
-            if srv.lean.BUILD_MD.exists():
-                prompt, lean_on = srv.lean.lean_prompt(prompt, srv.qa_file()), True
-    except Exception as e:
-        srv.log_history(f"Second lane: lean files not written ({type(e).__name__}) - this run reads the full files")
+    if act != "blog":                                        # blogs have no QA lean files
+        try:
+            all_items = srv.read_json(srv.STATE, {}).get("items", [])
+            run_items = [i for i in all_items if str(i["subitem_id"]) == str(sid)]
+            qa_src = Path(srv.qa_file())
+            dealers = {str(i.get("dealer") or "").lower() for i in all_items + srv.read_json(srv.HERE / "mlp_data.json", {}).get("approved", [])}
+            if run_items and qa_src.exists():
+                (srv.APP / f"qa_for_page-lane{LANES.index(L) + 2}.md").write_text(
+                    srv.lean.qa_for_page(qa_src.read_text(encoding="utf-8"), run_items, dealers, str(qa_src)), encoding="utf-8")
+                if srv.lean.BUILD_MD.exists():
+                    prompt, lean_on = srv.lean.lean_prompt(prompt, srv.qa_file()), True
+        except Exception as e:
+            srv.log_history(f"Second lane: lean files not written ({type(e).__name__}) - this run reads the full files")
     prompt = lane_prompt(prompt, lean_on).replace("webapp/qa_for_page-lane2.md", f"webapp/qa_for_page-lane{LANES.index(L) + 2}.md")
     tools = srv.PROMPTS["start"][1] + ["mcp__claude_ai_Google_Drive__download_file_content", "mcp__claude_ai_Google_Drive__get_file_metadata"]
     if lean_on:
         tools = tools + ["Agent", "Task"]
-    cmd = [srv.CLAUDE, "-p", prompt, "--allowedTools", " ".join(tools), "--max-turns", "300"]
+    turns = {"fix": 250, "blog": 150}.get("finish" if finish else act, 300)   # same as the main queue's runs
+    cmd = [srv.CLAUDE, "-p", prompt, "--allowedTools", " ".join(tools), "--max-turns", str(turns)]
+    kind = "finish" if finish else act
     srv.JOBS.mkdir(exist_ok=True)
-    log = srv.JOBS / f"{datetime.now():%Y%m%d-%H%M%S}-build-lane{LANES.index(L) + 2}.log"
-    log.write_text(f"{datetime.now():%Y-%m-%d %H:%M:%S}  build (second lane) started by the Start queue\n\n", encoding="utf-8")
+    log = srv.JOBS / f"{datetime.now():%Y%m%d-%H%M%S}-{kind}-lane{LANES.index(L) + 2}.log"
+    log.write_text(f"{datetime.now():%Y-%m-%d %H:%M:%S}  {kind} (extra lane) started by the Start queue\n\n", encoding="utf-8")
     with LOCK:
-        L.update({"sid": sid, "page": name, "started": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "log": str(log),
-                     "ended": None, "code": None, "paused": False, "stopped_by_user": False, "limit_hit": False, "result": None})
+        L.update({"sid": sid, "page": name, "action": "build" if finish else act, "started": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                  "log": str(log), "ended": None, "code": None, "paused": False, "stopped_by_user": False, "limit_hit": False,
+                  "result": None})
     p = srv.features.start_claude(cmd, log, L)
     with LOCK:
         L["proc"] = p
     save(srv)
+    what = {"fix": "the revision of", "blog": "the blog"}.get(act, "building") if not finish else "finishing"
+    srv.log_history(f"Extra lane: Claude started {what} {name} at the same time as the queue (RAM {ram_percent() or 0:.0f}%)")
     return name
-    srv.log_history(f"Second lane: Claude started building {name} at the same time as the queue (RAM {ram_percent():.0f}%)")
 
 
 def finish_in_lane(srv, sid):
