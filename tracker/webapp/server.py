@@ -68,7 +68,21 @@ def work_log():
 
 
 def version():
-    return max((p.stat().st_mtime for p in (STATE, HIST, LOG, AUTO) if p.exists()), default=0)
+    # assigned.json too (user, 2026-12-24: "why the go live is not updating?"): a monday refresh that changes only the
+    # Assigned / Go live lists did not bump the version, so an open tracker page kept showing the old Go live list
+    return max((p.stat().st_mtime for p in (STATE, HIST, LOG, AUTO, APP / "assigned.json", APP / "design_hold.json") if p.exists()), default=0)
+
+
+def _inside(p, root):
+    """p is root or below it (2026-12-28 bug scan: a plain startswith let D:\\WORK FOLDER\\MLP also allow
+    D:\\WORK FOLDER\\MLP Automation\\...). Case-insensitive on Windows, exact on Mac."""
+    try:
+        r = Path(root).resolve()
+    except OSError:
+        return False
+    if plat.IS_WIN:
+        p, r = Path(str(p).lower()), Path(str(r).lower())
+    return p == r or r in p.parents
 
 
 def allowed(p):
@@ -76,7 +90,7 @@ def allowed(p):
         rp = Path(p).resolve()
     except OSError:
         return False
-    return any(str(rp).lower().startswith(str(r).lower()) for r in roots()) and rp.suffix.lower() in FILE_EXT and rp.is_file()
+    return any(_inside(rp, r) for r in roots()) and rp.suffix.lower() in FILE_EXT and rp.is_file()
 
 
 def item_detail(sid):
@@ -112,44 +126,42 @@ def item_detail(sid):
 
 def edit_state(sid, field, value):
     """User edits -> tracker_state.json under the engine's lock (the engine reads them back on every run)."""
-    if field not in ("notes", "next", "posted"):   # "status" removed (user, 2026-11-16): monday is the only place to change it
+    if field not in ("notes", "next", "posted", "repost"):   # repost (2026-12-22): back in Ready to post; "status" removed (user, 2026-11-16): monday is the only place to change it
         return {"error": "field not editable"}
-    for _ in range(60):
-        if not LOCK.exists() or time.time() - LOCK.stat().st_mtime > 300:
-            break
-        time.sleep(1)
-    else:
-        return {"error": "the automation is updating the tracker - try again in a moment"}
-    LOCK.write_text(f"webapp {os.getpid()} {datetime.now():%Y-%m-%d %H:%M:%S}")
     try:
-        st = read_json(STATE, {})
-        for it in st.get("items", []):
-            if str(it["subitem_id"]) == str(sid):
-                if field == "next":
-                    value = int(value) if str(value).strip().isdigit() else (None if not str(value).strip() else value)
-                if field == "posted":                 # True = posted now (user, 2026-11-13: "Mark pages as posted")
-                    value = datetime.now().strftime("%Y-%m-%d %H:%M") if value else None
-                it[field] = value if value != "" else None
-                break
-        else:
-            return {"error": "not found"}
-        tmp = str(STATE) + ".tmp"
-        json.dump(st, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-        os.replace(tmp, STATE)
-        histstore.add([[datetime.now().strftime("%Y-%m-%d %H:%M:%S"), it["dealer"], it["mlp"],
-                        ("You marked it as posted (uploaded + pasted in the CMS)" if field == "posted" and value else
-                         "You undid 'posted'" if field == "posted" else
-                         f"You changed {'Notes' if field == 'notes' else 'Next Up' if field == 'next' else 'monday Status'} in the web app" +
-                         (f": {value}" if field != "notes" else "")), it.get("claude")]])
-        if field == "posted":                     # recompute "Your next step" right away (engine reads 'posted' back)
-            threading.Thread(target=lambda: subprocess.run([sys.executable, "-I", str(HERE / "build_mlp_tracker.py")], cwd=str(HERE),
-                             capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)), daemon=True).start()
-        return {"ok": True}
-    finally:
-        try:
-            LOCK.unlink()
-        except OSError:
-            pass
+        with histstore.tracker_lock(LOCK, "webapp", wait=60):   # one step, so an engine run can't slip in (2026-12-28)
+            return _edit_state(sid, field, value)
+    except histstore.Busy:
+        return {"error": "the automation is updating the tracker - try again in a moment"}
+
+
+def _edit_state(sid, field, value):
+    st = read_json(STATE, {})
+    for it in st.get("items", []):
+        if str(it["subitem_id"]) == str(sid):
+            if field == "next":
+                value = int(value) if str(value).strip().isdigit() else (None if not str(value).strip() else value)
+            if field in ("posted", "repost"):     # True = now (user, 2026-11-13: "Mark pages as posted")
+                value = datetime.now().strftime("%Y-%m-%d %H:%M") if value else None
+            it[field] = value if value != "" else None
+            break
+    else:
+        return {"error": "not found"}
+    tmp = str(STATE) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(st, fh, ensure_ascii=False, indent=1)
+    histstore._retry(lambda: os.replace(tmp, STATE))   # Windows refuses while the page is reading it
+    histstore.add([[datetime.now().strftime("%Y-%m-%d %H:%M:%S"), it["dealer"], it["mlp"],
+                    ("You marked it as posted (uploaded + pasted in the CMS)" if field == "posted" and value else
+                     "You undid 'posted'" if field == "posted" else
+                     "You asked to re-upload it - back in Ready to post" if field == "repost" and value else
+                     "You cancelled the re-upload" if field == "repost" else
+                     f"You changed {'Notes' if field == 'notes' else 'Next Up' if field == 'next' else 'monday Status'} in the web app" +
+                     (f": {value}" if field != "notes" else "")), it.get("claude")]])
+    if field in ("posted", "repost"):         # recompute "Your next step" right away (engine reads 'posted' back)
+        threading.Thread(target=lambda: subprocess.run([sys.executable, "-I", str(HERE / "build_mlp_tracker.py")], cwd=str(HERE),
+                         capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)), daemon=True).start()
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- Phase 2: run Claude Code from the page (2026-11-13)
@@ -160,6 +172,11 @@ CLAUDE = plat.claude_exe()   # found on this PC / Mac (was a fixed Windows path)
 JOBS = APP / "jobs"
 JOB = {"proc": None, "action": None, "started": None, "log": None, "ended": None, "code": None}
 JLOCK = threading.Lock()
+# one run starts at a time (2026-12-28 bug scan): a double-click on Start / Start now / Fix it now, or two tabs, passed
+# the "already running" check twice while the prompt was being built and launched two Claude runs. Held from the check
+# through Popen; an RLock so start -> chain_next -> run_action(chain=True) in the same thread does not lock itself out.
+# Order: JLOCK is only ever taken INSIDE RUN_LOCK, never the reverse.
+RUN_LOCK = threading.RLock()
 BASE_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "mcp__claude_ai_monday_com__all_api_read"]
 PROMPTS = {
     "refresh": (
@@ -216,9 +233,12 @@ def settings_view():
 
 
 def check_token():
-    r = subprocess.run([sys.executable, "-I", str(HERE / "refresh_monday.py"), "--check"], cwd=str(HERE),
-                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    try:
+        r = subprocess.run([sys.executable, "-I", str(HERE / "refresh_monday.py"), "--check"], cwd=str(HERE),
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:   # 2026-12-28: was uncaught - the request died and save_token kept the unchecked token
+        return False, "monday did not answer within 60 seconds - try again in a minute"
     out = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()
     return r.returncode == 0, (out[-1] if out else "no answer")
 
@@ -234,6 +254,8 @@ def save_token(t):
             settings.TOKEN_FILE.write_text(old + chr(10), encoding="utf-8")
         else:
             settings.TOKEN_FILE.unlink(missing_ok=True)
+        if msg.startswith("monday did not answer"):   # timeout (2026-12-28): the old token is back, say why plainly
+            return {"error": "the token could not be checked - nothing changed. " + msg}
         return {"error": "monday refused that token - nothing changed. " + msg}
     log_history("monday token updated on the Settings tab")
     return {"ok": True, "msg": msg}
@@ -680,6 +702,9 @@ def queue_units():
                 continue
             g = batch.group(pid)
             todo = [x for x in g if batch.pending(x)]
+            if batch.sample_in_progress(pid, g):   # 2026-12-28: the sample is being built - the rest wait to be COPIED from it
+                seen.add(pid)                       # (was: page 2 offered as a plain build, an extra lane built it from scratch)
+                continue
             if any(x.get("claude") == "Claude is done" for x in g):   # sample already built -> copy the rest from it
                 seen.add(pid)
                 units.append(("batch-copy", pid, f"{i['dealer']} - {len(todo)} city page(s) from the sample"))
@@ -773,6 +798,17 @@ def rulebook_trial(prompt, sid, name):
 
 def chain_next():
     """Start the next run of the queue. Returns the run_action answer, or None when the queue is done."""
+    if not RUN_LOCK.acquire(blocking=False):   # another run is being started right now: try again next tick (2026-12-28)
+        return None
+    try:
+        if job_state()["proc_running"]:      # a run started while we waited (2026-12-28): do not skip the whole queue
+            return None
+        return _chain_next()
+    finally:
+        RUN_LOCK.release()
+
+
+def _chain_next():
     while CHAIN["on"]:
         if not automation_running():
             chain_end("stopped")
@@ -813,14 +849,8 @@ def chain_loop():
                 chain_end(f"stopped - {why}")
                 continue
             if has_token() and not CHAIN.get("cms"):   # blog queue: no MLP monday check between blogs
-                while features.AUTO["busy"] or features.auto_running():
-                    time.sleep(5)
-                features.AUTO["busy"] = True
-                try:
-                    ok, line = features.run_refresh("Start queue: checking monday before the next page")
-                    features.note_refresh(ok, line)
-                finally:
-                    features.AUTO["busy"] = False
+                ok, line = features.run_refresh("Start queue: checking monday before the next page")   # waits for the watcher's
+                features.note_refresh(ok, line)
             if CHAIN["on"] and not job_state()["proc_running"]:
                 chain_next()
         except Exception as e:   # never let the loop die
@@ -831,6 +861,17 @@ def chain_loop():
 
 
 def run_action(action, sid=None, chain=False):
+    if action != "stop":   # Stop always works; everything else starts one run at a time (2026-12-28, RUN_LOCK)
+        if not RUN_LOCK.acquire(blocking=False):
+            return {"error": "a run is starting - wait a moment"}
+        try:
+            return _run_action(action, sid, chain)
+        finally:
+            RUN_LOCK.release()
+    return _run_action(action, sid, chain)
+
+
+def _run_action(action, sid=None, chain=False):
     if action == "stop":
         with JLOCK:
             p = JOB["proc"]
@@ -937,7 +978,7 @@ def run_action(action, sid=None, chain=False):
         name, prompt = seoaudits.claude_prompt(sid)
         if not prompt:
             return {"error": name}
-    if action == "refresh" and features.auto_running():
+    if action == "refresh" and (features.auto_running() or features.REFRESH.locked()):
         return {"error": "the auto-update is refreshing right now - it will be done in a few seconds"}
     lean_on = False
     if action in ("fix", "fixgroup", "build", "finish", "batch", "batch-copy"):   # leaner runs, same quality (2026-12-02, lean.py)
@@ -1056,7 +1097,7 @@ def claude_open(sid=None, dealer=None):
     folder = features.page_folder(it)
     if not folder:
         return {"error": f"{title} has no folder yet - it gets one when the page is built"}
-    subprocess.Popen([features.vscode(), str(folder)], creationflags=0x08000000,
+    subprocess.Popen([features.vscode(), str(folder)], creationflags=plat.NOWIN,   # 0 on Mac: 0x08000000 = ValueError (2026-12-28)
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     log_history(f"Opened in VS Code: {title}")
     return {"ok": True, "msg": f"Opening {folder.name} in VS Code"}
@@ -1200,8 +1241,11 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/backups":
             return self.send(200, {"backups": features.list_backups(), "folder": str(features.BACKUPS)})
         if u.path == "/api/monday-usage":
-            r = subprocess.run([sys.executable, "-I", str(HERE / "refresh_monday.py"), "--usage"], cwd=str(HERE), capture_output=True,
-                               text=True, encoding="utf-8", errors="replace", timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            try:   # 2026-12-28: a slow monday (over 60 s) killed the request instead of saying so
+                r = subprocess.run([sys.executable, "-I", str(HERE / "refresh_monday.py"), "--usage"], cwd=str(HERE), capture_output=True,
+                                   text=True, encoding="utf-8", errors="replace", timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except subprocess.TimeoutExpired:
+                return self.send(200, {"error": "monday did not answer within 60 seconds - try again in a minute"})
             try:
                 return self.send(200, json.loads(r.stdout.strip().splitlines()[-1]))
             except (ValueError, IndexError):
@@ -1227,7 +1271,7 @@ class H(BaseHTTPRequestHandler):
                                    "qa": features.qa_summary(read_json(STATE, {}).get("items") or []),
                                    "packs": features.pack_summary(read_json(STATE, {}).get("items") or []),
                                    "update": features.update_info(), "claude_usage": features.claude_usage(), "claude_account": plat.claude_account_info(),
-                                   "batches": batch.state(), "unplaced": read_json(APP / "unplaced.json", {}),
+                                   "batches": batch.state(), "unplaced": read_json(APP / "unplaced.json", {}), "design_hold": read_json(APP / "design_hold.json", {}),
                                    "figma_key": features.figma_key_status()})
         if u.path == "/api/item":
             return self.send(200, item_detail(q.get("sid", [""])[0]))
@@ -1342,8 +1386,9 @@ class H(BaseHTTPRequestHandler):
                 if it.get("id") in ids:
                     it["posted"] = datetime.now().strftime("%Y-%m-%d %H:%M") if done else ""
             tmp = Path(str(p) + ".tmp")
-            json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-            os.replace(tmp, p)
+            with open(tmp, "w", encoding="utf-8") as f:   # 2026-12-28: close before the replace, and retry it - Windows
+                json.dump(d, f, ensure_ascii=False, indent=1)   # refuses (PermissionError) while the page is reading it
+            histstore._retry(lambda: os.replace(tmp, p))
             return self.send(200, {"ok": True})
         if u.path == "/api/since-ack":
             return self.send(200, features.since_ack())

@@ -956,7 +956,7 @@ const ICON={teamrev:SV('<circle cx="5.5" cy="5.5" r="2.3"/><circle cx="11" cy="6
  seoaudit:SV('<rect x="2.5" y="2" width="11" height="12.5" rx="1.5"/><path d="M5 5.5h6M5 8.5h3M5 11.5h2.5"/><circle cx="10.6" cy="10.6" r="1.8"/><path d="M11.9 11.9l1.6 1.6"/>'),
  dash:SV('<rect x="2" y="2" width="5" height="6" rx="1.2"/><rect x="9" y="2" width="5" height="3.5" rx="1.2"/><rect x="2" y="10" width="5" height="4" rx="1.2"/><rect x="9" y="7.5" width="5" height="6.5" rx="1.2"/>'),
  note:SV('<path d="M3 2.5h7l3 3v8H3z"/><path d="M5.5 7h5M5.5 9.5h5"/>')};
-const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const file=p=>"/file?p="+encodeURIComponent(p);
 const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");   // local date, not UTC
 function toast(t,ms){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",ms||2200)}
@@ -968,7 +968,10 @@ const waitingOnYou=i=>i.next_step&&!i.next_step.startsWith("Nothing");
 const needsYou=i=>waitingOnYou(i)&&!doneNotPosted(i)&&!/^Say 'start'/.test(i.next_step);
 const overdueUs=i=>i.days_left!=null&&i.days_left<0&&!WAITING.includes(i.status);
 const isPosted=i=>!!i.posted&&String(i.posted).slice(0,16)>=String(i.finished||"").slice(0,16);   // a later revision un-posts it
-const doneNotPosted=i=>i.claude==="Claude is done"&&NOT_POSTED.includes(i.status)&&!isPosted(i);
+// Re-upload (user, 2026-12-22: "show the pages in the tracker again I will re upload them" - DDC one-H1 fix on pages already
+// in Waiting for Review): i.repost = when you asked; the page is in Ready to post until you mark it posted after that time
+const isRepost=i=>!!i.repost&&!(i.posted&&String(i.posted).slice(0,16)>=String(i.repost).slice(0,16));
+const doneNotPosted=i=>i.claude==="Claude is done"&&((NOT_POSTED.includes(i.status)&&!isPosted(i))||isRepost(i));
 // "Whose turn" (user, 2026-11-23: "the tracker is somehow confusing" - approved all 5 suggestions): one label per page
 // instead of monday status + Claude status + stage. monday and Claude statuses stay in the hover text.
 const claudeTurn=i=>turnOf(i)==="claude";   // one turn per page: a page with no monday status is On hold, not Claude's
@@ -1023,12 +1026,15 @@ function mobileChip(i){const r=mobileRev(i);if(!r)return "";
   :`<span class="chip mob-post" title="Claude fixed the Final Mobile Check revision - post the update on the Final Mobile Check subitem too:\n${esc(tip)}">${PHONE}Post on Final Mobile Check too</span>`}
 async function markPosted(sid,on){
  if(on){toast("Running the QA check on this page first (about 30-60 seconds)…");
-  const c=await (await fetch("/api/precheck",{method:"POST",body:JSON.stringify({sid})})).json();
+  let c;try{c=await (await fetch("/api/precheck",{method:"POST",body:JSON.stringify({sid})})).json()}catch(e){c={error:"the request failed ("+e.message+")"}}
   if(c.error){if(!confirm("The QA check could not run: "+c.error+"\n\nMark as posted anyway?"))return}
   else if(c.skipped){if(!confirm("QA check skipped: "+c.skipped+".\n\nMark this page as posted?"))return}
+  else if(!c.checked){if(!confirm("The QA check ran 0 checks, so this page is NOT checked.\n\nMark as posted anyway?"))return}
   else if(c.fixes.length){if(!confirm(`QA check found ${c.fixes.length} problem${c.fixes.length>1?"s":""} (of ${c.checked} checks):\n\n- `+c.fixes.slice(0,8).map(f=>f.slice(0,150)).join("\n- ")+(c.fixes.length>8?"\n- ...":"")+"\n\nQA usually sends these back. Mark as posted anyway?"))return}
   else if(!confirm(`QA check passed (${c.checked} checks, no problems).\n\nMark this page as posted? Use this after you uploaded the images and pasted the page in the CMS.`))return}
- const r=await fetch("/api/edit",{method:"POST",body:JSON.stringify({sid,field:"posted",value:on})});const j=await r.json();if(j.ok&&on)remind([sid]);else toast(j.ok?"Posted mark removed":j.error);setTimeout(load,1500);return !!j.ok}
+ let j;try{j=await (await fetch("/api/edit",{method:"POST",body:JSON.stringify({sid,field:"posted",value:on})})).json()}catch(e){j={error:"Marking failed - the request did not go through ("+e.message+")"}}if(j.ok&&on)remind([sid]);else toast(j.ok?"Posted mark removed":j.error);setTimeout(load,1500);return !!j.ok}
+async function markRepost(sid,on){const r=await fetch("/api/edit",{method:"POST",body:JSON.stringify({sid,field:"repost",value:on})});const j=await r.json();
+ toast(j.ok?(on?"Back in Ready to post - paste it again, then Mark as posted":"Re-upload cancelled"):j.error);setTimeout(load,1200)}
 function remind(sids){const n=sids.length;
  toast(`Marked ${n>1?n+" pages":"as"} posted ✓ — now set ${n>1?"them":"it"} to Waiting for Review on monday`,7000)}
 async function vsc(dealer,type){const j=await (await fetch("/api/vscode",{method:"POST",body:JSON.stringify({dealer,type})})).json();toast(j.ok?j.msg:j.error)}
@@ -1044,9 +1050,9 @@ function lkBadge(r){return r.status==="ok"?`<span class="lkb ok" title="Checked 
 // the monday link first, else the same name match the Blogs / SEO audits tabs use; "No login" when monday's logins don't have the dealer
 function credFor(dealer,item){return item||((D&&D.state&&D.state.dealer_links||{})[dealer]||{}).item||credItemFor(dealer)}
 function loginLink(dealer,cls="dbtn",item){const it=credFor(dealer,item);
- if(it)return `<a class="${cls}" href="#" onclick="event.preventDefault();event.stopPropagation();credOpen('${esc(it)}')" title="CMS username and password for ${esc(dealer)} from the encrypted backup on this PC - works when monday is down">Login</a>`;
+ if(it)return `<a class="${cls}" href="#" onclick="event.preventDefault();event.stopPropagation();credOpen(${esc(JSON.stringify(it))})" title="CMS username and password for ${esc(dealer)} from the encrypted backup on this PC - works when monday is down">Login</a>`;
  return CREDIX&&CREDIX.length?`<span class="${cls}" style="opacity:.45;cursor:help" onclick="event.stopPropagation()" title="No CMS login for ${esc(dealer)} in monday's Dealer Login and Setup - add it there and it shows after the next sync">No login</span>`:""}
-const dlinks=(dealer,cls="dbtn")=>{const l=((D&&D.state&&D.state.dealer_links)||{})[dealer]||{};const ck=l.cms?lk(l.cms):null;const b=(l.cms?`<a class="${cls}${ck.status==="broken"?" lkbad":""}" href="${esc(ck.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open the dealer's CMS (backend) - ${ck.status==="ok"?"checked: it opens":ck.status==="broken"?"BROKEN ("+esc(ck.detail)+") - check the link on monday":ck.status==="blocked"?"the site blocks automated checks, not verified":"not checked yet"}${ck.note?" - "+esc(ck.note):""}">CMS${ck.status==="broken"?" ⚠":""}</a>`:"")+(l.cred?`<a class="${cls}" href="${esc(l.cred)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open this dealer on monday Dealer Login and Setup - the username and password are there">Credentials</a>`:"")+loginLink(dealer,cls,l.item);return b?`<span class="dbtns">${b}</span>`:""};
+const dlinks=(dealer,cls="dbtn")=>{const l=((D&&D.state&&D.state.dealer_links)||{})[dealer]||{};const ck=l.cms?lk(l.cms):null;const b=(l.cms?`<a class="${cls}${ck.status==="broken"?" lkbad":""}" href="${esc(ck.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open the dealer's CMS (backend) - ${ck.status==="ok"?"checked: it opens":ck.status==="broken"?"BROKEN ("+esc(ck.detail)+") - check the link on monday":ck.status==="blocked"?"the site blocks automated checks, not verified":"not checked yet"}${ck.note?" - "+esc(ck.note):""}">CMS${ck.status==="broken"?" ⚠":""}</a>`:"")+loginLink(dealer,cls,l.item);return b?`<span class="dbtns">${b}</span>`:""};
 const ccBtn=t=>`<button class="ccb" title="Open this page's folder in VS Code" onclick="event.stopPropagation();openClaude(${esc(JSON.stringify(t))})">${ICON.claude}</button>`;   // 2026-11-19; page folder only since 2026-11-24
 const vsBtn=(d,t)=>`<button class="vs" title="Open this dealer's folder in VS Code" onclick="event.stopPropagation();vsc(${esc(JSON.stringify(d))},'${t||"MLP"}')">VS Code</button>`;
 // "Not started" tab (user, 2026-11-20: "add a new tab for the things that are not yet being worked by claude, I want to see
@@ -1121,17 +1127,19 @@ window.fetch=function(u,o){const url=String((u&&u.url)||u);if(/\/api\/version/.t
 function bootDone(){const b=document.getElementById("boot");if(b&&!b.classList.contains("gone")){b.classList.add("gone");setTimeout(()=>b.remove(),300)}}
 function bootFail(){const t=document.getElementById("boottxt"),s=document.querySelector("#boot .bootspin");if(s)s.style.display="none";
  if(t)t.innerHTML='Can\'t reach the tracker.<br>Make sure the <b>MLP Tracker server</b> is running (start_tracker.cmd), then <a href="#" onclick="location.reload();return false">try again</a>.<br><span style="font-size:12px">This page reconnects by itself when the server is back.</span>'}
-async function load(){const r=await fetch("/api/state");D=await r.json();V=D.v;splitTeam();updNotice();usageChip();if(!BLOGS)loadBlogs().then(()=>{if(BLOGS)render()});if(!LCK||Date.now()-LCK_AT>10*60e3)lckLoad().then(()=>{if(LCK)render()});loadAsg().then(()=>{if(ASG)render()});loadSeo().then(()=>{if(SEO)render()});loadTrev().then(()=>{if(TREV)render()});render();bootDone();if(openSid)openItem(openSid,true);loadSince();if(!CREDIX)credIndex().then(()=>render())}
+let LOADP=null,LOADQ=false,POLLP=false;   // one /api/state load at a time; a load asked for meanwhile runs once after it (2026-12-28)
+async function load(){if(LOADP){LOADQ=true;return LOADP}LOADP=load1();try{return await LOADP}finally{LOADP=null;if(LOADQ){LOADQ=false;setTimeout(()=>load().catch(()=>{}),0)}}}
+async function load1(){const r=await fetch("/api/state");D=await r.json();V=D.v;splitTeam();updNotice();usageChip();if(!BLOGS)loadBlogs().then(()=>{if(BLOGS)render()});if(!LCK||Date.now()-LCK_AT>10*60e3)lckLoad().then(()=>{if(LCK)render()});loadAsg().then(()=>{if(ASG)render()});loadSeo().then(()=>{if(SEO)render()});loadTrev().then(()=>{if(TREV)render()});render();bootDone();if(openSid)openItem(openSid,true);loadSince();if(!CREDIX)credIndex().then(()=>render())}
 let JOBST=null;
 // user 2026-11-18: when Claude finishes building a blog, the Blogs tab shows it (VS Code, Preview, Copy HTML) without a refresh
 let BLOGRUN="";
 async function blogJobDone(){await loadBlogs();if(BLOGS&&tab==="blogs")render();toast("Blog built - it is on the Blogs tab",3000)}
-async function poll(){try{const r=await fetch("/api/version");const j=await r.json();
+async function poll(){if(POLLP)return;POLLP=true;try{const r=await fetch("/api/version");const j=await r.json();
 // a blog run (Build it, or one blog of a Blogs CMS Start) ended -> reload the Blogs tab; a new one started -> redraw it (2026-11-26)
 const bk=j.job&&j.job.unit==="blog"&&j.job.proc_running?(j.job.page||"blog"):"";if(bk!==BLOGRUN){const was=BLOGRUN;BLOGRUN=bk;if(was)setTimeout(blogJobDone,0);else if(tab==="blogs"&&BLOGS)setTimeout(render,0)}
 // an SEO audits Claude run (private sheet import / review) ended -> reload the SEO audits tab (2026-12-09)
 const sk=j.job&&j.job.unit==="seoaudit"&&j.job.proc_running?"1":"";if(sk!==SEOARUN){const was=SEOARUN;SEOARUN=sk;if(was)setTimeout(async()=>{await loadSeoa();if(tab==="seoaudit")renderView();if(SEOC)seocLoad();toast("SEO audit: Claude is done - see the SEO audits tab",5000)},0)}
-showJob(j.job);showWatch(j.watch);showSess(j.session);showQaAll(j.qa_all);showAutoQa(j.auto_qa);if(j.v!==V)load()}catch(e){}}
+showJob(j.job);showWatch(j.watch);showSess(j.session);showQaAll(j.qa_all);showAutoQa(j.auto_qa);if(j.v!==V&&!LOADP)load()}catch(e){}finally{POLLP=false}}
 const fmtTok=n=>n>=1e6?(n/1e6).toFixed(1)+"M":n>=1e3?Math.round(n/1e3)+"k":String(n||0);
 const mins=a=>{if(!a)return"";const m=Math.round((Date.now()-new Date(a.replace(" ","T")))/60000);return m<60?m+" min":Math.floor(m/60)+"h "+(m%60)+"m"};
 function jobText(j){if(!j.running)return null;if(!j.claude)return "Refreshing from monday";
@@ -1150,11 +1158,16 @@ function showFail(w){const e=$("#failbar");if(!e)return;const f=w&&w.fail;if(!f)
 function showWatch(w){showHealth(w);showFail(w);const e=$("#watch");if(!w){e.textContent="";return}
  e.textContent=!w.enabled?"Auto-update off":w.busy?"Checking monday…":!w.in_window?"Auto-update waits for your shift":`Auto-update on · last check ${String(w.last_check||"").slice(11,16)||"-"}${w.error?" (error)":""}`;
  e.title=(w.error?"Last error: "+w.error+"\n":"")+(w.last_change?"Last change found: "+w.last_change+" - "+(w.last_result||""):"No change found yet")}
+// 2026-12-23: pages held back while their Page Design is still being revised (refresh_monday.design_hold) - one quiet fold.
+function holdNote(){const h=(D&&D.design_hold&&D.design_hold.items)||[];if(!h.length)return"";
+ return `<details class="unpl fkey" style="background:transparent"><summary>⏳ ${h.length} page${h.length>1?"s":""} waiting for the design to finish – not on the tracker yet</summary><ul>${h.map(x=>
+  `<li><b>${esc(x.dealer)}</b> – ${esc(x.mlp)} <span class="grey">(Page Design: ${esc(x.page_design_status)} · Final MLP: ${esc(x.status||"-")})</span> <a href="https://a3-brands.monday.com/boards/${x.board_id}/pulses/${x.item_id}" target="_blank">Open on monday</a></li>`).join("")}</ul>
+  <div class="small">They show up by themselves on the first check after the Page Design moves on (Waiting for Review, Approved...).</div></details>`}
 // #1 (2026-11-20): monday tasks assigned to you that the tracker could not place - one amber line, never silent.
 function showUnplaced(){const e=$("#unplaced");if(!e)return;const u=(D&&D.unplaced&&D.unplaced.items)||[];
  let seen=[];try{seen=JSON.parse(localStorage.getItem("unplacedSeen")||"[]")}catch(x){}
- const show=u.filter(x=>!seen.includes(x.subitem_id));if(!show.length||tab!=="all"){e.innerHTML=figmaNote();return}
- e.innerHTML=figmaNote()+`<details class="unpl"><summary>${show.length} assigned task${show.length>1?"s":""} on monday the tracker couldn't place – check</summary><ul>${show.map(x=>
+ const show=u.filter(x=>!seen.includes(x.subitem_id));if(!show.length||tab!=="all"){e.innerHTML=figmaNote()+(tab==="all"?holdNote():"");return}
+ e.innerHTML=figmaNote()+holdNote()+`<details class="unpl"><summary>${show.length} assigned task${show.length>1?"s":""} on monday the tracker couldn't place – check</summary><ul>${show.map(x=>
   `<li><b>${esc(x.dealer)}</b> – ${esc(x.name)} <span class="grey">(${esc(x.parent)} · ${esc(x.status)})</span> <a href="https://a3-brands.monday.com/boards/${x.board_id}/pulses/${x.item_id}" target="_blank">Open on monday</a></li>`).join("")}</ul>
   <div class="small">These are not pages the tracker knows how to work. If one is a page, tell Claude in VS Code so the tracker learns it. <button class="sbtn alt" onclick="unplacedOk()">Got it - hide these</button></div></details>`}
 function unplacedOk(){const u=((D&&D.unplaced&&D.unplaced.items)||[]).map(x=>x.subitem_id);let seen=[];try{seen=JSON.parse(localStorage.getItem("unplacedSeen")||"[]")}catch(x){}
@@ -1369,11 +1382,11 @@ async function run(action){
  if(action==="refresh"&&!(JOBST&&JOBST.direct)&&!confirm("Refresh from monday now?\n\nNo monday token yet, so Claude Code does the refresh (uses tokens, a few minutes)."))return;
  const r=await fetch("/api/run",{method:"POST",body:JSON.stringify({action})});const j=await r.json();toast(j.ok?j.msg:j.error);poll();load()}
 function postCard(i,ns,post){const m=ns.match(/Upload (\d+) images?/),n=m?+m[1]:0,pk=(D.packs||{})[String(i.subitem_id)],sid=i.subitem_id;
- const files=pk?pk.files:[];
+ const rp=isRepost(i),files=pk?(rp?pk.files.map(f=>Object.assign({},f,{state:"paste"})):pk.files):[];   // re-upload: paste all of it again
  const fields=files.length?`paste ${files.filter(f=>["HTML","CSS","JS"].includes(f.label)).length>1?"the "+files.filter(f=>["HTML","CSS","JS"].includes(f.label)).length+" CMS fields":"the page"}`:"paste the CMS fields";
  // revision: say which CMS fields changed (user, 2026-11-25: "if you change the HTML indicate it")
  const code=files.filter(f=>["HTML","CSS","JS"].includes(f.label)),chg=files.filter(f=>f.state==="changed"||f.state==="new");
- const rfields=pk&&pk.cms?(chg.length?`paste ${chg.map(f=>f.label).join(" + ")}${files.some(f=>f.state==="same")?` <span class="grey">(${files.filter(f=>f.state==="same").map(f=>f.label).join(", ")} no change)</span>`:""}`:"no CMS change"):null;
+ const rfields=rp?`paste the updated page again <span class="grey">(re-upload)</span>`:pk&&pk.cms?(chg.length?`paste ${chg.map(f=>f.label).join(" + ")}${files.some(f=>f.state==="same")?` <span class="grey">(${files.filter(f=>f.state==="same").map(f=>f.label).join(", ")} no change)</span>`:""}`:"no CMS change"):null;
  const head=`${n?`Upload ${n} image${n>1?"s":""} · `:"No new images · "}${rfields||fields}`;
  // user, 2026-12-17 "remove buttons that is redundant": an unchanged non-code file (e.g. greyed Copy Meta tags) goes in the fold
  const main=f=>["HTML","CSS","JS"].includes(f.label)||files.length<=2&&f.state!=="same";
@@ -1381,10 +1394,10 @@ function postCard(i,ns,post){const m=ns.match(/Upload (\d+) images?/),n=m?+m[1]:
  const copies=files.filter(main).map(cpb).join("");
  const more=files.filter(f=>!main(f)).map(cpb).join("");   // no Copy note / Copy page URL (user, 2026-12-02)
  // image batches (2026-12-02): the images are in assets now - list the files of each batch of 8, tick when uploaded
- const bt=(pk&&pk.batches)||[],imgs=bt.length?`<div class="pbt"><div class="pbt-h">Images in ${esc(pk.img_dir||"assets/webp")} · ${bt.filter(b=>b.done).length}/${bt.length} batches uploaded <button class="ghost" onclick="event.stopPropagation();openF(${sid},'batch:${esc(bt[0].name)}')" title="Open the image folder">Open images folder</button></div>${bt.map((b,k)=>`<label class="pbt-r${b.done?" done":""}" onclick="event.stopPropagation()"><input type="checkbox" ${b.done?"checked":""} onchange="tickBatch(${sid},'${esc(b.name)}',this.checked)"><b>${k+1}</b><span title="${esc((b.files||[]).join("\n"))}">${esc((b.files||[]).join(", ")||b.count+" images")}</span></label>`).join("")}</div>`:"";
+ const bt=(pk&&pk.batches)||[],imgs=bt.length?`<div class="pbt"><div class="pbt-h">Images in ${esc(pk.img_dir||"assets/webp")} · ${bt.filter(b=>b.done).length}/${bt.length} batches uploaded <button class="ghost" onclick="event.stopPropagation();openF(${sid},'batch:${esc(bt[0].name)}')" title="Open the image folder">Open images folder</button></div>${bt.map((b,k)=>`<label class="pbt-r${b.done?" done":""}" onclick="event.stopPropagation()"><input type="checkbox" ${b.done?"checked":""} onchange="tickBatch(${sid},${esc(JSON.stringify(b.name))},this.checked)"><b>${k+1}</b><span title="${esc((b.files||[]).join("\n"))}">${esc((b.files||[]).join(", ")||b.count+" images")}</span></label>`).join("")}</div>`:"";
  // 2026-11-19 #3: one line + one fold (copy buttons, Preview, Upload pack, meta / note) - rows were ~200px tall
  return `<div class="pc pcc" title="${esc(ns)}"><div class="pc-top"><div class="pc-s">${goodToPost(i)?'<span class="qab ok good" style="margin:0 6px 0 0" title="QA passed on this page file with the current rules">✓ Good to post</span>':""}${head}${postOn(i)?` <span class="pc-on2">· on ${esc(postOn(i))}</span>`:""}</div>${post}</div>
- <div class="pc-mon" title="Mark as posted only marks it in the tracker. The tracker reads monday but never changes it.">↳ then set monday to <b>Waiting for Review</b> yourself</div>
+ <div class="pc-mon" title="Mark as posted only marks it in the tracker. The tracker reads monday but never changes it.">${rp?"↳ monday is already in Waiting for Review - just paste it and press <b>Mark as posted</b>":"↳ then set monday to <b>Waiting for Review</b> yourself"}</div>
  <div class="cps" onclick="event.stopPropagation()">${copies}${i.monday_url?`<a class="ghost pmon" style="text-decoration:none" href="${esc(i.monday_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open this page on monday - post the update and set Waiting for Review there">monday</a>`:""}${ppBtns(i,files.length)}<button class="ghost" onclick="event.stopPropagation();openF(${sid},'preview')" title="Open the page (preview.html) in your browser">Preview</button><button class="ghost" onclick="event.stopPropagation();openF(${sid},'topost')" title="Open the project folder: images in assets, paste files in cms-fields, note in ready-for-review.txt">Upload pack</button></div>
  ${more||imgs?`<details class="pcx" onclick="event.stopPropagation()"><summary>${[imgs?"Images":"",more?"More files":""].filter(Boolean).join(" · ")}</summary>${more?`<div class="cps">${more}</div>`:""}${imgs}</details>`:""}</div>`}
 // View code (user, 2026-12-10: "not just the copy button ... it will also show the code"): read-only - preview.html stays the source
@@ -1451,13 +1464,13 @@ function qaBadge(i){if(!doneNotPosted(i))return "";   // badges only where you s
 function goodToPost(i){const r=(D.qa||{})[String(i.subitem_id)];return !!(r&&r.fresh&&!r.n&&doneNotPosted(i))}
 function bulkBtn(g){const p=g.filter(doneNotPosted);return p.length>1?`<button class="bulk" onclick="event.stopPropagation();bulkPost(${esc(JSON.stringify(p.map(i=>i.subitem_id)))})" title="QA-check and mark every ready page of this dealer as posted">Mark all ${p.length} posted</button>`:""}
 async function bulkPost(sids){
- toast(`Checking ${sids.length} pages (saved QA results are reused; new checks take ~45 s each)…`,60000);
+ toast(`Checking ${sids.length} pages (saved QA results are reused; new checks take ~45 s each)…`,60000);try{
  const probs=[];
- for(const sid of sids){const c=await (await fetch("/api/precheck",{method:"POST",body:JSON.stringify({sid,cache:true})})).json();
-  const it=(D.state.items||[]).find(i=>i.subitem_id===sid);if(c.error)probs.push(`${it.mlp}: QA check could not run (${c.error})`);else if((c.fixes||[]).length)probs.push(`${it.mlp}: ${c.fixes.length} FIX`)}
- if(!confirm((probs.length?`QA problems:\n- ${probs.join("\n- ")}\n\n`:`QA check passed on all ${sids.length} pages.\n\n`)+`Mark all ${sids.length} as posted? Use this after you uploaded and pasted every one of them.`)){toast("Nothing marked");return}
- for(const sid of sids)await fetch("/api/edit",{method:"POST",body:JSON.stringify({sid,field:"posted",value:true})});
- remind(sids);setTimeout(load,1500)}
+ for(const sid of sids){let c;try{c=await (await fetch("/api/precheck",{method:"POST",body:JSON.stringify({sid,cache:true})})).json()}catch(e){c={error:"request failed: "+e.message}}
+  const it=(D.state.items||[]).find(i=>i.subitem_id===sid);if(c.error)probs.push(`${it.mlp}: QA check could not run (${c.error})`);else if(c.skipped)probs.push(`${it.mlp}: QA check skipped (${c.skipped})`);else if(!c.checked)probs.push(`${it.mlp}: QA check ran 0 checks`);else if((c.fixes||[]).length)probs.push(`${it.mlp}: ${c.fixes.length} FIX`)}
+ if(!confirm((probs.length?`QA problems:\n- ${probs.join("\n- ")}\n\n`:`QA check passed on all ${sids.length} pages.\n\n`)+`Mark all ${sids.length} as posted? Use this after you uploaded and pasted every one of them.`)){toast("Nothing marked");return}}catch(e){toast("QA check failed: "+e.message,6000);return}
+ const ok=[],bad=[];for(const sid of sids){try{const j=await (await fetch("/api/edit",{method:"POST",body:JSON.stringify({sid,field:"posted",value:true})})).json();(j.ok?ok:bad).push(sid)}catch(e){bad.push(sid)}}
+ if(ok.length)remind(ok);if(bad.length)toast(`${ok.length?ok.length+" marked posted, but ":""}${bad.length} of ${sids.length} pages could not be marked as posted (the request failed) - try them again`,9000);setTimeout(load,1500)}
 async function qaAll(){const sids=(D.state.items||[]).filter(doneNotPosted).map(i=>i.subitem_id);
  const j=await (await fetch("/api/qa-all",{method:"POST",body:JSON.stringify({sids})})).json();toast(j.ok?j.msg:j.error,4000)}
 let QAST=null,AQ=null;
@@ -1631,6 +1644,7 @@ function revWarn(i){return cmsStep(i)+(i.rev_warn?`<div class="small" style="mar
 function readyTag(i){if(!doneNotPosted(i))return "";const n=revNo(i);
  const age=i.finished?Math.floor((Date.now()-new Date(String(i.finished).slice(0,16).replace(" ","T")))/864e5):0;   // 2026-12-02
  const wait=age>=1?`<span class="type rtag" style="background:#FEE4E2;color:#B42318" title="Claude finished it ${age} day${age>1?"s":""} ago - QA cannot review it until it is posted">waiting ${age} day${age>1?"s":""}</span>`:"";
+ if(isRepost(i))return `<span class="type rtag rev" title="Already posted once - paste the updated code again (you asked for a re-upload)">RE-UPLOAD</span>`;
  return wait+(n?`<span class="type rtag rev" title="QA revision - Claude fixed it">REVISION #${n}</span>`:`<span class="type rtag new" title="New page - first time to post">NEW</span>`)}
 function stageOf(i){if(doneNotPosted(i))return revNo(i)?"postrev":"post";if(["Revision needed","Claude working on it"].includes(i.claude))return"claude";
  if(i.status==="Waiting for Review")return"qa";if(needsYou(i))return"you";
@@ -1652,7 +1666,8 @@ function notesCell(i){const lines=(i.cnotes||"").split("\n").filter(x=>x.trim())
 function rowFull(i){
   const post=doneNotPosted(i)?`<button class="mini" onclick="event.stopPropagation();markPosted(${i.subitem_id},true)">Mark as posted</button>`:"";
   const ns=String(i.next_step||"");
-  const step=/^Say 'start'/.test(ns)?"":waitingOnYou(i)?((ns.startsWith("Post from the project folder")||ns.startsWith("Open the to-post folder"))?postCard(i,ns,post):`<div class="todo${/revision|fix|overdue|late/i.test(ns)?" urgent":""}" title="${esc(ns)}">${esc(ns)}</div>${post?`<div class="todo-act">${post}</div>`:""}`)
+  // re-upload (2026-12-22: "put the copy html I will just copy it from the tracker"): the post card with the Copy buttons
+  const step=isRepost(i)?postCard(i,"Re-upload: paste the updated code into the CMS again, then Mark as posted",post):/^Say 'start'/.test(ns)?"":waitingOnYou(i)?((ns.startsWith("Post from the project folder")||ns.startsWith("Open the to-post folder"))?postCard(i,ns,post):`<div class="todo${/revision|fix|overdue|late/i.test(ns)?" urgent":""}" title="${esc(ns)}">${esc(ns)}</div>${post?`<div class="todo-act">${post}</div>`:""}`)
    :isPosted(i)&&NOT_POSTED.includes(i.status)?`<span class="posted">Posted ${esc(String(i.posted).slice(5,16))}</span>`
    :ns.startsWith("Nothing - with QA")?'<span class="tag-qa">With QA</span>':`<span class="done-step">${esc(ns)}</span>${post}`;
   return `<tr class="row" onclick="openItem(${i.subitem_id})"><td data-label="Page"><b>${esc(i.mlp)}</b>${ccBtn(i.subitem_id)}${splitTag(i)}${i.type==="City Page"?'<span class="type">CITY</span>':""}${readyTag(i)}${i.notes?`<span class="nicon" title="Your note: ${esc(i.notes)}">${ICON.note}</span>`:""}</td>
@@ -1716,11 +1731,11 @@ function activityView(){
  $("#view").innerHTML=h;loadQA();loadCosts();loadReports();loadTokens();
 }
 async function loadReports(){const e=$("#reps");if(!e)return;const j=await (await fetch("/api/shift-reports")).json();if(!$("#reps"))return;
- e.innerHTML=j.reports.length?"Saved shift reports: "+j.reports.map(r=>`<a href="#" onclick="event.preventDefault();openReport('${encodeURIComponent(r.path)}','${esc(r.name)}')">${esc(fmtDate(r.name.slice(0,10)))}</a>`).join(" · "):""}
+ e.innerHTML=j.reports.length?"Saved shift reports: "+j.reports.map(r=>`<a href="#" onclick="event.preventDefault();openReport('${encodeURIComponent(r.path).replace(/'/g,"%27")}',${esc(JSON.stringify(r.name))})">${esc(fmtDate(r.name.slice(0,10)))}</a>`).join(" · "):""}
 async function openReport(p,name){$("#mtop").innerHTML=`<b style="flex:1">${esc(name)}</b><button class="sbtn" onclick="copySummary()">Copy</button><button class="sbtn alt" onclick="$('#modal').style.display='none'">Close</button>`;
  $("#mbody").textContent="Loading…";$("#modal").style.display="flex";$("#mbody").textContent=await (await fetch("/file?p="+p)).text()}
 async function showSummary(day){$("#mtop").innerHTML=`<b style="flex:1">Shift summary${day?" - "+esc(day):""}</b><button class="sbtn" onclick="copySummary()">Copy</button><button class="sbtn alt" onclick="$('#modal').style.display='none'">Close</button>`;
- $("#mbody").textContent="Loading…";$("#modal").style.display="flex";const j=await (await fetch("/api/summary"+(day?"?date="+day:""))).json();$("#mbody").textContent=j.text||"(nothing)"}
+ $("#mbody").textContent="Loading…";$("#modal").style.display="flex";const j=await (await fetch("/api/summary"+(day?"?date="+day:""))).json();$("#mbody").textContent=j.text||(j.error?"The summary could not be made: "+j.error:"(nothing)")}
 async function copySummary(){try{await navigator.clipboard.writeText($("#mbody").textContent);toast("Summary copied")}catch(e){const r=document.createRange();r.selectNodeContents($("#mbody"));getSelection().removeAllRanges();getSelection().addRange(r);document.execCommand("copy");toast("Summary copied")}}
 async function loadQA(){const e=$("#qapat");if(!e)return;const j=await (await fetch("/api/qa-patterns")).json();if(!$("#qapat"))return;
  const mx=Math.max(1,...j.labels.map(l=>l.total));
@@ -1757,7 +1772,7 @@ function notesHtml(t){t=String(t||"").trim();if(!t)return'<div class="small">-</
  const one=s=>{const m=s.match(/^\[(\d{4}-\d{2}-\d{2})[^\]]*\]\s*/);return `<div class="ne">${m?`<span class="nd">${fmtDate(m[1])}</span>`:""}<div class="nb">${mark(m?s.slice(m[0].length):s)}</div></div>`};
  return parts.slice(0,2).map(one).join("")+(parts.length>2?`<details class="nold"><summary>Older notes (${parts.length-2})</summary>${parts.slice(2).map(one).join("")}</details>`:"")}
 async function openItem(sid,keep){
- openSid=sid;const r=await fetch("/api/item?sid="+sid);const d=await r.json();if(d.error)return;const i=d.item;
+ openSid=sid;const r=await fetch("/api/item?sid="+sid);const d=await r.json();if(openSid!==sid||d.error)return;const i=d.item;
  let h=`<div class="hd"><button class="x" onclick="closeItem()">&times;</button><h2>${esc(i.mlp)}${i.type==="City Page"?" (city page)":""}</h2><div class="small" style="color:#fff"><span class="dlink" style="border-color:#fff8" onclick="openDealer(${esc(JSON.stringify(i.dealer))})">${esc(i.dealer)}</span> · ${esc(i.platform||"")}${dlinks(i.dealer)}</div>${i.split?`<div class="small" style="color:#fff;margin-top:4px">1 monday update · page ${i.split.n} of ${i.split.of}. Also: ${splitMates(i).filter(r=>r.subitem_id!==i.subitem_id).map(r=>`<span class="dlink" style="border-color:#fff8" onclick="openItem(${r.subitem_id})">${esc(r.mlp)}</span> (${esc(splitTurn(r))})`).join(", ")}</div>`:""}
   <div class="btns">${revChips(i)&&i.status==="Needs Revision"?revChips(i):`<span class="chip" style="background:${MC[i.status]||"#999"}">${esc(i.status)}</span>${revChips(i)}`}<span class="chip c-soft" style="background:${CC[i.claude]||"#eee"}">${esc(i.claude)}</span>
 </div>${(()=>{   // 2026-11-19 #6: one main action, everything else as a row of small links
@@ -1765,12 +1780,14 @@ async function openItem(sid,keep){
    const post=i.claude==="Claude is done"&&NOT_POSTED.includes(i.status);
    const main=fix?`<button class="pbtn red" onclick="fixNow(${sid})">Fix it now</button>`
     :isPending(i)?`<button class="pbtn green" onclick="startNow(${sid})" title="Claude builds this page now, then stops">Start now</button>`
-    :post&&!isPosted(i)?`${d.to_post?`<button class="pbtn" onclick="openF(${sid},'topost')">Open upload pack</button>`:""}<button class="pbtn green" onclick="markPosted(${sid},true)">Mark as posted</button>`:"";
+    :doneNotPosted(i)?`${d.to_post?`<button class="pbtn" onclick="openF(${sid},'topost')">Open upload pack</button>`:""}<button class="pbtn green" onclick="markPosted(${sid},true)">Mark as posted</button>`:"";
    const L=[d.folder?`<button class="lk" onclick="openF(${sid},'preview')" title="Open the page (preview.html) in your browser">Preview</button>`:"",
     `<button class="lk" onclick="ppOpen(${sid},'chat')" title="Chat with Claude about this page: ask questions, or switch to Do to change it">Chat</button>`,
     d.folder?`<button class="lk" onclick="openF(${sid},'folder')">Open folder</button>`:"",
-    d.to_post&&!(post&&!isPosted(i))?`<button class="lk" onclick="openF(${sid},'topost')">Upload pack</button>`:"",
+    d.to_post&&!doneNotPosted(i)?`<button class="lk" onclick="openF(${sid},'topost')">Upload pack</button>`:"",
     post&&isPosted(i)?`<button class="lk" onclick="markPosted(${sid},false)">Undo posted</button>`:"",
+    i.claude==="Claude is done"&&!NOT_POSTED.includes(i.status)&&!isRepost(i)?`<button class="lk" onclick="markRepost(${sid},true)" title="Put this page back in Ready to post, to paste it into the CMS again">Re-upload</button>`:"",
+    isRepost(i)?`<button class="lk" onclick="markRepost(${sid},false)" title="Take it out of Ready to post again">Cancel re-upload</button>`:"",
     `<button class="lk" onclick="openClaude(${sid})" title="Open this page's folder in VS Code">Open in VS Code</button>`,
     `<button class="lk" onclick="vsc(${esc(JSON.stringify(i.dealer))},'${i.type||"MLP"}')">Dealer in VS Code</button>`,
     i.live_url?`<a class="lk" href="${esc(i.live_url)}" target="_blank">Live page</a>`:"",
@@ -1786,11 +1803,13 @@ async function openItem(sid,keep){
   <section><h3>Your notes</h3><textarea id="nt">${esc(i.notes||"")}</textarea><div class="btns"><button class="btn dark" onclick="edit(${sid},'notes',$('#nt').value)">Save notes</button></div></section>
   <section><h3>Claude's notes</h3>${notesHtml(i.cnotes)}</section>`;
  if(d.to_post)h+=`<section><h3>Upload steps</h3><pre>${esc(d.to_post)}</pre></section>`;
- for(const v of d.revisions)h+=`<section><h3>QA revision - ${esc(v.name.replace(/_(.*)$/,(m,a)=>" · "+a.replace(/-/g," ")))}${/Final-Mobile-Check$/.test(v.name)?'<span class="chip mob-open">'+PHONE+'Phone view</span>':""}</h3>${v.checklist?`<pre>${esc(v.checklist)}</pre>`:`<pre>${esc(v.revision)}</pre>`}<div class="shots" style="margin-top:8px">${v.images.map(p=>`<img src="${file(p)}" onclick="zoom('${encodeURIComponent(p)}')">`).join("")}</div></section>`;
+ for(const v of d.revisions)h+=`<section><h3>QA revision - ${esc(v.name.replace(/_(.*)$/,(m,a)=>" · "+a.replace(/-/g," ")))}${/Final-Mobile-Check$/.test(v.name)?'<span class="chip mob-open">'+PHONE+'Phone view</span>':""}</h3>${v.checklist?`<pre>${esc(v.checklist)}</pre>`:`<pre>${esc(v.revision)}</pre>`}<div class="shots" style="margin-top:8px">${v.images.map(p=>`<img src="${file(p)}" onclick="zoom('${encodeURIComponent(p).replace(/'/g,"%27")}')">`).join("")}</div></section>`;
  for(const v of d.revisions.slice(0,2))h+=qaCheckView(v,d.before_after);
- if(d.before_after.length)h+=`<section class="ba"><h3>Before / after</h3>${d.before_after.map(p=>`<img src="${file(p)}" onclick="zoom('${encodeURIComponent(p)}')">`).join("")}</section>`;
+ if(d.before_after.length)h+=`<section class="ba"><h3>Before / after</h3>${d.before_after.map(p=>`<img src="${file(p)}" onclick="zoom('${encodeURIComponent(p).replace(/'/g,"%27")}')">`).join("")}</section>`;
  h+=`</div>`;
+ const o=keep&&$("#nt"),of=o&&document.activeElement===o,ov=o&&(of||o.value!==(i.notes||""))?{v:o.value,s:o.selectionStart,e:o.selectionEnd}:null;   // keep unsaved notes on a reload redraw
  $("#drawer").innerHTML=h;$("#drawer").classList.add("open");
+ if(ov){const n=$("#nt");if(n){n.value=ov.v;if(of){n.focus();try{n.setSelectionRange(ov.s,ov.e)}catch(e){}}}}
 }
 function closeItem(){openSid=null;$("#drawer").classList.remove("open")}
 function zoom(p){$("#zoom img").src="/file?p="+p;$("#zoom").style.display="flex"}
@@ -1846,16 +1865,16 @@ function ddcOpenBlog(blog,title,cms){ppClose();DDCP={blog,name:title,res:null,ru
 function ddcOpen(sid,name){const it=((D.state||{}).items||[]).find(i=>i.subitem_id==sid)||{};
  DDCP={sid,name,res:null,running:false,ddc:/^DDC/i.test(it.platform||""),cms:it.platform||""};ddcShow();ddcPoll()}
 function ddcClose(){DDCP=null;clearTimeout(DDC_T);const el=$("#ddcp");if(el)el.remove()}
-async function ddcPoll(){if(!DDCP)return;const j=await (await fetch("/api/ddc-links",{method:"POST",body:JSON.stringify(Object.assign({op:"status"},ddcKey()))})).json();if(!DDCP)return;
+async function ddcPoll(){if(!DDCP)return;clearTimeout(DDC_T);let j;try{j=await (await fetch("/api/ddc-links",{method:"POST",body:JSON.stringify(Object.assign({op:"status"},ddcKey()))})).json()}catch(e){if(DDCP){clearTimeout(DDC_T);DDC_T=setTimeout(ddcPoll,4000)}return}if(!DDCP)return;
  const was=DDCP.running;DDCP.running=!!j.running;DDCP.what=j.what;DDCP.res=j.result||DDCP.res;DDCP.started=j.started;ddcShow();
- if(j.running)DDC_T=setTimeout(ddcPoll,2000);else if(was){load();const r=j.result||{};
+ clearTimeout(DDC_T);if(j.running)DDC_T=setTimeout(ddcPoll,2000);else if(was){load();const r=j.result||{};
   toast(!r.ok?r.error||"Done":r.kind==="check"?`${r.loading}/${r.total} image links show the right picture online`:`Image links: ${r.matched}/${r.images} images linked`,6000)}}
 async function ddcImport(){let t="";try{t=await navigator.clipboard.readText()}catch(e){toast("The browser blocked reading the clipboard - click in the box, press Ctrl+V, then Match links",7000);return}
  const n=(t.match(/https?:\/\/\S+?\.(?:webp|jpe?g|png|gif|avif)|GetLibraryImage\?fileNameOrId=[^\s&]+/gi)||[]).length;if(!n){toast("No image links in the clipboard - click Copy image links on the CMS Media Library first",7000);return}
  const el=$("#ddctext");if(el)el.value=t;toast(n+" links imported - matching...",4000);ddcGo()}
-async function ddcGo(){const t=$("#ddctext"),text=t&&t.value||"";const j=await (await fetch("/api/ddc-links",{method:"POST",body:JSON.stringify(Object.assign({text},ddcKey()))})).json();
+async function ddcGo(){const t=$("#ddctext"),text=t&&t.value||"";let j;try{j=await (await fetch("/api/ddc-links",{method:"POST",body:JSON.stringify(Object.assign({text},ddcKey()))})).json()}catch(e){toast("Match links failed - the request did not go through ("+e.message+")",6000);return}if(!DDCP)return;
  if(j.error){toast(j.error,6000);return}toast(j.msg,5000);DDCP.res=null;ddcPoll()}
-async function ddcCheck(){const j=await (await fetch("/api/ddc-links",{method:"POST",body:JSON.stringify(Object.assign({op:"check"},ddcKey()))})).json();
+async function ddcCheck(){let j;try{j=await (await fetch("/api/ddc-links",{method:"POST",body:JSON.stringify(Object.assign({op:"check"},ddcKey()))})).json()}catch(e){toast("Check links failed - the request did not go through ("+e.message+")",6000);return}if(!DDCP)return;
  if(j.error){toast(j.error,6000);return}toast(j.msg,4000);DDCP.res=null;ddcPoll()}
 function ddcCheckH(c){if(!c)return"";const b=c.broken||[];
  return `<div style="margin:10px 0 4px"><span class="slv ${b.length||c.local.length?"check":"ok"}">${c.loading}/${c.total} image links show the right picture online</span>${c.local&&c.local.length?` <span class="small">· ${c.local.length} still a local path (not uploaded yet)</span>`:""}</div>
@@ -1881,7 +1900,7 @@ function ddcShow(){let el=$("#ddcp");if(!DDCP){if(el)el.remove();return}
  el.innerHTML=h}
 // Tracker chat (user, 2026-12-10: "the conversation in the tracker like a chat bot"): Ask (read-only) / Do (changes the page)
 let CH=null,CH_T=null;
-async function chatPost(b){return (await fetch("/api/chat",{method:"POST",body:JSON.stringify(b)})).json()}
+async function chatPost(b){try{return await (await fetch("/api/chat",{method:"POST",body:JSON.stringify(b)})).json()}catch(e){return {error:"Chat request failed - is the tracker server running? ("+e.message+")",neterr:true}}}
 function chatMd(t){const blocks=String(t||"").split(/```[a-z]*\n?/);return blocks.map((b,k)=>{if(k%2)return `<pre>${esc(b.replace(/\n$/,""))}</pre>`;
  return b.split(/\n{2,}/).map(par=>{let h=esc(par).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>").replace(/(https?:\/\/[^\s<)]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');
   const L=h.split("\n");if(L.every(x=>/^\s*([-*•]|\d+\.)\s/.test(x)))return "<ul>"+L.map(x=>"<li>"+x.replace(/^\s*([-*•]|\d+\.)\s/,"")+"</li>").join("")+"</ul>";
@@ -1890,7 +1909,7 @@ async function chatOpen(sc){if(PP&&PP.cur==="chat"&&!(sc.kind==="page"&&sc.sid==
  const j=await chatPost(Object.assign({op:"list"},sc));if(!CH)return;if(j.error){toast(j.error,5000);chatClose();return}
  CH.scope=j.scope;CH.list=j.chats||[];const run=CH.list.find(c=>c.running);if(run||CH.list.length&&CH.sc.kind!=="general"){await chatLoad((run||CH.list[0]).id)}else chatShow()}
 function chatLiveH(live){return `<div class="cm ca">${live.text?chatMd(live.text):'<span class="grey">Thinking…</span>'}<div class="cmeta"><span class="slv qa">${live.mode==="do"?"Doing":"Working"}</span> ${esc(live.activity||"")} · ${live.tools.length} step${live.tools.length===1?"":"s"} <button class="cpy" onclick="chatStop()">Stop</button></div>${live.pct?`<div class="pctrow">${pctBar(live.pct)}</div>`:""}</div>`}
-async function chatLoad(id){if(!CH)return;const j=await chatPost({op:"get",id});if(!CH)return;if(j.error){toast(j.error,4000);return}
+async function chatLoad(id){if(!CH)return;const j=await chatPost({op:"get",id});if(!CH)return;if(j.neterr){if(!CH.neterr)toast(j.error,4000);CH.neterr=true;clearTimeout(CH_T);CH_T=setTimeout(()=>chatLoad(id),4000);return}CH.neterr=false;if(j.error){toast(j.error,4000);return}
  const first=!CH.data||CH.data.id!==id,same=!first&&CH.data.live&&j.live&&(CH.data.messages||[]).length===(j.messages||[]).length,lw=$("#chatlive");
  CH.id=id;CH.data=j;
  if(same&&lw){const h=chatLiveH(j.live);if(h!==lw.dataset.h){const b=$("#chatmsgs"),atEnd=b&&b.scrollHeight-b.scrollTop-b.clientHeight<60;lw.innerHTML=h;lw.dataset.h=h;if(atEnd)b.scrollTop=b.scrollHeight}}   // only the live reply changes - no flicker (2026-12-10)
@@ -1946,7 +1965,7 @@ async function credBox(q){const el=$("#credbox");if(!el)return;const j=await cre
  el.innerHTML=`<div class="row" style="margin-top:0"><span class="tok ${j.synced_at?"ok":"bad"}">${j.synced_at?`${j.logins} logins for ${ds.length} dealers - updated ${esc(j.synced_at)}`:"No backup yet"}</span>
   <button class="sbtn alt" onclick="credSync()" ${busy?"disabled":""}>${busy?"Updating…":"Update now"}</button>${res?`<span class="hint" style="margin:0">${esc(res.error||("Updated at "+res.at))}</span>`:""}</div>
   ${ds.length?`<div class="row"><input id="credq" placeholder="Find a dealer" value="${esc(q||"")}" oninput="credBox(this.value)" style="flex:1;min-width:220px" autocomplete="off"></div>
-  <div style="max-height:220px;overflow:auto;margin-top:6px">${ds.filter(d=>!ql||d.dealer.toLowerCase().includes(ql)).map(d=>`<div style="display:flex;gap:8px;align-items:center;padding:3px 0;border-top:1px dashed var(--line)"><span style="flex:1">${esc(d.dealer)} <span class="hint" style="margin:0">${esc(d.names.join(", "))}</span></span><button class="cpy" onclick="credOpen('${esc(d.item)}')">Login</button></div>`).join("")}</div>`:""}`;
+  <div style="max-height:220px;overflow:auto;margin-top:6px">${ds.filter(d=>!ql||d.dealer.toLowerCase().includes(ql)).map(d=>`<div style="display:flex;gap:8px;align-items:center;padding:3px 0;border-top:1px dashed var(--line)"><span style="flex:1">${esc(d.dealer)} <span class="hint" style="margin:0">${esc(d.names.join(", "))}</span></span><button class="cpy" onclick="credOpen(${esc(JSON.stringify(d.item))})">Login</button></div>`).join("")}</div>`:""}`;
  if(q!==undefined){const i=$("#credq");if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
  if(busy)setTimeout(()=>credBox($("#credq")?$("#credq").value:undefined),2500)}
 async function credSync(){const j=await credPost({op:"sync"});toast(j.ok?j.msg:j.error,4000);setTimeout(()=>credBox(),800)}
@@ -1966,6 +1985,22 @@ function credShow(){let el=$("#credpanel");if(!CRED){if(el)el.remove();return}
    ${l.link?(r=>`<div style="margin:4px 0"><a href="${esc(r.link)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(r.link)}</a> ${lkBadge(r)}${r.note?`<div class="small" style="color:#93370D">${esc(r.note)}</div>`:""}${r.status!=="ok"&&wpAlt(r.link)?`<div class="small grey">Does not open? Dealer Inspire sites use one of two addresses - try <a href="${esc(wpAlt(r.link))}" target="_blank" rel="noopener">${esc(wpAlt(r.link))}</a> (if it works, fix the Link on monday)</div>`:""}</div>`)(lk(l.link)):""}${row(i,"Username","username")}${row(i,"Password","password",true)}
    ${l.contacts&&l.contacts.length?`<div class="small grey">Contacts: ${esc(l.contacts.join(" · "))}</div>`:""}${l.notes?`<div class="small grey">Notes: ${esc(l.notes)}</div>`:""}</div>`).join("");
  clearTimeout(CRED_T);CRED_T=setTimeout(credClose,120000)}   // closes by itself after 2 minutes so a password is not left on screen
+// monday links in their own window (user, 2026-12-28: "make monday links open in the desktop app and also make it support the
+// browser if they dont have app monday"). The monday desktop app (1.0.47) has no link type and ignores a start URL - it
+// only reopens the last page - so a link cannot open a given page in it. Instead every monday.com link on the page opens in
+// ONE reused popup window (no tabs, exact page clicked). Works in any browser / Mac; a blocked popup or the switch off
+// (Settings, kept in this browser) = the normal new tab. Ctrl/Shift/middle click keep the browser's own behaviour.
+function monWinOn(){try{return localStorage.getItem("monday_win")!=="0"}catch(e){return true}}
+function monWinSet(on){try{localStorage.setItem("monday_win",on?"1":"0")}catch(e){}toast(on?"monday links open in their own window":"monday links open in a normal tab")}
+function isMondayUrl(h){try{const u=new URL(h,location.href);return /^https?:$/.test(u.protocol)&&/(^|\.)monday\.com$/i.test(u.hostname)&&!/^api\./i.test(u.hostname)}catch(e){return false}}
+window.addEventListener("click",e=>{
+ if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||!monWinOn())return;
+ const a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a||a.hasAttribute("download")||!isMondayUrl(a.href))return;
+ const sw=screen.availWidth||1400,sh=screen.availHeight||950,w=Math.min(1400,sw-60),h=Math.min(950,sh-60);
+ let win=null;try{win=window.open(a.href,"mlp-monday",`popup,width=${w},height=${h},left=${Math.max(0,Math.round((sw-w)/2))},top=${Math.max(0,Math.round((sh-h)/2))}`)}catch(x){}
+ if(!win)return;                      // popup blocked: the link opens in a normal tab as before
+ e.preventDefault();try{win.focus()}catch(x){}
+},true);                               // capture: runs before the links' own onclick="event.stopPropagation()"
 async function settingsView(){
  $("#view").innerHTML='<div id="settings"><div class="sbox">Loading settings…</div></div>';
  S=await (await fetch("/api/settings")).json();SDIRTY=false;const c=S.config;
@@ -1980,6 +2015,8 @@ async function settingsView(){
   <div class="hint" id="musage" style="margin:10px 0 0">monday API use: loading…</div>
   <div class="row"><input type="password" id="newtok" placeholder="Paste a new monday token (profile picture > Developers > My access tokens)" style="flex:1;min-width:260px" autocomplete="off">
    <button class="sbtn" onclick="saveToken()">Save token</button></div>
+  <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" id="monwin" ${monWinOn()?"checked":""} onchange="monWinSet(this.checked)">
+   <span>Open monday links in their own window <span class="hint" style="margin:0">(one reused window, no tabs - off = a normal browser tab; saved in this browser only)</span></span></label>
  </div>
  <div class="sbox"><h2>CMS logins backup</h2>
   <p class="hint">A copy of the logins on monday's <i>Dealer Login and Setup</i> board, so you can still log in to a dealer's CMS when monday is down. It is encrypted with your Windows login (Mac: Keychain) and kept outside the tracker folder, so it is never in a zip, team package or GitHub. Only you on this PC can open it. monday stays the source: the copy updates by itself every 12 hours.</p>
@@ -2086,7 +2123,7 @@ async function loadUsage(){const e=$("#musage");if(!e)return;const j=await (awai
  e.innerHTML=`<b>monday API use (whole A3 account, all apps and people):</b> ${today.usage??"-"} of ${j.limit?.toLocaleString()} calls on ${fmtDate(today.day)} · 7-day average ${avg}. The tracker's checks use about 1 call each, plus a full update (~10 calls) when your pages change and every 30 minutes. monday's numbers update a few times a day.`}
 async function loadBackups(){const e=$("#bk");if(!e)return;const j=await (await fetch("/api/backups")).json();if(!$("#bk"))return;
  const lab=n=>/^\d{4}-\d{2}-\d{2}$/.test(n)?"Daily - "+fmtDate(n):n.startsWith("manual-")?"Manual":n.startsWith("before-restore-")?"Before a restore":n;
- e.innerHTML=j.backups.length?`<table class="ptab"><tr><th>Backup</th><th>Saved</th><th>Files</th><th>Size</th><th></th></tr>${j.backups.map(b=>`<tr><td>${esc(lab(b.name))}</td><td>${esc(String(b.created).slice(0,16))}</td><td>${b.files}</td><td>${b.kb} KB</td><td><button class="sbtn alt" onclick="restoreBk('${esc(b.name)}')">Restore</button></td></tr>`).join("")}</table><div class="small" style="margin-top:6px">Folder: ${esc(j.folder)}</div>`:"No backups yet - the first one is made within a minute."}
+ e.innerHTML=j.backups.length?`<table class="ptab"><tr><th>Backup</th><th>Saved</th><th>Files</th><th>Size</th><th></th></tr>${j.backups.map(b=>`<tr><td>${esc(lab(b.name))}</td><td>${esc(String(b.created).slice(0,16))}</td><td>${b.files}</td><td>${b.kb} KB</td><td><button class="sbtn alt" onclick="restoreBk(${esc(JSON.stringify(b.name))})">Restore</button></td></tr>`).join("")}</table><div class="small" style="margin-top:6px">Folder: ${esc(j.folder)}</div>`:"No backups yet - the first one is made within a minute."}
 async function backupNow(){const j=await spost("/api/backup",{});toast(j.ok?j.msg:j.error);loadBackups()}
 async function restoreBk(n){if(!confirm("Restore the tracker data from this backup ("+n+")?\n\nNotes, history, settings and QA rules go back to that copy. What you have now is saved first as a 'Before a restore' backup."))return;
  const j=await spost("/api/restore",{name:n});toast(j.ok?j.msg:j.error);loadBackups();load()}
@@ -2132,7 +2169,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme)
 async function openDealer(name){openSid=null;const d=await (await fetch("/api/dealer?name="+encodeURIComponent(name))).json();
  const link=(u,t)=>u?`<a href="${esc(u)}" target="_blank">${esc(t||u)}</a>`:"-";
  let h=`<div class="hd"><button class="x" onclick="closeItem()">&times;</button><h2>${esc(d.dealer)}</h2><div class="small" style="color:#fff;opacity:.8">${esc(d.platform||"platform unknown")}</div>
-  <div class="btns">${d.cms_url?`<a class="btn" href="${esc(d.cms_url)}" target="_blank" rel="noopener" title="The dealer's CMS (backend)">Open CMS</a>`:""}${d.cred_url?`<a class="btn" href="${esc(d.cred_url)}" target="_blank" rel="noopener" title="monday Dealer Login and Setup - the username and password are there">Credentials</a>`:""}${(it=>it?`<button class="btn" onclick="credOpen('${esc(it)}')" title="Username and password from the encrypted backup on this PC - works when monday is down">Login</button>`:CREDIX&&CREDIX.length?`<button class="btn" disabled title="No CMS login for ${esc(d.dealer)} in monday's Dealer Login and Setup - add it there and it shows after the next sync">No login</button>`:"")(credFor(d.dealer,d.cred_item))}<button class="btn" onclick='chatOpen({kind:"dealer",dealer:${esc(JSON.stringify(d.dealer))}})' title="Chat with Claude about this dealer">Chat</button>${d.folder?`<button class="btn" onclick="vsc(${esc(JSON.stringify(d.dealer))},'MLP')">MLP folder in VS Code</button>`:""}${d.city_folder?`<button class="btn" onclick="vsc(${esc(JSON.stringify(d.dealer))},'City Page')">City pages in VS Code</button>`:""}</div></div><div class="bd">`;
+  <div class="btns">${d.cms_url?`<a class="btn" href="${esc(d.cms_url)}" target="_blank" rel="noopener" title="The dealer's CMS (backend)">Open CMS</a>`:""}${(it=>it?`<button class="btn" onclick="credOpen(${esc(JSON.stringify(it))})" title="Username and password from the encrypted backup on this PC - works when monday is down">Login</button>`:CREDIX&&CREDIX.length?`<button class="btn" disabled title="No CMS login for ${esc(d.dealer)} in monday's Dealer Login and Setup - add it there and it shows after the next sync">No login</button>`:"")(credFor(d.dealer,d.cred_item))}<button class="btn" onclick='chatOpen({kind:"dealer",dealer:${esc(JSON.stringify(d.dealer))}})' title="Chat with Claude about this dealer">Chat</button>${d.folder?`<button class="btn" onclick="vsc(${esc(JSON.stringify(d.dealer))},'MLP')">MLP folder in VS Code</button>`:""}${d.city_folder?`<button class="btn" onclick="vsc(${esc(JSON.stringify(d.dealer))},'City Page')">City pages in VS Code</button>`:""}</div></div><div class="bd">`;
  h+=`<section><h3>Brand</h3><div class="kv"><b>Fonts</b><div>${d.fonts.length?d.fonts.map(esc).join(", "):"-"}</div>
   <b>Colours</b><div>${d.colours.length?d.colours.map(c=>`<span class="sw"><i style="background:${esc(c)}"></i>${esc(c)}</span>`).join(""):"-"}</div>
   <b>Image URL pattern</b><div>${d.cdn?`${esc(d.cdn)}<button class="cpy" onclick="cp(${esc(JSON.stringify(d.cdn))})">Copy</button>`:"-"}</div>
@@ -2149,7 +2186,7 @@ function qaCheckView(v,ba){if(!v.checklist)return"";const pts=[];let cur=null;
   const l=line.match(/^\s+-> (.*)/);if(l&&cur)cur.lab=l[1]}
  if(!pts.length)return"";const shots=v.images||[],byOrder=shots.length===pts.length;
  const fix=n=>ba.filter(p=>new RegExp("[\\\\/]"+n+"-[^\\\\/]*$").test(p));
- const fig=(t,p)=>`<figure><figcaption>${t}</figcaption><img src="${file(p)}" onclick="zoom('${encodeURIComponent(p)}')"></figure>`;
+ const fig=(t,p)=>`<figure><figcaption>${t}</figcaption><img src="${file(p)}" onclick="zoom('${encodeURIComponent(p).replace(/'/g,"%27")}')"></figure>`;
  return `<section><h3>QA check - ${esc(v.name)}</h3><div class="small" style="margin-bottom:6px">Each QA point with ${byOrder?"QA's screenshot and ":""}the fix (before/after). Check them one by one before you post.</div>
  ${pts.map(p=>{const f=fix(p.n),lab=p.lab.replace(/^KNOWN: /,"");return `<div class="qrow"><div class="pt"><b>${p.n}.</b> ${esc(p.text)}${lab?`<span class="lab ${p.lab.startsWith("NEW")?"new":""}">${esc(lab.slice(0,70))}</span>`:""}</div>
   ${byOrder?fig("QA screenshot",shots[p.n-1]):""}
@@ -2211,7 +2248,10 @@ async function assignedView(){
 // every "Site Live" subitem assigned to you on monday (same assigned.json, no extra monday call), split into
 // Ready (your Final MLP + other steps all Approved/Done), Not your page (Final MLP is someone else's: check first), Waiting on the page,
 // and Marked Done (waiting for approval). Approved ones fold away. Live URL comes from the Approved list when known.
-const liveTask=p=>p.subitems.find(s=>s.name==="Site Live");
+// already live on monday (user, 2026-12-22: "If they are tag as live in monday remove them in go live"): the project row's
+// Site Live column is Complete -> not on this tab at all ("Approved for Site Live" = ready, not live yet: it stays)
+const liveIsLive=p=>/^(complete|done|live|site live|on sitemap|sitemap only)$/i.test(String(p.site_live||"").trim());   // same finished words as refresh_monday LIVE_DONE; "Sitemap Only" = live too (user, 2026-12-24)
+const liveTask=p=>liveIsLive(p)?undefined:p.subitems.find(s=>s.name==="Site Live");
 const liveOpen=p=>{const t=liveTask(p);return t&&!asgFin(t)};
 const liveMine=p=>p.subitems.some(s=>s.name==="Final MLP");   // the page itself is yours (else: built by someone else)
 const liveReady=p=>liveOpen(p)&&liveMine(p)&&p.subitems.every(s=>s.name==="Site Live"||asgFin(s));
@@ -2339,7 +2379,7 @@ async function blogsView(){
   .filter(d=>F==="turn"?d.b.length||d.u.length:F==="built"?d.b.length:F==="hold"?d.b.length||d.oh.length:(!ql||d.b.length||d.u.length||d.p.length||d.oh.length));
  const soon=ymd(new Date(Date.now()+14*864e5));
  const card=d=>{const turn=d.u.filter(x=>x.turn),upAll=d.u.filter(x=>!x.turn),up=ql?upAll:upAll.filter(x=>!x.date||x.date<=soon),later=ql?[]:upAll.filter(x=>x.date&&x.date>soon),MAX=4;
-  return `<div class="bcard" id="bd-${d.no}"><h3><span class="no">${d.no}.</span>${esc(d.name)}${d.monday?`<a class="mlink" href="${esc(d.monday)}" target="_blank" rel="noopener" title="Open ${esc(d.name)}'s blog board on monday">monday ↗</a>`:""}${credItemFor(d.name)?`<button class="mlink" style="cursor:pointer;background:none;font-family:inherit" onclick="credOpen('${esc(credItemFor(d.name))}')" title="CMS username and password from the encrypted backup on this PC - works when monday is down">Login</button>`:""}<span class="ct" title="Blogs on monday + built">${d.total}</span></h3>
+  return `<div class="bcard" id="bd-${d.no}"><h3><span class="no">${d.no}.</span>${esc(d.name)}${d.monday?`<a class="mlink" href="${esc(d.monday)}" target="_blank" rel="noopener" title="Open ${esc(d.name)}'s blog board on monday">monday ↗</a>`:""}${credItemFor(d.name)?`<button class="mlink" style="cursor:pointer;background:none;font-family:inherit" onclick="credOpen(${esc(JSON.stringify(credItemFor(d.name)))})" title="CMS username and password from the encrypted backup on this PC - works when monday is down">Login</button>`:""}<span class="ct" title="Blogs on monday + built">${d.total}</span></h3>
   ${turn.length?`<div class="bsec">Your turn</div>${turn.map(mrow).join("")}`:""}
   ${d.b.length?`<div class="bsec">Built</div>${d.b.map(b=>built({...b,cms:d.cms})).join("")}`:""}
   ${up.length?`<div class="bsec">Coming up</div>${up.slice(0,ql?99:MAX).map(mrow).join("")}${!ql&&up.length>MAX?`<details class="bmore"><summary>+${up.length-MAX} more in the next 2 weeks</summary>${up.slice(MAX).map(mrow).join("")}</details>`:""}`:""}
@@ -2370,7 +2410,7 @@ async function blogsView(){
 async function blogCmsStart(cms,n){if(!confirm(`Claude builds the ${n} ${cms} blog${n>1?"s":""} that are your turn, one at a time or side by side on Many (folder, images, preview.html, cms.html, blog check). Start?`))return;
  const j=await (await fetch("/api/run",{method:"POST",body:JSON.stringify({action:"blogcms",sid:cms})})).json();toast(j.ok?j.msg:j.error,6000);poll()}
 async function blogBuild(url,name,btn){if(!confirm("Claude builds this blog from its Google Doc (folder, images, preview.html, cms.html, blog check). Start? - "+name))return;btn.disabled=true;
- const j=await (await fetch("/api/run",{method:"POST",body:JSON.stringify({action:"blog",sid:url})})).json();toast(j.ok?j.msg:j.error,5000);btn.disabled=false;poll()}
+ try{const j=await (await fetch("/api/run",{method:"POST",body:JSON.stringify({action:"blog",sid:url})})).json();toast(j.ok?j.msg:j.error,5000)}catch(e){toast("Build it failed - the request did not go through ("+e.message+")",6000)}finally{btn.disabled=false}poll()}
 // SEO review tab (user, 2026-11-17: "add a tab for SEO review when there is a revision about the page").
 // Every page that got a QA revision: the QA points about SEO + an automatic check of the page's paste files
 // (features.seo_check). "Mark SEO reviewed" hides it until the next revision. City pages of one dealer fold into one card.
@@ -2474,7 +2514,37 @@ async function seoaStart(){const el=$("#seoalink"),link=(el&&el.value||"").trim(
  if(!/docs\.google\.com\/spreadsheets\/d\//.test(link)){toast("Paste the Google Sheets link of the audit first",4000);return}
  const j=await seoaPost({op:"start",link});toast(j.ok?j.msg+"...":j.error,5000);if(j.ok){el.value="";seoaWatch()}}
 async function seoaTick(folder,n,done){const j=await seoaPost({op:"tick",folder,n,undo:!done});
- if(j.error){toast(j.error,6000)}await loadSeoa();renderView()}
+ if(j.error)toast(j.error,6000);
+ else if(j.sheet==="written")toast(done?"Done ✓ - Status and Date done written in the Google Sheet":"Un-ticked - the Google Sheet is back to what it had",4000);
+ else if(j.sheet==="queued")toast("Saved here, but not in the Google Sheet yet ("+(j.msg||"no answer")+") - tried again on the next sync",8000);
+ else if(j.sheet==="skipped")toast(j.msg,6000);
+ await loadSeoa();renderView()}
+// Ticks into the Google Sheet (user, 2026-12-24): a small Apps Script web app under the user's own Google account writes
+// Status = Done and Date done. The tracker keeps only its URL + key, encrypted on this PC.
+let SEOW=null;
+async function seowOpen(){SEOW={st:await seoaPost({op:"writer_status"}),script:""};seowShow()}
+function seowClose(){SEOW=null;seowShow()}
+async function seowScript(){const j=await seoaPost({op:"writer_script"});if(j.error){toast(j.error,6000);return}SEOW.script=j.script;seowShow()}
+function seowCopy(btn){navigator.clipboard.writeText(SEOW.script).then(()=>{btn.textContent="Copied ✓";setTimeout(()=>btn.textContent="Copy the script",1500)})}
+async function seowConnect(btn){const u=($("#seowurl")||{}).value||"";btn.disabled=true;btn.textContent="Testing…";
+ let j;try{j=await seoaPost({op:"writer_connect",url:u.trim()})}catch(e){j={error:"Connect failed - the request did not go through ("+e.message+")"}}finally{btn.disabled=false;btn.textContent="Connect"}
+ if(j.error){toast(j.error,9000);return}toast("Connected ✓ - Done - next item now also writes in the Google Sheet",6000);SEOW.st=await seoaPost({op:"writer_status"});SEOW.script="";await loadSeoa();seowShow();renderView()}
+async function seowOff(){if(!confirm("Stop writing ticks into the Google Sheets? Ticks still go into the Excel copy."))return;await seoaPost({op:"writer_off"});SEOW.st=await seoaPost({op:"writer_status"});await loadSeoa();seowShow();renderView()}
+function seowShow(){let el=$("#seowpanel");if(!SEOW){if(el)el.remove();return}
+ if(!el){el=document.createElement("div");el.id="seowpanel";el.style.cssText="position:fixed;right:18px;top:70px;width:min(520px,94vw);max-height:84vh;overflow:auto;background:var(--card,#fff);color:inherit;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px #0004;padding:16px;z-index:1000";document.body.appendChild(el)}
+ const st=SEOW.st||{};
+ el.innerHTML=`<div style="display:flex;gap:8px;align-items:center"><b style="flex:1;font-size:15px">Write ticks into the Google Sheet</b><button class="ghost" onclick="seowClose()">Close</button></div>
+ ${st.on?`<p><span class="slv ok">On</span> since ${esc(st.since||"")}. <b>Done - next item</b> sets <b>Status = Done</b> and <b>Date done</b> in the audit's Google Sheet; unticking puts back what the sheet had. Works for every audit sheet your Google account can edit.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ghost" onclick="seowScript()">Set it up again</button><button class="ghost" style="color:#b42318" onclick="seowOff()">Turn off</button></div>`
+ :`<p class="small">Once, about 3 minutes. Your Google account needs <b>edit</b> access to the audit sheets.</p>`}
+ ${!st.on||SEOW.script?`<ol style="padding-left:18px;margin:10px 0">
+  <li>${SEOW.script?`<button class="sbtn" onclick="seowCopy(this)">Copy the script</button>`:`<button class="sbtn" onclick="seowScript()">Show the script</button>`} (it has a secret key made for you - don't share it)</li>
+  <li>Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com › New project ↗</a> (signed in with the Google account that edits the SEO sheets). Delete what is there, paste, and click <b>Save</b>.</li>
+  <li><b>Deploy › New deployment</b> › type <b>Web app</b>. <i>Execute as</i>: <b>Me</b>. <i>Who has access</i>: <b>Anyone</b>. Click <b>Deploy</b> and <b>Authorize access</b> (Google asks once; choose your account › Advanced › Go to the project › Allow).</li>
+  <li>Copy the <b>Web app URL</b> (ends with <code>/exec</code>) and paste it here:
+   <div style="display:flex;gap:6px;margin-top:6px"><input id="seowurl" placeholder="https://script.google.com/macros/s/…/exec" style="flex:1;padding:7px 9px;border:1px solid var(--line);border-radius:8px;font:inherit"><button class="sbtn" onclick="seowConnect(this)">Connect</button></div></li></ol>
+  ${SEOW.script?`<details><summary class="small" style="cursor:pointer">See the script</summary><pre style="white-space:pre-wrap;font-size:11.5px;max-height:240px;overflow:auto;background:var(--line);padding:8px;border-radius:8px">${esc(SEOW.script.replace(/const KEY = '[^']+'/,"const KEY = '••••••••'"))}</pre></details>`:""}
+  <p class="small grey">The tracker keeps only the web app URL and key, encrypted on this PC (like the CMS logins). No Google password. "Anyone" only means the URL can be called - nothing is written without the key.</p>`:""}`}
 async function seoaVerify(folder,n){const j=await seoaPost({op:"verify",folder,items:n?[n]:[]});
  toast(j.ok?j.msg+" - about "+(n?"5 seconds":"a minute"):j.error,5000);if(j.ok)seoaWatch()}
 async function seoaOpen(folder,what){const j=await seoaPost({op:"open",folder,what});if(j.error)toast(j.error,4000)}
@@ -2511,6 +2581,7 @@ async function seoAuditView(){const v=$("#view");if(!CREDIX)credIndex().then(()=
    <div style="position:absolute;right:0;top:110%;z-index:5;background:var(--card,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0002;padding:8px;display:grid;gap:6px;min-width:190px;white-space:nowrap">
    ${a.link?`<a class="ghost" style="width:100%;text-align:left;text-decoration:none;display:block;box-sizing:border-box" href="${esc(a.link)}" target="_blank" rel="noopener" title="The SEO team's Google Sheet this audit was read from">Google Sheet ↗</a>`:""}
    ${a.link?`<button class="ghost" style="width:100%;text-align:left" onclick="seoaSync(${F},this)" title="Read the Google Sheet again now (it also happens by itself every 10 minutes)">Sync now</button>`:""}
+   ${a.link?`<button class="ghost" style="width:100%;text-align:left" onclick="seowOpen()" title="Done - next item also sets Status and Date done in this Google Sheet">${(SEOA.writer||{}).on?"Sheet writing: On ✓":"Write ticks into the sheet…"}</button>`:""}
    ${mi("worklist","Worklist","Steps and paste-ready copy for every CMS item")}
    ${a.files.ticket?`<button class="ghost" style="width:100%;text-align:left" onclick="seoaTicket(${F},this)" title="Everything the vendor (${esc(a.vendor||"")}) has to do, ready to paste">Copy vendor ticket</button>`:""}
    ${mi("confirm","Confirm first","What the dealership must confirm first")}
@@ -2527,9 +2598,11 @@ async function seoAuditView(){const v=$("#view");if(!CREDIX)credIndex().then(()=
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 2px"><span style="font-size:18px;font-weight:800;flex:1">${esc(cur.title)}${cur.kind==="maybe"?' <span class="small">(only if the CMS has a redirect tool)</span>':""}</span>
      <a class="ghost" href="${esc(cur.page)}" target="_blank" style="padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-weight:700;font-size:13px;text-decoration:none">Open page ↗</a></div>
     <div>${seoaRows(a,cur,F).replace(/^ <span class="small">· /,' <span class="small">')}${cur.partial?' <span class="small" title="Part of these rows is in the vendor ticket">· the vendor does the rest</span>':""}</div>
-    ${seoaTodoBody(a,cur,F)}${seoaHow(a,cur)}
+    ${seoaTodoBody(a,cur,F)}${seoaHow(a,cur)}${seoaCheckBox(a,cur,F)}
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px">
-     <button class="sbtn" onclick="seoaTick(${F},${cur.n},true)" title="It is saved in the CMS - the date goes into the spreadsheet">Done - next item</button>
+     ${cur.checkable&&blk?`<button class="ghost" onclick="seohStart(${F},[${cur.n}])" title="This site refuses automatic checks: the live page opens and you compare it with the new values, then click Matches or Not yet">Check the live page</button>`:""}
+     ${cur.checkable&&!blk?`<button class="ghost" onclick="seoaVerify(${F},${cur.n})" ${b.op?"disabled":""} title="Open the live page (a fresh copy, not the cache) and check that the new ${esc(Object.keys(cur.expect||{}).map(k=>(a.fields||{})[k]||k).join(", ").toLowerCase())} is there">${b.op==="verify"&&b.folder===a.folder?"Checking…":"Check the live page"}</button>`:""}
+     <button class="sbtn" onclick="seoaTick(${F},${cur.n},true)" title="It is saved in the CMS - Status and Date done go into the spreadsheet${(SEOA.writer||{}).on&&a.link?" and the Google Sheet":""}">Done - next item</button>
      ${cur.kind!=="maybe"?seocBtn(a,cur,F):""}
      ${todo.length>1?`<button class="ghost" onclick="SEOA_CUR[${F}]=${nxt.n};renderView()" title="Leave this one for later">Skip for now</button>`:""}</div></div>`}
   const rowsH=ts.map(t=>{const d=a.done[String(t.n)],on=cur&&t.n===cur.n;return `<li style="display:flex;gap:8px;align-items:center;padding:5px 6px;border-top:1px dashed var(--line);${on?"background:var(--bg2,rgba(47,111,237,.08));border-radius:6px":""}">
@@ -2540,7 +2613,7 @@ async function seoAuditView(){const v=$("#view");if(!CREDIX)credIndex().then(()=
   h+=`<div class="card"><div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
    <div style="flex:1;min-width:240px"><div style="font-size:16px;font-weight:800">${esc(a.client||a.name)}</div>
     <div class="small">${a.site?`<a href="${esc(a.site)}" target="_blank">${esc(a.site)}</a> · `:""}${esc(a.platform||"platform not given")}</div></div>
-   <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center">${it?`<button class="ghost" onclick="credOpen('${esc(it)}')" title="CMS username and password for ${esc(a.client||a.name)} from the encrypted backup on this PC">Login</button>`:CREDIX?`<button class="ghost" disabled title="No CMS login for ${esc(a.client||a.name)} in the monday logins">No login</button>`:""}${seoaSyncTag(a)}${a.monday?`<a class="ghost" style="text-decoration:none" href="${esc(a.monday)}" target="_blank" rel="noopener" title="Open this SEO audit on monday">monday</a>`:""}${a.files.owners?`<button class="ghost" onclick="seoaOpen(${F},'owners')" title="The audit copy in Excel, with who does each row">Spreadsheet</button>`:""}${more}</div></div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center">${it?`<button class="ghost" onclick="credOpen(${esc(JSON.stringify(it))})" title="CMS username and password for ${esc(a.client||a.name)} from the encrypted backup on this PC">Login</button>`:CREDIX?`<button class="ghost" disabled title="No CMS login for ${esc(a.client||a.name)} in the monday logins">No login</button>`:""}${seoaSyncTag(a)}${a.monday?`<a class="ghost" style="text-decoration:none" href="${esc(a.monday)}" target="_blank" rel="noopener" title="Open this SEO audit on monday">monday</a>`:""}${a.files.owners?`<button class="ghost" onclick="seoaOpen(${F},'owners')" title="The audit copy in Excel, with who does each row">Spreadsheet</button>`:""}${more}</div></div>
    ${a.review?`<div style="margin:8px 0 0"><span class="slv fix">${a.review} row${a.review>1?"s":""} need a decision</span> <button class="ghost" onclick="seoaReview(${F},${a.review})">Let Claude sort them</button></div>`:""}
    <div style="display:flex;align-items:center;gap:10px;margin:12px 0 0;flex-wrap:wrap"><div style="flex:1;min-width:160px;height:8px;background:var(--line);border-radius:99px;overflow:hidden"><div style="width:${pct}%;height:100%;background:var(--approved,#12B76A)"></div></div>
     <span class="small"><b>${done} of ${ts.length}</b> done${vs.length&&vb<vs.length?` · ${vp} live ✓`:""}</span>
@@ -2549,14 +2622,25 @@ async function seoAuditView(){const v=$("#view");if(!CREDIX)credIndex().then(()=
    <details ${SEOA_LIST.has(a.folder)?"open":""} ontoggle="this.open?SEOA_LIST.add(${F}):SEOA_LIST.delete(${F})"><summary class="small" style="cursor:pointer;font-weight:700">All items (${done} of ${ts.length} done) - click one to work on it</summary><ul style="list-style:none;margin:6px 0 0;padding:0">${rowsH}</ul></details></div>`}
  v.innerHTML=h;if(b.op)seoaWatch()}
 function seaTickBox(el,folder,n){seoaTick(folder,n,el.checked)}
+// "Check the live page" result in the Now box (user, 2026-12-24: "a button that will check the site if it was done correctly")
+function seoaCheckBox(a,t,F){const v=(a.verify||{})[String(t.n)];if(!v)return"";
+ const col={pass:"var(--approved,#12B76A)",fail:"#F97066"}[v.status]||"#FFC979";
+ const head={pass:"Live page matches ✓",fail:"Not on the live page yet",blocked:"The site refused the automatic check",manual:"Check this one by eye"}[v.status]||v.status;
+ const lines=(v.detail||[]).map(d=>{const ok=/^OK /.test(d),no=/^NO /.test(d);return`<li style="list-style:none">${ok?"✓":no?"✗":"•"} ${esc(d.replace(/^(OK|NO)\s+/,""))}</li>`}).join("");
+ return`<div style="border-left:3px solid ${col};padding:6px 10px;margin-top:10px;border-radius:4px;background:rgba(127,127,127,.06)">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">${head}</b><span class="small grey">checked ${esc(String(v.at||"").slice(11,16))}</span>
+  ${v.status==="blocked"?`<button class="cpy" onclick="seohStart(${F},[${t.n}])">Check by hand</button>`:""}</div>
+  <ul style="margin:4px 0 0;padding:0;font-size:13px">${lines}</ul>
+  ${v.status==="fail"?`<div class="small grey" style="margin-top:4px">Just saved? Some sites take a minute to show the change - check again shortly.</div>`:""}</div>`}
 // Google Sheet sync (user, 2026-12-17: "Once I updated the google sheet make sure the tracker will also be updated"):
 // the server re-reads every audit sheet every 10 min; the sheet must be "Anyone with the link can view"
 function seoaSyncTag(a){const s=a.sync||{};if(!a.link)return"";
+ if(a.sheet_pending)return`<span class="small" style="color:#FFC979;margin-right:4px" title="These ticks are saved here but did not reach the Google Sheet yet. They are sent again on every sync (More › Sync now to try now).">⚠ ${a.sheet_pending} tick${a.sheet_pending>1?"s":""} not in the sheet yet</span>`;
  if(s.state==="private")return`<span class="small" style="color:#FFC979;margin-right:4px" title="The tracker cannot read this Google Sheet. In the sheet: Share > General access > Anyone with the link > Viewer. Then click More > Sync now.">⚠ Sheet is private - can't sync</span>`;
  if(s.state==="error")return`<span class="small" style="color:#F97066;margin-right:4px" title="${esc(s.msg||"")}">Sync failed</span>`;
  return s.at?`<span class="small grey" style="margin-right:4px" title="Read from the Google Sheet every 10 minutes${s.changed_at?" - last change found "+esc(s.changed_at):""}">Synced ${esc(String(s.at).slice(11,16))}</span>`:""}
 async function seoaSync(folder,btn){if(btn){btn.disabled=true;btn.textContent="Syncing…"}
- const j=await seoaPost({op:"sync",folder});toast(j.ok?j.msg:j.error,6000);await loadSeoa();renderView()}
+ try{const j=await seoaPost({op:"sync",folder});toast(j.ok?j.msg:j.error,6000)}catch(e){toast("Sync failed - the request did not go through ("+e.message+")",6000)}finally{if(btn){btn.disabled=false;btn.textContent="Sync now"}await loadSeoa();renderView()}}
 // monday link per audit (user, 2026-12-17: "put the Monday link of the SEO audit in the tracker")
 async function seoaMonday(folder){const a=(SEOA.audits||[]).find(x=>x.folder===folder);const t=prompt("monday link of this SEO audit (leave empty to remove):",a&&a.monday||"");if(t===null)return;
  const j=await seoaPost({op:"monday",folder,link:t.trim()});toast(j.ok?(j.monday?"monday link saved":"monday link removed"):j.error,4000);if(j.ok){await loadSeoa();renderView()}}
@@ -2605,7 +2689,7 @@ async function seocLoad(){if(!SEOC)return;const j=await seoaPost({op:"codefix_ge
 function seocClose(){SEOC=null;clearTimeout(SEOC_T);const el=$("#seocode");if(el)el.remove();loadSeoa().then(()=>{if(tab==="seoaudit")renderView()})}
 async function seocGo(){const ta=$("#seoccode"),code=ta&&ta.value||"";if(!code.trim()){toast("Paste the content block's code first",4000);return}
  const btn=$("#seocgo");if(btn){btn.disabled=true;btn.textContent="Working…"}
- const j=await seoaPost({op:"codefix",folder:SEOC.folder,n:SEOC.n,code});if(btn){btn.disabled=false;btn.textContent="Fix it"}
+ let j;try{j=await seoaPost({op:"codefix",folder:SEOC.folder,n:SEOC.n,code})}catch(e){j={error:"Fix it failed - the request did not go through ("+e.message+")"}}finally{if(btn){btn.disabled=false;btn.textContent="Fix it"}}
  if(j.error){toast(j.error,7000);return}toast(j.msg,6000);SEOC.edit=false;if(j.by==="claude")poll();await seocLoad()}
 async function seocCheck(){const j=await seoaPost({op:"codefix_check",folder:SEOC.folder,n:SEOC.n});if(j.error)toast(j.error,5000);else toast(j.fail?`${j.fail} check(s) failed - see the list`:"Checks done",4000);seocLoad()}
 async function seocOpenCmp(){const j=await seoaPost({op:"codefix_open",folder:SEOC.folder,n:SEOC.n});if(j.error)toast(j.error,4000)}

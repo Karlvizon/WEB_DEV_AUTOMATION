@@ -401,7 +401,12 @@ def apply(proj, old=None):
     LOC = L["local"]
     dirs = [d for d in (L["img"], L.get("jpg")) if d]
     stale = {n for n, h in hashes.items() for d in dirs if (d / n).is_file() and sha((d / n).read_bytes()) != h}
-    prefixes = [LOC, "IMAGE-LINK/", APOLLO, "images/jpg/", "assets/jpg/"]   # APOLLO: a file-name link shows "Photo Not Available" - the ID link replaces it + ([pj["cdn"]] if pj.get("cdn") and "dealer.com" not in str(pj.get("cdn")) else [])
+    # APOLLO: a file-name link shows "Photo Not Available" - the ID link replaces it.
+    # 2026-12-28: the project's cdn prefix was stuck behind the comment above and never used - restored (with a "/" end,
+    # http only, never a dealer.com folder, as in the link search)
+    cdn = str(pj.get("cdn") or "")
+    prefixes = [LOC, "IMAGE-LINK/", APOLLO, "images/jpg/", "assets/jpg/"] + (
+        [cdn if cdn.endswith("/") else cdn + "/"] if cdn.startswith("http") and "dealer.com" not in cdn else [])
     left = set()
     for f in L["code"]:
         t = f.read_text(encoding="utf-8")

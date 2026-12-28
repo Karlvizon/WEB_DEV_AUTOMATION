@@ -108,6 +108,8 @@ async function sweep(b, dir) {
         // Mercedes-Benz of Alexandria E-Class 2026-11-25: (R) on every 4MATIC / PRE-SAFE / DISTRONIC, no colon in "Starting MSRP at", no numbered footnotes ("*1."); GLC SUV 2026-11-25: Apple CarPlay / Android Auto too; GLE Coupe 2026-11-25: Burmester / Dolby Atmos too
         const allTxt = wrap.innerText || '';
         res.mbr = [...new Set((allTxt.match(/\b(4MATIC|PRE-SAFE|DISTRONIC|Apple CarPlay|Android Auto|Burmester|Dolby Atmos)\b(?![\s\u00a0]*\u00ae)/g) || []))];
+        // CDJR pages (QA Sierra CDJR Grand Wagoneer 2026-12-17, North Knox CDJR Brake and Rotor Service 2026-12-23; Uconnect: North Knox CDJR Electrical System Repair 2026-12-23): (R) on every Jeep / Mopar / Uconnect in text
+        res.cdjrR = [...new Set((allTxt.match(/\b(Jeep|Mopar|Uconnect)\b(?![\s ]*®)/g) || []))];
         res.msrpColon = (allTxt.match(/MSRP at\s*:/gi) || []).length;
         // One Legacy Motors city pages 2026-12-08 (QA: "Change this to Mercedes-AMG"): never a bare "AMG" (text or alt)
         res.amg = ((allTxt + ' ' + [...wrap.querySelectorAll('img[alt]')].map((i) => i.alt).join(' ')).match(/(?<!Mercedes-)\bAMG\b(?![\s ]*®?[\s ]*(?:Line|Night|wheel|design|body|twin|styling|Performance|Track|Dynamic|\d{2}s\b))/gi) || []).length; // OEM package/part names (AMG 22s = AMG 22-inch wheels, GLS FWB 2026-12-10) (AMG Line, AMG Night Package, AMG wheels) stay - passed QA on the FWB GLC page
@@ -134,7 +136,7 @@ async function sweep(b, dir) {
         res.mtouch = [];
         const walk2 = (el, d) => { const kids = [...el.children].filter((k) => R2(k).height > 8 && getComputedStyle(k).display !== 'none');
           for (let k = 1; k < kids.length; k++) { const a = R2(kids[k - 1]), c = R2(kids[k]); const g = c.top - a.bottom;
-            if (g >= -1 && g < 8 && bg2(kids[k]) && !bg2(kids[k - 1]) && parseFloat(getComputedStyle(kids[k]).borderTopLeftRadius) > 0 && !kids[k - 1].contains(kids[k]))
+            if (g >= -1 && g < 8 && bg2(kids[k]) && !bg2(kids[k - 1]) && parseFloat(getComputedStyle(kids[k]).borderTopLeftRadius) > 0 && !kids[k - 1].contains(kids[k]) && !kids[k].hasAttribute('data-joined'))   // joined card (Figma 0 gap), same as the desktop check
               res.mtouch.push(`${kids[k - 1].className.split(' ')[0]} -> ${kids[k].className.split(' ')[0]}`); }
           if (d < 4) kids.forEach((k) => walk2(k, d + 1)); };
         walk2(wrap, 0);
@@ -174,7 +176,7 @@ async function sweep(b, dir) {
       // missing space in a heading (user 2026-11-13, Huston CDJR: H2 "Why Davenport Drivers ChooseHuston CDJR" -> "Choose Huston").
       // innerText (not textContent) so a <br> counts as a break. Brand camel-case words are allowed: anything followed by
       // (R)/TM, my* apps (myBuick, myChevrolet), and the list below (add a brand word here if it shows up as a false FIX).
-      const okCamel = /^(my[A-Z]\w*|CarPlay|PreRunner|TrailSport|HondaLink|SofTex|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|McAllen|DeSoto|LaGrange|DeKalb|SmartKey|ExpertSOLUTIONS|EyeSight|StarTex|DriverFocus|MySubaru|SubaruConnect|VinFast|ProPILOT|NissanConnect|TailorFit)$/;
+      const okCamel = /^(my[A-Z]\w*|CarPlay|PreRunner|TrailSport|HondaLink|SofTex|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|McAllen|DeSoto|LaGrange|DeKalb|SmartKey|ExpertSOLUTIONS|EyeSight|StarTex|DriverFocus|MySubaru|SubaruConnect|VinFast|ProPILOT|NissanConnect|TailorFit|FrontLoader)$/;
       res.glued = []; res.caps = [];
       if (w === 1920) wrap.querySelectorAll('h1,h2,h3,h4').forEach((h) => {
         const t = h.innerText.replace(/\s+/g, ' ').trim();
@@ -191,7 +193,7 @@ async function sweep(b, dir) {
         if (bad.length) res.glued.push(`${h.tagName} "${src}" (${[...new Set(bad)].join(', ')})`);
         // ALL-CAPS heading text in the source (user 2026-11-14, Durango: "use normal text styling for headings, then just use
         // CSS to make it uppercase"). Reads textContent, so CSS text-transform does not hide it. Acronyms/brand caps allowed below.
-        const okCaps = /^(GR|HPD|SPORT|PHEV|NACS|RAV|ACTIV|HEMI|AWD|FWD|RWD|SRT|LED|SUV|SUVS|MSRP|CDJR|GMC|RAM|USB|GPS|EPA|MPG|BMW|AMG|SRX|XLT|LTZ|RST|ZR2|TRX|EV|AT4|HD|LB|CPO|VIN|APR|ADAS|RV|SXT|GTS|TPMS|NHTSA|IIHS|II|III|IV|VI|HP|DOHC|SOHC|CVT|GLC|GLE|GLS|GLA|GLB|CLA|CLE|EQS|EQE|EQB|MBUX|HVAC|SEL|XRT|SLE|SLT|DRW|SRW|CGI|CARE|TFT|HDMI|CMBS|RDM|ACC|LKAS|TSR|BSI|TRONIC|DISTRONIC|DYNAMIC|SELECT|ECO|STX|SYNC|BLIS|FX4|XL|AEB|FLEXBED|DIY|MODE|BOXER|SUBARU|BRZ|STI|DNA|WRX|ZC15|TORSEN|IONIQ|KONA|HTRAC|OTA|XSE|XLE|JBL|DRL|SOS|AESA|RAEB|ALCA|ESA|RTL|MOLLE|TRD|TNGA|AUX|FORCE|MAX|SR5|PCS|DRCC|LDA|LTA|RSA|AHB|PDA|BSM|RCTA|MTS|SDM|MTM|TSS|HUD|MMI|TFSI|TDI)$/;
+        const okCaps = /^(GR|HPD|NISMO|FLEX|PRO|SPORT|PHEV|NACS|RAV|ACTIV|HEMI|AWD|FWD|RWD|SRT|LED|SUV|SUVS|MSRP|CDJR|GMC|RAM|USB|GPS|EPA|MPG|BMW|AMG|SRX|XLT|LTZ|RST|ZR2|TRX|EV|AT4|HD|LB|CPO|VIN|APR|ADAS|RV|SXT|GTS|TPMS|NHTSA|IIHS|II|III|IV|VI|HP|DOHC|SOHC|CVT|GLC|GLE|GLS|GLA|GLB|CLA|CLE|EQS|EQE|EQB|MBUX|HVAC|SEL|XRT|SLE|SLT|DRW|SRW|CGI|CARE|TFT|HDMI|CMBS|RDM|ACC|LKAS|TSR|BSI|TRONIC|DISTRONIC|DYNAMIC|SELECT|ECO|STX|SYNC|BLIS|FX4|XL|AEB|FLEXBED|DIY|MODE|BOXER|SUBARU|BRZ|STI|DNA|WRX|ZC15|TORSEN|IONIQ|KONA|HTRAC|OTA|XSE|XLE|JBL|DRL|SOS|AESA|RAEB|ALCA|ESA|RTL|MOLLE|TRD|TNGA|AUX|FORCE|MAX|SR5|PCS|DRCC|LDA|LTA|RSA|AHB|PDA|BSM|RCTA|MTS|SDM|MTM|TSS|HUD|MMI|TFSI|TDI|OEM|ACE|PRO)$/;  // PRO 2026-12-28 (Nissan trim code PRO-4X / PRO-X, 2027 Nissan Frontier - trim codes keep caps); OEM added 2026-12-22 (North Knox OEM Recall Service: acronym, not shouting); ACE 2026-12-28 (Honda Advanced Compatibility Engineering, 2027 Honda Pilot)
         // "(FCA)" = an acronym in brackets after its full name keeps its caps (Santa Fe 2026-11-20); "(HDA 2)" with a version number too, IONIQ = Hyundai model spelling (Ioniq 5, 2026-11-26)
         const caps = (src.replace(/\([A-Z][A-Z0-9]{1,6}(?: \d)?\)/g, '').match(/\b[A-Z][A-Z'’]{2,}\b/g) || []).filter((x) => !okCaps.test(x.replace(/['’]/g, '')));
         if (caps.length) res.caps.push(`${h.tagName} "${src.slice(0, 60)}" (${caps.slice(0, 4).join(', ')})`); });
@@ -206,8 +208,11 @@ async function sweep(b, dir) {
         res.lone = [];
         wrap.querySelectorAll('*').forEach((g) => { const cs = getComputedStyle(g); if (!(cs.display === 'grid' || (cs.display === 'flex' && cs.flexWrap === 'wrap'))) return;
           const kids = [...g.children].filter((k) => getComputedStyle(k).display !== 'none' && R(k).height > 8); if (kids.length < 3) return;
-          const L = R(kids[kids.length - 1]), P = R(kids[kids.length - 2]), G = R(g); if (L.top < P.bottom - 2 || L.width > G.width * 0.8) return;
-          const l = L.left - G.left, r = G.right - L.right; if (Math.abs(l - r) > 8) res.lone.push(`${g.className.split(' ')[0]} (last card ${Math.round(l)}px from the left, ${Math.round(r)}px from the right)`); }); }
+          // also a SHORT last row (2 cards under rows of 3 - QA Hummer EV Pickup 2026-12-22: "Please center this two" on the spec cards)
+          const L = R(kids[kids.length - 1]), G = R(g); if (L.width > G.width * 0.8) return;
+          const row = kids.filter((k) => Math.abs(R(k).top - L.top) < 3), top0 = R(kids[0]).top, row0 = kids.filter((k) => Math.abs(R(k).top - top0) < 3);
+          if (row0.length < 2 || row.length >= row0.length || Math.abs(L.top - top0) < 3) return;
+          const l = R(row[0]).left - G.left, r = G.right - R(row[row.length - 1]).right; if (Math.abs(l - r) > 8) res.lone.push(`${g.className.split(' ')[0]} (last row of ${row.length}: ${Math.round(l)}px from the left, ${Math.round(r)}px from the right)`); }); }
       // "&" left at the end (or start) of a heading line (QA 2026-11-16, Encore GX + Envision + Trax mobile: "Put the Build & down" /
       // "Add this word below" - '2026 Buick Envision Build &' / 'Price'). A phrase like "Build & Price" must stay on one line.
       if (w === 390 || w === 1024) {
@@ -323,6 +328,7 @@ async function sweep(b, dir) {
         if (d.n) out.push(d.dup.length ? `FIX duplicate disclaimer(s): ${d.dup.join('; ')}` : 'OK  no duplicate disclaimers');
         if (d.mpg) out.push(d.epa ? 'OK  MPG shown + EPA disclaimer' : 'FIX MPG shown but no EPA disclaimer - add "*EPA estimated fuel economy. Compare the estimated mpg to the estimated mpg of other vehicles. You may get different mileage depending on how fast you drive, weather conditions and trip length. Your actual highway mileage will probably be less than the highway estimate." and a * on the MPG (QA Columbus GLB 250, 2026-11-24)'); }
       if (/mercedes/i.test(dir) && r.mbr) out.push(r.mbr.length ? `FIX Mercedes-Benz page: registered mark missing on ${r.mbr.join(', ')} - add ® to every instance in text (headings, copy, disclaimers; not alt) (QA Alexandria E-Class 2026-11-25)` : 'OK  ® on every 4MATIC / PRE-SAFE / DISTRONIC / Apple CarPlay / Android Auto / Burmester / Dolby Atmos');
+      if (/[\\/]MLP[\\/]/i.test(dir) && /cdjr|chrysler|dodge|jeep|\bram\b/i.test(dir) && r.cdjrR) out.push(r.cdjrR.length ? `FIX CDJR page: registered mark missing on ${r.cdjrR.join(', ')} - add ® to every instance in text (headings, copy, disclaimers; not alt/aria/URLs) (QA North Knox CDJR Brake and Rotor Service 2026-12-23: "add a registered trademark symbol to all instances of Jeep")` : 'OK  ® on every Jeep / Mopar / Uconnect');
       if (r.msrpColon !== undefined) out.push(r.msrpColon ? `FIX ${r.msrpColon} price label(s) "Starting MSRP at:" - remove the colon (QA Alexandria E-Class 2026-11-25: "Remove the colon in the trim prices")` : 'OK  no colon after "MSRP at"');
       if (r.amg && /Fort Walton Beach/i.test(dir) && /mercedes/i.test(dir)) r.amg -= (r.amgTrim || 0);
       if (r.amg) out.push(`FIX ${r.amg} bare "AMG" in text/alt - write "Mercedes-AMG" (QA One Legacy Motors city pages 2026-12-08: "Change this to Mercedes-AMG")`);

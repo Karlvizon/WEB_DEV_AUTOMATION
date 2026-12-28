@@ -67,7 +67,7 @@ def online():
     return False
 
 
-def probe(url):
+def probe(url, retry=True):
     """'ok' | 'broken' | 'blocked', detail"""
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
@@ -84,10 +84,12 @@ def probe(url):
             # link was marked "no such site" during an internet outage) - and it must fail twice
             if not online():
                 return "offline", "no internet"
+            if not retry:   # 2026-12-28: tried once again already - stop (it used to call itself without end)
+                return "blocked", reason[:60]
             time.sleep(2)
             try:
                 socket.getaddrinfo(urllib.parse.urlparse(url).hostname, 443)
-                return probe(url)
+                return probe(url, retry=False)
             except OSError:
                 return ("broken", "no such site") if online() else ("offline", "no internet")
         return "blocked", reason[:60]

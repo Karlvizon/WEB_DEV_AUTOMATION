@@ -67,6 +67,15 @@ const SLICE = 3000;   // screenshot height per image (tall phone pages are cut i
             // short = 2 words or fewer on one side ("Build & Price") -> FIX; a break around "&" in a long title -> CHECK only
             if ((a && Math.abs(a.top - toks[k].top) > 3) || (c && Math.abs(c.top - toks[k].top) > 3)) return { t: h.textContent.trim().replace(/\s+/g, ' ').slice(0, 60), s: k <= 2 || toks.length - 1 - k <= 2 }; }
           return null; }).filter(Boolean);
+        // nowrap heading text that runs close to one screen edge only (2027 Subaru Impreza, Baldwin Subaru, Final Mobile Check
+        // 2026-12-22: "Please make sure the margin are the same both side" - a 30px nowrap hero title was 20px left / 8px right at 375)
+        res.uneven = [...wrap.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter((h) => vis(h) && !h.closest('[data-clone]')).flatMap((h) => {
+          const tw = document.createTreeWalker(h, NodeFilter.SHOW_TEXT); const hits = []; let n;
+          while ((n = tw.nextNode())) { if (!n.data.trim() || getComputedStyle(n.parentElement).whiteSpace.indexOf('nowrap') < 0) continue;
+            const rg = document.createRange(); rg.selectNodeContents(n);
+            for (const q of rg.getClientRects()) { const L = q.left, Rt = W - q.right; if (q.width < W * 0.6 || q.left < -2 || q.right > W + 40) continue; // off-screen slides skipped
+              if ((Rt < 14 && L >= 16) || (L < 14 && Rt >= 16)) hits.push(`"${n.data.trim().slice(0, 30)}" ${Math.round(L)}px left / ${Math.round(Rt)}px right`); } }
+          return hits; }).filter((v, k, a) => a.indexOf(v) === k);
         res.height = document.documentElement.scrollHeight;
         return res;
       }, W);
@@ -82,6 +91,7 @@ const SLICE = 3000;   // screenshot height per image (tall phone pages are cut i
       const ampFix = r.amp.filter((x) => x.s), ampChk = r.amp.filter((x) => !x.s);
       add(ampFix.length, `FIX ${W} "&" splits a short phrase across lines (QA: "Put the Build & down") - keep it together: ${ampFix.slice(0, 4).map((x) => x.t).join('; ')}`, `OK  ${W} no short "&" phrase split in headings`);
       if (ampChk.length) out.push(`CHECK ${W} "&" at a line break in a long heading (fine if it reads well): ${ampChk.slice(0, 4).map((x) => x.t).join('; ')}`);
+      add(r.uneven.length, `FIX ${W} heading text closer to one screen edge (QA: "make sure the margin are the same both side") - size it to fit, e.g. font-size:min(<px>, calc((100vw - 40px) / <width in em>)): ${r.uneven.slice(0, 4).join('; ')}`, `OK  ${W} heading side margins even`);
       add(errs.length, `FIX ${W} script errors: ${errs.slice(0, 3).join(' | ')}`, `OK  ${W} no script errors`);
       // screenshots in pieces (only the 390 set is full length; 375/430 get the first screen to spot layout shifts)
       const total = W === 390 ? r.height : Math.min(r.height, H);

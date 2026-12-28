@@ -44,9 +44,34 @@ def read_json(p, default):
 
 
 def write_json(p, data):
-    tmp = Path(str(p) + ".tmp")
-    json.dump(data, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    os.replace(tmp, p)
+    # 2026-12-28: one temp file per write (watcher, HTTP handlers, note_refresh, record_cost write at once) and a retry
+    # when Windows briefly locks the target (antivirus / a reader has it open)
+    tmp = Path(f"{p}.{os.getpid()}-{threading.get_ident()}-{time.monotonic_ns()}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=1)
+        for i in range(10):
+            try:
+                os.replace(tmp, p)
+                return
+            except PermissionError:
+                if i == 9:
+                    raise
+                time.sleep(0.1 * (i + 1))
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _keep_force(w):
+    """A "force" (Refresh / Check monday now) set in watch.json while the watcher had its copy open is kept (2026-12-28)."""
+    f = read_json(WATCH, {}).get("force")
+    if f:
+        w["force"] = "full" if "full" in (f, w.get("force")) else f
+    return w
 
 
 def now_s():
@@ -99,6 +124,7 @@ def toast(title, body, anchor="", fix_sid=None):
 
 # ---------------------------------------------------------------- auto-update (watcher)
 AUTO = {"proc": None, "busy": False}
+REFRESH = threading.Lock()   # one refresh_monday.py at a time: watcher, Start queue and header Refresh (2026-12-28)
 FULL_EVERY = 30          # minutes: a full refresh at least this often catches new assignments on any board
 OFF_SHIFT_EVERY = 30     # minutes: outside the shift the check still runs this often (2026-11-20: One Legacy Motors
                          # pages assigned 09:48 only showed at 19:01 because nothing was checked off-shift)
@@ -229,7 +255,16 @@ def send_alerts(alerts):
 
 
 def run_refresh(reason, log_name="auto-refresh.log"):
-    """Full direct refresh with before/after alerts. Returns (ok, summary line)."""
+    """Full direct refresh with before/after alerts. Returns (ok, summary line). Waits for any other refresh first."""
+    if not REFRESH.acquire(timeout=900):
+        return False, "another monday update is still running"
+    try:
+        return _run_refresh(reason, log_name)
+    finally:
+        REFRESH.release()
+
+
+def _run_refresh(reason, log_name):
     cfg = settings.load()
     before = snapshot()
     JOBS.mkdir(exist_ok=True)
@@ -303,7 +338,7 @@ def new_during_job(w):
         if fresh and settings.get("alert_new") is not False:
             toast(f"{len(fresh)} new page(s) on monday", "Shows after Claude's current run.", "assigned")
         w["told_new"] = sorted(told | {str(i) for i in new})[-200:]
-    write_json(WATCH, w)
+    write_json(WATCH, _keep_force(w))
 
 
 def watcher(job_running):
@@ -315,6 +350,8 @@ def watcher(job_running):
             daily_jobs(cfg)                              # backup once a day + end-of-shift report (any hour)
             w = read_json(WATCH, {})
             force = w.pop("force", False)                # "Check monday now" works any time, even outside the shift
+            if force:
+                write_json(WATCH, w)                     # take it off the file now, so a later "force" in it is a new one (2026-12-28)
             full = force == "full"                       # header Refresh: full re-read even if the quick check sees no change
             if not settings.token() or (not force and not cfg.get("watch_enabled")):
                 continue
@@ -332,6 +369,7 @@ def watcher(job_running):
             r = subprocess.run([PY, "-I", str(HERE / "refresh_monday.py"), "--signature"], cwd=str(HERE), capture_output=True,
                                text=True, encoding="utf-8", errors="replace", timeout=90, creationflags=NOWIN)
             w["last_check"] = now_s()
+            _keep_force(w)                               # a Refresh pressed during the up-to-90 s check is not lost (2026-12-28)
             if r.returncode != 0:
                 w["error"] = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()[-1:] or ["check failed"]
                 w["error"] = w["error"][0][:200]
@@ -361,7 +399,7 @@ def watcher(job_running):
                     else:
                         mark_fail(w, "monday update", (line or "refresh_monday.py failed")[:200])
             alerts = due_alerts(cfg, w) + post_alerts(cfg, w)
-            write_json(WATCH, w)
+            write_json(WATCH, _keep_force(w))
             send_alerts(alerts)
         except Exception as e:  # never let the loop die
             w = read_json(WATCH, {})
@@ -1094,7 +1132,9 @@ def shift_summary(day=None):
     args = [PY, "-I", str(HERE / "summary.py")] + ([day] if day and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) else [])
     r = subprocess.run(args, cwd=str(HERE), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
                        creationflags=NOWIN)
-    return {"text": (r.stdout or "").strip() or (r.stderr or "").strip()}
+    if r.returncode != 0:   # a traceback is not a summary: never saved as "<day> shift.txt" (2026-12-28)
+        return {"text": "", "error": ((r.stderr or r.stdout or "").strip().splitlines() or ["summary.py failed"])[-1][:300]}
+    return {"text": (r.stdout or "").strip()}
 
 
 def vscode():
@@ -1172,25 +1212,21 @@ def restore(name, lock_path):
     if not re.fullmatch(r"[\w-]+", str(name)) or not d.is_dir():
         return {"error": "backup not found"}
     m = read_json(d / "manifest.json", {})
-    for _ in range(60):                              # same lock the engine and web edits use
-        if not lock_path.exists() or time.time() - lock_path.stat().st_mtime > 300:
-            break
-        time.sleep(1)
-    else:
-        return {"error": "the tracker is busy - try again in a minute"}
-    safety = backup(f"before-restore-{datetime.now():%Y%m%d-%H%M%S}")
-    lock_path.write_text(f"restore {now_s()}")
+    import histstore                                 # same lock the engine and web edits use, taken in one step (2026-12-28)
     try:
+        held = histstore.tracker_lock(lock_path, "restore", wait=60)
+        held.__enter__()
+    except histstore.Busy:
+        return {"error": "the tracker is busy - try again in a minute"}
+    try:
+        safety = backup(f"before-restore-{datetime.now():%Y%m%d-%H%M%S}")
         n = 0
         for key, target in m.get("files", {}).items():
             if (d / key).exists():
                 shutil.copy2(d / key, target)
                 n += 1
     finally:
-        try:
-            lock_path.unlink()
-        except OSError:
-            pass
+        held.__exit__(None, None, None)
     prune_backups()
     return {"ok": True, "msg": f"Restored {n} files from {name}. What you had before is saved as {safety.name}."}
 
@@ -1319,8 +1355,9 @@ def daily_jobs(cfg):
         REPORTS.mkdir(exist_ok=True)
         f = REPORTS / f"{day} shift.txt"
         if not f.exists():
-            text = shift_summary(day).get("text") or ""
-            if not text.strip():
+            res = shift_summary(day)
+            text = res.get("text") or ""
+            if res.get("error") or not text.strip():   # failed run: no file, so it is tried again next time (2026-12-28)
                 return
             f.write_text(text + "\n", encoding="utf-8")
             if not done:                              # first run ever: just file the last shift, no pop-up
@@ -1375,7 +1412,9 @@ def since_last_shift():
     start, hrs = int(cfg["shift_start"]), int(cfg["shift_hours"])
     now = datetime.now()
     cur = datetime.combine((now - timedelta(hours=start)).date(), datetime.min.time()) + timedelta(hours=start)
-    prev_end = cur - timedelta(days=1) + timedelta(hours=hrs)
+    prev_end = cur + timedelta(hours=hrs)            # 2026-12-28: like shift_report_due - before today's shift starts,
+    if now < prev_end:                               # the last ended shift is yesterday's (not the one before it)
+        prev_end -= timedelta(days=1)
     ack = read_json(SEEN, {}).get("ack")
     since = max(prev_end.strftime("%Y-%m-%d %H:%M:%S"), ack or "")
     groups = {g: [] for g, _f in SINCE_KINDS}
@@ -1718,6 +1757,8 @@ def batch_tick(sid, folder, batch, done):
 
 
 AUTOQA = {"sid": None, "page": ""}
+AUTOQA_FAIL = {}          # folder -> (page mtime, retry after): a sweep with no result is not re-run every 30 s (2026-12-28)
+AUTOQA_BACKOFF = 1800
 
 
 def auto_qa_loop(state_file, claude_running):
@@ -1741,11 +1782,20 @@ def auto_qa_loop(state_file, claude_running):
                     continue
                 if _fresh(last_qa(res, f), f):
                     continue
+                bad = AUTOQA_FAIL.get(str(f))
+                if bad and bad[0] == m and time.time() < bad[1]:
+                    continue                            # failed on this same page file < 30 min ago (2026-12-28)
                 AUTOQA.update(sid=i["subitem_id"], page=f"{i.get('dealer')} - {i.get('mlp')}")
                 try:
-                    precheck(f, wait=True)
+                    r = precheck(f, wait=True) or {}
+                except Exception as e:                  # node missing etc.: same backoff, not a crash every 30 s
+                    r = {"error": f"{type(e).__name__}: {e}"}
                 finally:
                     AUTOQA.update(sid=None, page="")
+                if (r.get("error") and "already running" not in r["error"]) or r.get("skipped"):
+                    AUTOQA_FAIL[str(f)] = (m, time.time() + AUTOQA_BACKOFF)
+                else:
+                    AUTOQA_FAIL.pop(str(f), None)
                 break                                   # one page per round; the next round picks the next one
         except Exception:  # never let the loop die
             AUTOQA.update(sid=None, page="")
@@ -1806,6 +1856,9 @@ def precheck(folder, use_cache=False, wait=False):
     finally:
         PRECHECK.release()
     lines = [l.strip() for l in (r.stdout or "").splitlines() if l.strip().startswith(("OK", "FIX"))]
+    if not lines:   # node/Edge failed or the script crashed: 0 checks is NOT a pass (2026-12-28)
+        tail = ((r.stderr or "") + (r.stdout or "")).strip().splitlines()[-1:] or ["no output"]
+        return {"error": f"the QA check gave no results (exit {r.returncode}: {tail[0][:160]})"}
     out = {"ok": True, "fixes": [l[3:].strip() for l in lines if l.startswith("FIX")], "checked": len(lines)}
     phone = needs_phone_check(folder)
     if phone:   # Final mobile check on pages QA sent back from the Final Mobile Check (phones 390/375/430)

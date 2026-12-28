@@ -52,10 +52,12 @@ if plat.IS_WIN:
         buf = ctypes.create_string_buffer(data, len(data))
         return _Blob(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), buf
 
-    def _dpapi(fn, data):
+    def _dpapi(fn, data, entropy=None):
+        # 2026-12-28: entropy is a parameter (default ENTROPY) - sheetwrite used to swap the module global, which broke
+        # a logins backup saved at the same time in another server thread
         crypt32, kernel32 = ctypes.windll.crypt32, ctypes.windll.kernel32
         src, _keep = _blob(data)
-        ent, _keep2 = _blob(ENTROPY)
+        ent, _keep2 = _blob(ENTROPY if entropy is None else entropy)
         out = _Blob()
         args = (ctypes.byref(src), "MLP Tracker CMS logins", ctypes.byref(ent), None, None, 0x1, ctypes.byref(out)) if fn == "protect" \
             else (ctypes.byref(src), None, ctypes.byref(ent), None, None, 0x1, ctypes.byref(out))
@@ -68,6 +70,48 @@ if plat.IS_WIN:
             kernel32.LocalFree(out.pbData)
 
 
+# ------------------------------------------------------------------ Mac Keychain
+# 2026-12-28: the secret is no longer passed as "-w <secret>" on the command line, where any program on the Mac can read
+# it while `security` runs (ps). The commands go to `security -i` on stdin instead. stdin is read line by line, so the
+# base64 text is split into KC_CHUNK-character items "<service> #1..#n"; the item "<service>" itself holds "chunks:<n>".
+# Reading (find-generic-password -w) was already safe: the secret comes back on stdout. Old single-item stores still read.
+KC_ACCOUNT = "mlp-tracker"
+KC_CHUNK = 1000
+
+
+def _kc_find(service):
+    r = subprocess.run(["security", "find-generic-password", "-a", KC_ACCOUNT, "-s", service, "-w"],
+                       capture_output=True, text=True, timeout=60)
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def keychain_get(service):
+    """bytes stored under service, or None."""
+    v = _kc_find(service)
+    if v and v.startswith("chunks:"):
+        parts = [_kc_find(f"{service} #{i}") for i in range(1, int(v[7:]) + 1)]
+        if any(p is None for p in parts):
+            return None
+        v = "".join(parts)
+    return base64.b64decode(v) if v else None
+
+
+def keychain_set(service, data, what="the data"):
+    if '"' in service or "\\" in service:
+        raise ValueError("Keychain item name must not hold quotes")
+    b64 = base64.b64encode(data).decode()
+    parts = [b64[i:i + KC_CHUNK] for i in range(0, len(b64), KC_CHUNK)]
+    lines = [f'add-generic-password -U -a {KC_ACCOUNT} -s "{service} #{n}" -w {p}' for n, p in enumerate(parts, 1)]
+    lines.append(f'add-generic-password -U -a {KC_ACCOUNT} -s "{service}" -w chunks:{len(parts)}')   # last: switches readers over
+    subprocess.run(["security", "-i"], input="\n".join(lines) + "\nquit\n", capture_output=True, text=True, timeout=120)
+    if keychain_get(service) != data:      # `security -i` exit codes are not reliable - read it back
+        raise OSError(f"The Mac Keychain refused {what}")
+    n = len(parts) + 1                     # pieces left over from a bigger earlier copy
+    while n < 10000 and subprocess.run(["security", "delete-generic-password", "-a", KC_ACCOUNT, "-s", f"{service} #{n}"],
+                                       capture_output=True, text=True, timeout=60).returncode == 0:
+        n += 1
+
+
 def _save_secret(data):
     if plat.IS_WIN:
         STORE.parent.mkdir(parents=True, exist_ok=True)
@@ -75,10 +119,7 @@ def _save_secret(data):
         tmp.write_bytes(_dpapi("protect", data))
         os.replace(tmp, STORE)
     elif plat.IS_MAC:
-        r = subprocess.run(["security", "add-generic-password", "-U", "-a", "mlp-tracker", "-s", KEYCHAIN,
-                            "-w", base64.b64encode(data).decode()], capture_output=True, text=True)
-        if r.returncode:
-            raise OSError("The Mac Keychain refused the logins backup")
+        keychain_set(KEYCHAIN, data, "the logins backup")
     else:
         raise OSError("No safe store on this system - the logins backup is off")
 
@@ -87,9 +128,7 @@ def _load_secret():
     if plat.IS_WIN:
         return _dpapi("unprotect", STORE.read_bytes()) if STORE.is_file() else None
     if plat.IS_MAC:
-        r = subprocess.run(["security", "find-generic-password", "-a", "mlp-tracker", "-s", KEYCHAIN, "-w"],
-                           capture_output=True, text=True)
-        return base64.b64decode(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else None
+        return keychain_get(KEYCHAIN)
     return None
 
 

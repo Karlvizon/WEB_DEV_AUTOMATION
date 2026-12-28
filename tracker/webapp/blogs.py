@@ -123,6 +123,7 @@ def discover_dealers(c, m, fresh=False):
     me = int(settings.get("owner_id") or 0)
     ws = c.get("monday_workspace")
     if not me or not ws:
+        m["discovered_at"] = time.time()   # nothing to discover without an owner: not due again for 6 h (2026-12-28)
         return c
     boards = _gql("query { boards(workspace_ids:[%d], limit:500) { id name } }" % int(ws))["boards"]
     sub = [b for b in boards if b["name"].startswith("Subitems of ")]
@@ -173,7 +174,7 @@ def _is_mine(cols):
     return False
 
 
-def _monday(c, fresh=False):
+def _monday(c, fresh=False, discover=None):
     with MLOCK:
         try:
             m = json.loads(MCACHE.read_text(encoding="utf-8"))
@@ -185,9 +186,10 @@ def _monday(c, fresh=False):
             return m
         try:
             try:
-                c = discover_dealers(c, m, fresh)
+                c = discover_dealers(c, m, fresh if discover is None else discover)
             except Exception as e:   # discovery failing must never break the Blogs tab
                 m["discover_error"] = str(e)[:160]
+                m["discovered_at"] = time.time() - DISCOVER_EVERY + 1800   # retry in 30 min, not on every tab load (2026-12-28)
             boards = _gql("query { account { slug } boards(workspace_ids:[%d], limit:500) { id name } }" % int(ws))
             slug = boards["account"]["slug"]
             names = {_key(n): d["name"] for d in c["dealers"] for n in [d["name"]] + d.get("aliases", []) + d.get("monday", [])}
@@ -261,6 +263,37 @@ def auto_ok(cms):
     return not any(k in (cms or "").lower().replace(" ", "") for k in NO_AUTO)
 
 
+def _doc_id(u):
+    m = re.search(r"/d/([A-Za-z0-9_-]{20,})", u or "")
+    return m.group(1) if m else (u or "").strip()
+
+
+def _same(a, b):
+    """Two monday items that are one blog (user, 2026-12-24, Audi Stuart): the content team copied the "2026 Content" group
+    into "2027 Content", so the same blog (same title, same Google Doc) is on monday twice."""
+    if a["key"] != b["key"]:
+        return False
+    da, db = _doc_id(a.get("doc")), _doc_id(b.get("doc"))
+    return not da or not db or da == db
+
+
+def _pulse(x):
+    m = re.search(r"/pulses/(\d+)", x.get("url") or "")
+    return int(m.group(1)) if m else 0
+
+
+def _dedupe(items):
+    """One row per blog: copies collapse into the newest monday item (highest id); x["copies"] = the other links."""
+    out = []
+    for x in sorted(items, key=_pulse, reverse=True):
+        twin = next((y for y in out if y["dealer"] == x["dealer"] and _same(x, y)), None)
+        if twin:
+            twin.setdefault("copies", []).append(x["url"])
+        else:
+            out.append(dict(x))
+    return out
+
+
 def on_hold(x):
     """user, 2026-11-26: "Dont put the blogs in your turn if they are on hold" - On Hold is never your turn."""
     # 2026-11-26 (user screenshot, BMW i4): a blog under a monday parent row named "ON HOLD" (or in an On Hold group)
@@ -268,7 +301,7 @@ def on_hold(x):
     return any("hold" in str(x.get(k) or "").lower() for k in ("status", "parent", "group"))
 
 
-def blogs_by_dealer(fresh=False):
+def blogs_by_dealer(fresh=False, discover=None):
     c = config()
     root = Path(c["folder"])
     dealers = c["dealers"]
@@ -288,7 +321,7 @@ def blogs_by_dealer(fresh=False):
     for d in out:
         d["blogs"].sort(key=lambda r: r["changed"], reverse=True)
     other.sort(key=lambda r: r["changed"], reverse=True)
-    m = _monday(c, fresh)
+    m = _monday(c, fresh, discover)
     if m.get("added"):   # discovery added dealers to blog_dealers.json: list them too
         c = config()
         dealers = c["dealers"]
@@ -296,11 +329,11 @@ def blogs_by_dealer(fresh=False):
         out += [{"name": d["name"], "cms": cms_of(d), "blogs": [], "auto": auto_ok(cms_of(d))} for d in dealers if d["name"] not in have]
     turn = c.get("your_turn") or YOUR_TURN
     auto_added = {d["name"]: True for d in c["dealers"] if d.get("auto_added")}
-    pick = lambda x: {k: x.get(k, "") for k in ("name", "url", "status", "date", "live", "doc", "writer", "group", "parent")}
+    pick = lambda x: {k: x.get(k, "") for k in ("name", "url", "status", "date", "live", "doc", "writer", "group", "parent", "copies")}
     yours = 0
     for d in out:
         d["monday"] = (m.get("boards") or {}).get(d["name"], "")
-        mine = [x for x in m.get("items") or [] if x["dealer"] == d["name"]]
+        mine = _dedupe([x for x in m.get("items") or [] if x["dealer"] == d["name"]])
         if auto_added.get(d["name"]):   # user, 2026-11-26: on auto-added dealers show only the blogs that list you as Collaborator
             mine = [x for x in mine if x.get("mine")]
         used = set()
@@ -308,6 +341,7 @@ def blogs_by_dealer(fresh=False):
             x = _find(b["title"], d["name"], mine)
             if x:
                 used.add(x["url"])
+                b["copies"] = x.get("copies") or []
                 b.update(monday=x["url"], status=x["status"], pub=x["date"], live=x.get("live", ""), doc=x.get("doc", ""), group=x.get("group", ""), parent=x.get("parent", ""))
             else:
                 b["nomatch"] = bool(m.get("items"))
@@ -452,7 +486,7 @@ def watch_loop(features, settings):
             if time.time() - last < WATCH_MIN * 60:
                 continue
             last = time.time()
-            r = blogs_by_dealer(fresh=True)
+            r = blogs_by_dealer(fresh=True, discover=False)   # fresh board reads; discovery keeps its 6-hour rule (2026-12-28)
             if r.get("monday_error"):
                 continue
             now = turn_items(r)
@@ -494,6 +528,7 @@ def build_prompt(url):
     home = Path.home()
     same = [p.name for p in Path(c["folder"]).iterdir() if p.is_dir()] if Path(c["folder"]).is_dir() else []
     name = f"{x['dealer']} - {x['name']}"
+    label = re.sub(r"[^\w .,&()+#-]", "", name).strip()   # shell-safe in any shell: an apostrophe broke '{name}' (2026-12-28)
     return name, (
         f"blog  (sent from the Web Dev Tracker 'Build it' button). Build ONE dealer blog post: '{x['name']}' for {x['dealer']} "
         f"(monday item {url}, status {x['status']}, publication date {x.get('date') or '-'}). Source Google Doc: {x.get('doc') or 'MISSING - stop and report it'}.\n"
@@ -517,7 +552,7 @@ def build_prompt(url):
         "any dealer quirk in the memory files (e.g. Mercedes-Benz of Fort Walton Beach needs the inline-styled <strong>).\n"
         f"Then run the blog check: python -I \"{HERE / 'blogs.py'}\" check \"{folder.name}\" - fix every FIX line and run it "
         "again until there are none. monday is READ-ONLY. No questions to the user - decide by these rules and say what you "
-        f"decided in the report. Report progress with: python progress.py '{name}' '<step>' '<n>/5' (steps: Reading the doc, "
+        f"decided in the report. Report progress with: python progress.py \"{label}\" \"<step>\" \"<n>/5\" (steps: Reading the doc, "
         "Images, Building HTML, Blog check, Done). Finish with a short plain report: folder, image count, check result, anything "
         f"the user must do (upload the images in images/webp before pasting cms.html). Existing blog folders: {', '.join(same[:40])}.")
 

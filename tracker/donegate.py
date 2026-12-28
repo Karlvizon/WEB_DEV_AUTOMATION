@@ -77,9 +77,21 @@ def known(folder):
     m = page_mtime(folder)
     if m is None:
         return None
-    rs = [r for r in (_read(Path(folder) / "qa" / "qa-sweep.json"), _read(Path(folder) / "qa" / "done-check.json"),
-                      _read(HERE / "webapp" / "qa_results.json").get(str(folder)) or {}) if r.get("mtime") == m]
-    return (max(rs, key=lambda r: str(r.get("at") or "")).get("fixes") or []) if rs else None
+    # 2026-12-28: each part from its own newest result. qa-sweep.json has no phone check, so a newer clean sweep used to
+    # hide the open "Phone:" FIX lines of done-check.json / the tracker's record (the newest file won as a whole).
+    # Sweep part = newest result of any kind; phone part = newest result that ran the Final mobile check.
+    sweep = (_read(Path(folder) / "qa" / "qa-sweep.json"), False)
+    done = (_read(Path(folder) / "qa" / "done-check.json"), True)
+    res = _read(HERE / "webapp" / "qa_results.json").get(str(folder)) or {}
+    rs = [(r, ph) for r, ph in (sweep, done, (res, bool(res.get("phone")))) if isinstance(r, dict) and r.get("mtime") == m]
+    if not rs:
+        return None
+    at = lambda x: str(x[0].get("at") or "")
+    out = [x for x in (max(rs, key=at)[0].get("fixes") or []) if not str(x).startswith("Phone: ")]
+    phone = [x for x in rs if x[1]]
+    if phone:
+        out += [x for x in (max(phone, key=at)[0].get("fixes") or []) if str(x).startswith("Phone: ")]
+    return list(dict.fromkeys(out))
 
 
 def refuse(todo):

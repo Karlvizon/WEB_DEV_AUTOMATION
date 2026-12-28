@@ -87,6 +87,40 @@ def chunks(seq, n):
         yield seq[i:i + n]
 
 
+def stnorm(s):
+    """monday status label for comparing: case and spaces do not count (2026-12-28: "Sitemap Only" vs "sitemap only ")."""
+    return " ".join(str(s or "").split()).lower()
+
+
+def tmp_name(path):
+    """A temp file of our own next to `path` (2026-12-28): the pid keeps two overlapping runs from sharing one temp file."""
+    return Path(f"{path}.{os.getpid()}.tmp")
+
+
+def write_json(path, obj, **kw):
+    """Write JSON in one step (2026-12-28): temp file + os.replace, so a crash or a reader never sees half a file.
+    Windows refuses the replace for a moment while another program has the file open - retry briefly."""
+    tmp = tmp_name(path)
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, **kw)
+    for n in range(10):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if n == 9:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(0.3)
+
+
+def warn_full(what, got, cap):
+    """A list that came back exactly as long as its limit may be cut off (2026-12-28) - say so (stderr: --signature
+    prints its JSON on stdout)."""
+    if got >= cap:
+        print(f"  ! {what}: monday returned {got} (the limit) - some may be missing", file=sys.stderr)
+
+
 def link_url(text):
     text = (text or "").strip()
     m = re.search(r"https?://\S+", text)      # "Title, City | Dealer - https://..." -> the URL
@@ -101,10 +135,11 @@ def design_ready(recs):
     """User, 2026-12-16: "everything that is assigned to me that already has a design put them on the claude turn".
     A Final MLP assigned to the owner with a BLANK monday status counts as Assigned when its parent's Page Design
     subitem already holds a Figma link. monday itself is not changed (read-only); the row is marked design_ready."""
-    blank = [r for r in recs if r["type"] == "MLP" and not r["status"]]
+    blank = [r for r in recs if r["type"] == "MLP" and not stnorm(r["status"])]
     found = 0
     for part in chunks(blank, 50):
-        d = gql('query($ids:[ID!]) { items(ids:$ids) { id subitems { id name column_values(ids:["status","link_mkypndq6"]) { id text } } } }',
+        # limit:100 (2026-12-28): items(ids:) returns only 25 by default - pages 26-50 of a chunk were silently skipped
+        d = gql('query($ids:[ID!]) { items(ids:$ids, limit:100) { id subitems { id name column_values(ids:["status","link_mkypndq6"]) { id text } } } }',
                 {"ids": [str(r["item_id"]) for r in part]})
         subs = {int(it["id"]): it.get("subitems") or [] for it in d.get("items") or []}
         for r in part:
@@ -124,6 +159,50 @@ def design_ready(recs):
     return found
 
 
+DESIGN_OPEN = ("needs revision", "working on it")   # Page Design statuses that mean "the design is not finished yet" (stnorm form)
+HOLD_FILE = HERE / "webapp" / "design_hold.json"
+
+
+def design_hold(recs):
+    """User, 2026-12-23: "If the revision or MLP that was assigned to me is still under design revision dont show it yet
+    on the tracker wait for the design to be finish and after that show it to the tracker". An open MLP whose parent's
+    Page Design subitem is Needs Revision / Working on it is held back (not a tracker row, not in Claude's queue) and
+    listed in webapp/design_hold.json; it shows again on the first refresh after the design moves on (Waiting for
+    Review, Approved...). READ-ONLY, one call per 50 pages. Returns (kept, held). Never raises: on an error nothing is held."""
+    cand = [r for r in recs if r["type"] == "MLP" and not is_done(r["status"])]
+    held = []
+    try:
+        for part in chunks(sorted({r["item_id"] for r in cand}), 50):
+            # limit:100 (2026-12-28): the default of 25 dropped parents 26-50 -> their pages were never held
+            d = gql('query($ids:[ID!]) { items(ids:$ids, limit:100) { id subitems { id name column_values(ids:["status"]) { id text } } } }',
+                    {"ids": [str(i) for i in part]})
+            for it in d.get("items") or []:
+                for s in it.get("subitems") or []:
+                    if (s.get("name") or "").strip().lower() != "page design":
+                        continue
+                    st = ((s.get("column_values") or [{}])[0].get("text") or "").strip()
+                    if stnorm(st) in DESIGN_OPEN:
+                        for r in cand:
+                            if r["item_id"] == int(it["id"]):
+                                held.append(dict(r, page_design_status=st, page_design_id=int(s["id"])))
+    except Exception as e:   # noqa: BLE001 - a failed check must not hide pages
+        print(f"  ! design-hold check failed, nothing held: {e}"[:300])
+        held = []
+    ids = {h["subitem_id"] for h in held}
+    write_json(HOLD_FILE, {"checked_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "items": held}, indent=1, ensure_ascii=False)
+    if held:
+        print(f"  {len(held)} page(s) held until the design is finished: "
+              + "; ".join(f"{h['dealer']} - {h['mlp']} (Page Design: {h['page_design_status']})" for h in held))
+    return [r for r in recs if r["subitem_id"] not in ids], held
+
+
+def held_ids():
+    try:
+        return {int(h["subitem_id"]) for h in json.loads(HOLD_FILE.read_text(encoding="utf-8")).get("items", [])}
+    except (OSError, ValueError, KeyError):
+        return set()
+
+
 # ---------------------------------------------------------------- steps 1 + 2
 def signature():
     """Cheap change check for auto-update (user, 2026-11-13: "update if it was updated on monday").
@@ -135,10 +214,15 @@ def signature():
         parents = sorted({int(i["item_id"]) for i in json.load(open(DATA, encoding="utf-8")).get("items", []) if i.get("item_id")})
     except (OSError, ValueError):
         parents = []
+    try:   # pages held for their design: a Page Design status change must bring them in right away (2026-12-23)
+        parents = sorted(set(parents) | {int(h["item_id"]) for h in json.loads(HOLD_FILE.read_text(encoding="utf-8")).get("items", [])})
+    except (OSError, ValueError, KeyError):
+        pass
     if not parents:
         return {"sig": "none", "subitems": 0}
     d = gql("query($ids:[ID!]) { items(ids:$ids, limit:100) { id subitems { id updated_at updates(limit:3) { id updated_at } } } }",
             {"ids": [str(p) for p in parents]})
+    warn_full("change check: parent items", len(d["items"]), 100)
     parts = []
     for it in d["items"]:
         for sub in it.get("subitems") or []:
@@ -174,11 +258,14 @@ def new_assignments(minutes=20):
             known |= {int(i["subitem_id"]) for k in ("items", "approved") for i in d.get(k, []) if i.get("subitem_id")}
         except (OSError, ValueError):
             pass
-        since = datetime.fromtimestamp(time.time() - minutes * 60, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        known |= held_ids()   # held for the design: already known, not a "new page"
+        since =datetime.fromtimestamp(time.time() - minutes * 60, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         r = gql('query($ids:[ID!], $f:ISO8601DateTime) { boards(ids:$ids, limit:100) { activity_logs(from:$f, limit:100) '
                 '{ event data } } }', {"ids": boards, "f": since})
         new = set()
+        warn_full("new-assignment check: boards", len(r["boards"]), 100)
         for b in r["boards"]:
+            warn_full("new-assignment check: activity log of one board", len(b.get("activity_logs") or []), 100)
             for a in b.get("activity_logs") or []:
                 if a.get("event") != "add_owner":   # the assignment itself ("subscribe" also happens on mentions)
                     continue
@@ -194,6 +281,7 @@ def new_assignments(minutes=20):
 def subitem_boards():
     d = gql("query($w:[ID!]) { boards(workspace_ids:$w, limit:500) { id name } }", {"w": [int(settings.get("workspace_id"))]})
     skip = settings.get("skip_boards") or SKIP
+    warn_full("workspace boards", len(d["boards"]), 500)
     out = []
     for b in d["boards"]:
         n = b["name"]
@@ -208,8 +296,20 @@ def subitem_boards():
     return out
 
 
-ITEM_FIELDS = '''id name parent_item { id name board { id name } }
+ITEM_FIELDS = '''id name parent_item { id name board { id name } column_values(types:[status]) { id text column { title } } }
   column_values(ids:["status","date0","date_mkyp4bky","link_mkypndq6"]) { id text }'''
+# parent status columns (2026-12-22): the project row's "Site Live ?" column (title differs per board: "Site Live?",
+# "SLP Done?", "Site Live Done?") - "Complete" = the page is live -> it leaves the Go live tab (user: "If they are tag as
+# live in monday remove them in go live in the tracker so that its not confusing")
+SITE_LIVE_COL = re.compile(r"site\s*live|^slp\b", re.I)
+
+
+def parent_site_live(p):
+    """The project row's Site Live column text ('' when the board has none)."""
+    for c in (p or {}).get("column_values") or []:
+        if SITE_LIVE_COL.search(((c.get("column") or {}).get("title") or "").strip()):
+            return (c.get("text") or "").strip()
+    return ""
 
 
 def owner_subitems(boards, owner_id):
@@ -226,6 +326,17 @@ def owner_subitems(boards, owner_id):
                 nx = gql('query($c:String!) { next_items_page(limit:200, cursor:$c) { cursor items { %s } } }' % ITEM_FIELDS, {"c": cur})
                 found += nx["next_items_page"]["items"]
                 cur = nx["next_items_page"].get("cursor")
+    return found
+
+
+def page_all(page, fields, limit):
+    """Every item of one items_page answer: follows next_items_page cursors like owner_subitems (2026-12-28 - a board
+    with more than `limit` items was cut off silently)."""
+    found, cur = list(page.get("items") or []), page.get("cursor")
+    while cur:
+        nx = gql('query($c:String!) { next_items_page(limit:%d, cursor:$c) { cursor items { %s } } }' % (limit, fields), {"c": cur})
+        found += nx["next_items_page"]["items"]
+        cur = nx["next_items_page"].get("cursor")
     return found
 
 
@@ -246,7 +357,15 @@ def to_record(it):
     return rec
 
 
-LIVE_DONE = ("On Sitemap", "Site Live", "Live")   # finished statuses of a page besides Approved (2026-12-18)
+# finished statuses of a page besides Approved (2026-12-18), stnorm form. "Sitemap Only" added 2026-12-28: the web app
+# already counts it as live (index.html liveIsLive) - 10 Mercedes-Benz of Alexandria city pages stayed open forever.
+LIVE_DONE = ("on sitemap", "sitemap only", "site live", "live")
+
+
+def is_done(status):
+    """Approved or one of the LIVE_DONE statuses (case / spaces do not count)."""
+    s = stnorm(status)
+    return s == "approved" or s in LIVE_DONE
 SIDE_TASKS = ("final mlp", "final mobile check", "metatags & metadata", "seo review", "site live")
 
 
@@ -259,17 +378,15 @@ def save_unplaced(raw):
         name = (it.get("name") or "").strip()
         cv = {c["id"]: c.get("text") or "" for c in it.get("column_values") or []}
         status = (cv.get("status") or "").strip()
-        if to_record(it) or name.lower() in SIDE_TASKS or status == "Approved":
+        if to_record(it) or name.lower() in SIDE_TASKS or stnorm(status) == "approved":
             continue
         p = it.get("parent_item") or {}
         out.append({"subitem_id": int(it["id"]), "name": name, "status": status or "-", "parent": (p.get("name") or "").strip(),
                     "item_id": int(p.get("id") or 0), "dealer": ((p.get("board") or {}).get("name") or "").strip(),
                     "board_id": int((p.get("board") or {}).get("id") or 0)})
     out = list({u["subitem_id"]: u for u in out}.values())
-    f = HERE / "webapp" / "unplaced.json"
-    json.dump({"checked_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "items": out},
-              open(f.with_suffix(".tmp"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
-    os.replace(f.with_suffix(".tmp"), f)
+    write_json(HERE / "webapp" / "unplaced.json", {"checked_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "items": out},
+               indent=1, ensure_ascii=False)
     if out:
         print(f"  {len(out)} assigned task(s) the tracker could not place: " + "; ".join(f"{u['dealer']} - {u['name']}" for u in out))
 
@@ -286,16 +403,15 @@ def save_assigned(raw):
         cv = {c["id"]: c.get("text") or "" for c in it.get("column_values") or []}
         pr = projects.setdefault(p["id"], {"item_id": int(p["id"]), "project": (p.get("name") or "").strip(),
                                            "dealer": (p.get("board") or {}).get("name", "").strip(),
-                                           "board_id": int((p.get("board") or {}).get("id") or 0), "subitems": []})
+                                           "board_id": int((p.get("board") or {}).get("id") or 0),
+                                           "site_live": parent_site_live(p), "subitems": []})
         if any(s["subitem_id"] == int(it["id"]) for s in pr["subitems"]):
             continue
         pr["subitems"].append({"subitem_id": int(it["id"]), "name": (it.get("name") or "").strip(),
                                "status": (cv.get("status") or "").strip(), "assigned": cv.get("date0") or None,
                                "due": cv.get("date_mkyp4bky") or None})
     out = {"refreshed_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "projects": list(projects.values())}
-    f = HERE / "webapp" / "assigned.json"
-    json.dump(out, open(f.with_suffix(".tmp"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
-    os.replace(f.with_suffix(".tmp"), f)
+    write_json(HERE / "webapp" / "assigned.json", out, indent=1, ensure_ascii=False)
 
 
 def unassigned_mlps(boards_by_name):
@@ -315,19 +431,20 @@ def unassigned_mlps(boards_by_name):
             else:
                 missing.append(dn)
         sub = 'subitems { id name column_values(ids:["person","status"]) { id text value } }'
+        fields = 'id name group { title } ' + sub
         out = []
         for grp in chunks(sorted(ids), 4):
-            d = gql('query($ids:[ID!]) { boards(ids:$ids) { id name items_page(limit:500) { items { id name group { title } %s } } } }' % sub,
+            d = gql('query($ids:[ID!]) { boards(ids:$ids) { id name items_page(limit:500) { cursor items { %s } } } }' % fields,
                     {"ids": [str(i) for i in grp]})
             for b in d["boards"]:
-                for it in b["items_page"]["items"]:
+                for it in page_all(b["items_page"], fields, 500):   # all pages of the board, not the first 500 (2026-12-28)
                     subs = {(s.get("name") or "").strip().lower(): s for s in it.get("subitems") or []}
                     fm = subs.get("final mlp")
                     if not fm:
                         continue
                     cv = {c["id"]: c for c in fm.get("column_values") or []}
                     status = ((cv.get("status") or {}).get("text") or "").strip()
-                    if status == "Approved":
+                    if stnorm(status) == "approved":
                         continue
                     try:
                         pt = (json.loads((cv.get("person") or {}).get("value") or "null") or {}).get("personsAndTeams") or []
@@ -347,10 +464,8 @@ def unassigned_mlps(boards_by_name):
                                 "subitem_id": int(fm["id"]), "status": status, "team": (cv.get("person") or {}).get("text") or "",
                                 "design": st("page design"), "content": st("mlp content")})
         out.sort(key=lambda u: (u["dealer"].lower(), u["mlp"].lower()))
-        f = HERE / "webapp" / "unassigned.json"
-        json.dump({"checked_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "dealers": sorted(want.values()),
-                   "missing_boards": missing, "items": out}, open(f.with_suffix(".tmp"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
-        os.replace(f.with_suffix(".tmp"), f)
+        write_json(HERE / "webapp" / "unassigned.json", {"checked_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                   "dealers": sorted(want.values()), "missing_boards": missing, "items": out}, indent=1, ensure_ascii=False)
         print(f"  {len(out)} MLP(s) with no developer yet in your {len(ids)} dealerships"
               + (f" (no monday board for: {', '.join(missing)})" if missing else ""))
     except Exception as e:   # noqa: BLE001
@@ -358,25 +473,32 @@ def unassigned_mlps(boards_by_name):
 
 
 # ---------------------------------------------------------------- step 2b
-UPD = '''updates(limit:15) { id created_at creator { id name } text_body assets { id name public_url }
-  replies { id created_at creator { id name } text_body } }'''
+# updates(limit:50) (2026-12-28, was 15): a busy subitem's older QA comments fell off the list. 5 parents per call instead
+# of 10 keeps the query cost about where it was (today's busiest subitem has 7 updates).
+UPD_LIMIT = 50
+UPD = '''updates(limit:%d) { id created_at creator { id name } text_body assets { id name public_url }
+  replies { id created_at creator { id name } text_body } }''' % UPD_LIMIT
 
 
 def parent_updates(parent_ids):
     items = []
-    for ids in chunks(sorted(set(parent_ids)), 10):
-        d = gql('query($ids:[ID!]) { items(ids:$ids) { id subitems { id name board { id } column_values(ids:["status","person"]) { id text } %s } } }' % UPD,
+    for ids in chunks(sorted(set(parent_ids)), 5):
+        d = gql('query($ids:[ID!]) { items(ids:$ids, limit:100) { id subitems { id name board { id } column_values(ids:["status","person"]) { id text } %s } } }' % UPD,
                 {"ids": [str(i) for i in ids]})
         items += d["items"]
+        for it in d["items"]:
+            for s in it.get("subitems") or []:
+                warn_full(f"updates of subitem {s.get('id')} ({(s.get('name') or '').strip()})", len(s.get("updates") or []), UPD_LIMIT)
     return {"items": items}
 
 
 # ---------------------------------------------------------------- step 3b
 def refresh_cms():
     """Dealer Login and Setup board: CMS name + CMS link (the column's URL) + the item id (= Credentials button, 2026-11-20)."""
-    d = gql('query { boards(ids:[%d]) { items_page(limit:500) { items { id name column_values(ids:["link_mkzsam3e"]) { text value } } } } }' % CMS_BOARD)
+    fields = 'id name column_values(ids:["link_mkzsam3e"]) { text value }'
+    d = gql('query { boards(ids:[%d]) { items_page(limit:500) { cursor items { %s } } } }' % (CMS_BOARD, fields))
     cms, links = {}, {}
-    for it in d["boards"][0]["items_page"]["items"]:
+    for it in page_all(d["boards"][0]["items_page"], fields, 500):   # every dealer, not the first 500 (2026-12-28)
         cv = it["column_values"][0] if it["column_values"] else {}
         t = (cv.get("text") or "").strip()
         try:
@@ -387,9 +509,8 @@ def refresh_cms():
         if t:
             cms[name] = t.split(" - ", 1)[0].strip()
         links[name] = {"cms": url.strip() if url.strip().lower().startswith("http") else "", "item": str(it["id"])}
-    json.dump({"source": f"monday board 'Dealer Login and Setup' ({CMS_BOARD}), column CMS (link_mkzsam3e)",
-               "checked_at": date.today().isoformat(), "board": CMS_BOARD, "cms": cms, "links": links},
-              open(HERE / "cms_directory.json", "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+    write_json(HERE / "cms_directory.json", {"source": f"monday board 'Dealer Login and Setup' ({CMS_BOARD}), column CMS (link_mkzsam3e)",
+               "checked_at": date.today().isoformat(), "board": CMS_BOARD, "cms": cms, "links": links}, indent=1, ensure_ascii=False)
     return len(cms)
 
 
@@ -445,6 +566,7 @@ def main():
     n_ready = design_ready(recs)
     if n_ready:
         print(f"  {n_ready} Final MLP with a blank monday status but a Figma design - counted as Assigned (Claude's turn)")
+    recs, held = design_hold(recs)
     save_assigned(raw)
     save_unplaced(raw)
     unassigned_mlps(DEALER_BOARDS)
@@ -456,9 +578,9 @@ def main():
     # No Final Mobile Check assigned to the owner = nothing to wait for.
     def mobile_open(r):
         f = fmc.get(r["item_id"])
-        if r["type"] != "MLP" or r["status"] != "Approved" or not f:
+        if r["type"] != "MLP" or stnorm(r["status"]) != "approved" or not f:
             return None
-        return f if f["status"] != "Approved" else None
+        return f if stnorm(f["status"]) != "approved" else None
     for r in recs:
         f = mobile_open(r)
         if f:
@@ -466,14 +588,14 @@ def main():
     # finished like Approved (user, 2026-12-18): a city page set to On Sitemap / Site Live / Live on monday is done - it
     # leaves the work lists (it fell into On hold) and goes on the Approved list with that status. Folder clean-up still
     # waits for a real "Approved" (project_folders.json keeps the monday status).
-    done = lambda r: r["status"] == "Approved" or r["status"] in LIVE_DONE
+    done = lambda r: is_done(r["status"])
     items = [r for r in recs if not done(r)]
     approved = []
     for r in recs:
         if not done(r):
             continue
         a = {k: r[k] for k in ("dealer", "mlp", "subitem_id", "item_id", "board_id", "assigned", "due", "live_url")}
-        if r["status"] != "Approved":
+        if stnorm(r["status"]) != "approved":
             a["done_as"] = r["status"]
         prev = old_appr.get(r["subitem_id"])
         a["first_seen_approved"] = (prev or {}).get("first_seen_approved") or date.today().isoformat()
@@ -490,13 +612,12 @@ def main():
 
     data = {"owner": owner, "owner_id": owner_id, "checked_at": date.today().isoformat(),
             "items": items, "refreshed_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "approved": approved}
-    tmp = DATA.with_suffix(".tmp")
-    json.dump(data, open(tmp, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
-    os.replace(tmp, DATA)
+    write_json(DATA, data, indent=1, ensure_ascii=False)   # temp name with the pid (2026-12-28)
 
     # 2b revisions
-    upd_file = HERE / "_updates_query.json"
-    json.dump(parent_updates([i["item_id"] for i in items]), open(upd_file, "w", encoding="utf-8"), ensure_ascii=False)
+    upd_file = HERE / f"_updates_query.{os.getpid()}.json"   # pid: two overlapping runs never share it (2026-12-28)
+    with open(upd_file, "w", encoding="utf-8") as fh:
+        json.dump(parent_updates([i["item_id"] for i in items]), fh, ensure_ascii=False)
     code, out = run(HERE / "make_updates_raw.py", upd_file)
     upd_file.unlink(missing_ok=True)
     if code:
@@ -521,18 +642,21 @@ def main():
         print(f"  ! CMS logins backup skipped ({type(e).__name__})")
 
     # intake for new Assigned MLPs
+    # 2026-12-28: never when brief.json is already there - a page back from the design hold (or back on the tracker) counts
+    # as "added" and intake rewrote its brief (and its intake_at) every time.
     added_ids = {i["subitem_id"] for i in added}
     for i in items:
         dr = i.get("design_ready")
-        has_brief = (Path(settings.get("mlp_root") or "") / i["dealer"] / f"{i['mlp']}, {i['dealer']}" / "brief.json").exists() if dr else True
-        if i["type"] == "MLP" and i["status"] == "Assigned" and (i["subitem_id"] in added_ids or (dr and not has_brief)):
+        has_brief = (Path(settings.get("mlp_root") or "") / i["dealer"] / f"{i['mlp']}, {i['dealer']}" / "brief.json").exists()
+        if i["type"] == "MLP" and stnorm(i["status"]) == "assigned" and (i["subitem_id"] in added_ids or dr) and not has_brief:
             ids = [str(i["subitem_id"])] + ([str(dr["page_design_id"]), str(i["item_id"])] if dr else [])
             d = gql('query($ids:[ID!]) { items(ids:$ids) { updates(limit:30) { id created_at creator { name } text_body body } } }',
                     {"ids": ids})
             if dr:      # the brief may sit on Page Design / the parent; the Figma + content doc come from the subitem links
                 d["design"] = {"figma": dr["figma"], "content_doc": dr["content_doc"]}
-            f = HERE / "_intake_query.json"
-            json.dump(d, open(f, "w", encoding="utf-8"), ensure_ascii=False)
+            f = HERE / f"_intake_query.{os.getpid()}.json"   # pid (2026-12-28)
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump(d, fh, ensure_ascii=False)
             code, out = run(HERE / "production.py", "intake", f, i["dealer"], i["mlp"])
             f.unlink(missing_ok=True)
             print(f"  intake {i['dealer']} - {i['mlp']}: {'ok' if code == 0 else 'FAILED'}")
@@ -544,21 +668,30 @@ def main():
         sys.exit(1)
 
     # 4c project folder status + clean-up of approved projects
+    # 2026-12-28: a broken project_folders.json is reported and left alone (never overwritten); written in one step
     pf = HERE / "project_folders.json"
-    cfg = json.load(open(pf, encoding="utf-8"))
-    by_key = {(r["dealer"], r["mlp"]): r["status"] for r in recs}
-    newly_approved = 0
-    for e in cfg["projects"]:
-        st = by_key.get((e["dealer"], e["mlp"]))
-        if st and e.get("status") != st:
-            newly_approved += st == "Approved"
-            if e.get("status") == "Approved":     # back from Approved (Final Mobile Check revision): clean again later
-                e.pop("cleaned", None)
-            e["status"] = st
-    json.dump(cfg, open(pf, "w", encoding="utf-8"), indent=1)
     cleanup = ""
-    if any(e.get("status") == "Approved" and not e.get("cleaned") for e in cfg["projects"]):
-        code, cleanup = run(HERE / "cleanup_approved.py", "--delete")
+    try:
+        cfg = json.load(open(pf, encoding="utf-8"))
+        if not isinstance(cfg.get("projects"), list):
+            raise ValueError("no projects list")
+    except (OSError, ValueError, AttributeError) as e:
+        cfg = None
+        print(f"  ! project_folders.json could not be read ({type(e).__name__}: {str(e)[:120]}) - folder status and clean-up "
+              "skipped; the file was not changed. Fix it or restore a copy.")
+    if cfg is not None:
+        by_key = {(r["dealer"], r["mlp"]): r["status"] for r in recs}
+        newly_approved = 0
+        for e in cfg["projects"]:
+            st = by_key.get((e["dealer"], e["mlp"]))
+            if st and e.get("status") != st:
+                newly_approved += stnorm(st) == "approved"
+                if stnorm(e.get("status")) == "approved":     # back from Approved (Final Mobile Check revision): clean again later
+                    e.pop("cleaned", None)
+                e["status"] = st
+        write_json(pf, cfg, indent=1)
+        if any(e.get("status") == "Approved" and not e.get("cleaned") for e in cfg["projects"]):
+            code, cleanup = run(HERE / "cleanup_approved.py", "--delete")
 
     # 5 report
     st = json.load(open(HERE / "tracker_state.json", encoding="utf-8"))

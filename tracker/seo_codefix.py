@@ -99,10 +99,12 @@ def script_fix(src, t):
     out = src
     want = ex.get("h1")
     found = h1s(out)
+    # an H1 that already reads right is the one to keep, wherever it is; only rewrite the first when none matches (2026-12-28)
+    keep = next((i for i, h in enumerate(found) if want and norm(h[3]) == norm(want)), 0)
     if want:
         if not found:
             left.append(f'add the H1 "{want}" - there is no H1 in this block, so where it goes is a judgement call')
-        elif norm(found[0][3]) != norm(want):
+        elif norm(found[keep][3]) != norm(want):
             new_inner = set_h1_text(found[0][3], want)
             if new_inner is None:
                 left.append(f'change the first H1 to "{want}" (its markup is mixed, so the script left it)')
@@ -113,7 +115,7 @@ def script_fix(src, t):
                 changes.append(f'H1 changed from "{old_text}" to "{want}"')
     if wants_one_h1(t):
         found = h1s(out)
-        for s, e, attrs, inner in reversed(found[1:]):
+        for s, e, attrs, inner in reversed([h for i, h in enumerate(found) if i != keep]):
             out = out[:s] + f"<h2{attrs}>{inner}</h2>" + out[e:]
         if len(found) > 1:
             changes.append(f"{len(found) - 1} extra H1 changed to H2 (text and classes kept) - check its look in Compare")

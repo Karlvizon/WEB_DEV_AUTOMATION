@@ -106,7 +106,9 @@ def add_space(inner):
             prev = "".join(out)
             nxt = parts[j] if j < len(parts) else ""
             joins = any(re.match(rf"</?{JOIN_TAGS}\b", t, re.I) for t in run) and not any(re.match(r"<br\b", t, re.I) for t in run)
-            if joins and re.search(r"[A-Za-z0-9.,]$", re.sub(r"<[^>]+>", "", prev)) and re.match(r"[A-Za-z0-9]", nxt):
+            # a lowercase brand prefix in its own span ("<span class=..-lc>e</span>Trunk", "my</span>GMC") is one word - no space
+            lc_prefix = re.search(r"""<span\b[^>]*class\s*=\s*["'][^"']*[\s_-]lc\b[^"']*["'][^>]*>[a-z]+$""", prev)
+            if joins and not lc_prefix and re.search(r"[A-Za-z0-9.,]$", re.sub(r"<[^>]+>", "", prev)) and re.match(r"[A-Za-z0-9]", nxt):
                 out.append(" ")
                 n += 1
             out.extend(run)
@@ -129,14 +131,20 @@ def with_class(attrs):
 def transform(src, skip_caps=(), skip_space=()):
     """-> (new html, report). skip_* = heading plain texts to leave alone (failed the look check)."""
     rep = {"caps": [], "spaces": [], "alts": 0}
-    heads = []                                     # (position, plain text) for alt text
+    heads = []                                     # (position in the output, plain text) for alt text
+    grew = [0]   # how much the output has grown so far, so heading positions match the img positions (2026-12-28)
 
     def head(m):
+        new = _head(m)
+        grew[0] += len(new) - len(m.group(0))
+        return new
+
+    def _head(m):
         if m.group(1):
             return m.group(1)
         tag, attrs, inner = m.group(2), m.group(3), m.group(4)
         txt = plain(inner)
-        heads.append((m.start(), txt))
+        heads.append((m.start() + grew[0], txt))
         if txt not in skip_space:
             inner2, n = add_space(inner)
             if n:
@@ -152,6 +160,8 @@ def transform(src, skip_caps=(), skip_space=()):
     out = HEAD_RE.sub(head, src)
 
     def img(m):
+        if m.group(1):          # <script>/<style> block: left alone
+            return m.group(1)
         if re.search(r"\balt\s*=", m.group(0), re.I):
             return m.group(0)
         pos = m.start()
@@ -163,10 +173,26 @@ def transform(src, skip_caps=(), skip_space=()):
         rep["alts"] += 1
         return m.group(0)[:4] + f' alt="{htmllib.escape(alt[:110], quote=True)}"' + m.group(0)[4:]
 
-    parts = re.split(r"(<script\b.*?</script\s*>|<style\b.*?</style\s*>)", out, flags=re.S | re.I)
-    # positions for "nearest heading above" are in the pre-sub text; close enough because heads only grow by a few chars
-    out = "".join(p if re.match(r"<(script|style)\b", p, re.I) else re.sub(r"<img\b[^>]*>", img, p, flags=re.I) for p in parts)
+    # one pass over the whole text (not per piece after splitting out <style>/<script>): img positions were counted
+    # from the start of each piece, so a <style> before the images took the alt from the wrong heading (2026-12-28)
+    out = re.sub(r"(<script\b.*?</script\s*>|<style\b.*?</style\s*>)|<img\b[^>]*>", img, out, flags=re.S | re.I)
     return out, rep
+
+
+def read_page(p):
+    """-> (text, encoding) without losing bytes: UTF-8 (BOM kept), else cp1252 (old pages with e-acute, (R), curly quotes).
+    errors="ignore" + writing back as UTF-8 silently deleted those characters (2026-12-28). None = neither: leave the file alone."""
+    b = Path(p).read_bytes()
+    for enc in ("utf-8-sig" if b.startswith(b"\xef\xbb\xbf") else "utf-8", "cp1252"):
+        try:
+            return b.decode(enc), enc
+        except UnicodeDecodeError:
+            pass
+    return None, None
+
+
+def write_page(p, text, enc):
+    Path(p).write_bytes(text.encode(enc, errors="xmlcharrefreplace" if enc == "cp1252" else "strict"))
 
 
 def page_id(src):
@@ -213,20 +239,26 @@ def snap(files):
     return json.loads(r.stdout)
 
 
-def look_check(main, new_src, rep):
-    """Render before/after; -> (caps texts that changed look, space texts that changed more than a space)."""
+def look_check(main, new_src, rep, enc="utf-8"):
+    """Render before/after; -> (caps texts that changed look, space texts that changed more than a space, why all were held back)."""
     tmp = main.with_name(main.stem + ".seo-check.html")
-    tmp.write_text(new_src, encoding="utf-8")
+    write_page(tmp, new_src, enc)    # same encoding as the page, so both render the same characters (2026-12-28)
     try:
         s = snap([main, tmp])
     finally:
         tmp.unlink(missing_ok=True)
-    a, b = s[str(main)], s[str(tmp)]
+    a, b = s.get(str(main)) or {}, s.get(str(tmp)) or {}
     bad_caps, bad_space = set(), set()
     caps_old = {o for o, _n in rep["caps"]}
+    # a page that did not open, or no headings in the original, proves nothing: do not apply (2026-12-28)
+    why = a.get("load_error") or b.get("load_error")
+    if why:
+        return caps_old, set(rep["spaces"]), "the look check could not open the page"
+    if not a.get("1920") or not a.get("390"):
+        return caps_old, set(rep["spaces"]), "the look check found no headings in the page"
     for w in ("1920", "390"):
-        if len(a[w]) != len(b[w]):
-            return caps_old, set(rep["spaces"])        # headings added/removed by scripts: change nothing
+        if len(a[w]) != len(b.get(w) or []):
+            return caps_old, set(rep["spaces"]), ""        # headings added/removed by scripts: change nothing
         for (t1, x1, w1, h1), (t2, x2, w2, h2) in zip(a[w], b[w]):
             same = x1 == x2 and abs(w1 - w2) <= 1 and abs(h1 - h2) <= 1
             if same:
@@ -237,7 +269,7 @@ def look_check(main, new_src, rep):
                 bad_caps.add(key)
             elif not spaced:
                 bad_space.update(o for o in rep["spaces"] if re.sub(r"\W", "", o.upper()) == re.sub(r"\W", "", x1.upper()))
-    return bad_caps, bad_space
+    return bad_caps, bad_space, ""
 
 
 def fix(folder, dry=False):
@@ -246,13 +278,15 @@ def fix(folder, dry=False):
     if not htmls:
         return {"fixed": 0, "error": "no page files"}
     main = htmls[0]
-    src = main.read_text(encoding="utf-8", errors="ignore")
+    src, enc = read_page(main)
+    if src is None:
+        return {"fixed": 0, "error": f"{main.name} is not UTF-8 or cp1252 text - left alone"}
     new, rep = transform(src)
     skipped = []
     if (rep["caps"] or rep["spaces"]) and not dry:
-        bad_caps, bad_space = look_check(main, add_css_html(new, page_id(src)) if rep["caps"] else new, rep)
+        bad_caps, bad_space, why = look_check(main, add_css_html(new, page_id(src)) if rep["caps"] else new, rep, enc)
         if bad_caps or bad_space:
-            skipped = [f"left as is (the look changed): {t}" for t in sorted(bad_caps | bad_space)]
+            skipped = [f"left as is ({why or 'the look changed'}): {t}" for t in sorted(bad_caps | bad_space)]
             new, rep = transform(src, bad_caps, bad_space)
     total = len(rep["caps"]) + len(rep["spaces"]) + rep["alts"]
     result = {"fixed": total, "caps": rep["caps"], "spaces": rep["spaces"], "alts": rep["alts"], "skipped": skipped, "files": []}
@@ -260,8 +294,11 @@ def fix(folder, dry=False):
         return result
     bak = folder / "qa" / f"seo-fix-{datetime.now():%Y%m%d-%H%M%S}"
     for p in htmls + css:
-        s = p.read_text(encoding="utf-8", errors="ignore")
-        bad_caps = {t for t in (x.split(": ", 1)[1] for x in skipped)}
+        s, penc = read_page(p)
+        if s is None:   # unknown encoding: leave the file alone and say so (2026-12-28)
+            result.setdefault("not_read", []).append(str(p.relative_to(folder)))
+            continue
+        bad_caps = {t for t in (x.split("): ", 1)[1] for x in skipped)}
         if p.suffix == ".html":
             out, _r = transform(s, bad_caps, bad_caps)
             if rep["caps"]:
@@ -273,7 +310,7 @@ def fix(folder, dry=False):
             dest = bak / p.relative_to(folder)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, dest)
-            p.write_text(out, encoding="utf-8")
+            write_page(p, out, penc)   # back in the encoding it came in (BOM kept) (2026-12-28)
             result["files"].append(str(p.relative_to(folder)))
     result["backup"] = str(bak)
     return result

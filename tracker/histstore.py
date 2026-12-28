@@ -30,6 +30,47 @@ def _retry(fn, secs=5.0):
             time.sleep(0.05)
 
 
+class Busy(Exception):
+    """Another program holds .tracker.lock."""
+
+
+@contextmanager
+def tracker_lock(path, who, wait=120.0, stale=300.0, poll=1.0):
+    """The .tracker.lock shared by the engine, web edits and restore (2026-12-28).
+    Taken in one step (O_EXCL), so two programs can never both get it; only the holder removes it (its own token)."""
+    lk, end = str(path), time.time() + wait
+    token = f"{who} {os.getpid()} {time.time():.6f} {time.strftime('%Y-%m-%d %H:%M:%S')}"
+    while True:
+        try:
+            fd = os.open(lk, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            try:
+                os.write(fd, token.encode("utf-8"))
+            finally:
+                os.close(fd)
+            break
+        except OSError:                       # taken (or Windows is still deleting it)
+            try:   # only the age is checked while waiting: reading it would block the holder's delete on Windows
+                if time.time() - os.path.getmtime(lk) > stale:
+                    old = Path(lk).read_text(encoding="utf-8", errors="replace")
+                    time.sleep(0.05)
+                    if time.time() - os.path.getmtime(lk) > stale and Path(lk).read_text(encoding="utf-8", errors="replace") == old:
+                        os.unlink(lk)            # left behind by a stopped program
+                        continue
+            except OSError:
+                pass
+            if time.time() > end:
+                raise Busy("another program is updating the tracker (.tracker.lock)")
+            time.sleep(poll)
+    try:
+        yield
+    finally:
+        try:
+            if Path(lk).read_text(encoding="utf-8", errors="replace") == token:
+                _retry(lambda: os.unlink(lk), 5)
+        except OSError:
+            pass
+
+
 @contextmanager
 def lock(path=HIST, wait=20.0, stale=60.0):
     lk, end = str(path) + ".lock", time.time() + wait

@@ -46,7 +46,14 @@ def _write(p, data):
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(p)
+    for i in range(10):   # Windows refuses the swap while the page is reading the chat - retry briefly
+        try:
+            tmp.replace(p)
+            return
+        except PermissionError:
+            if i == 9:
+                raise
+            time.sleep(0.2)
 
 
 def _now():
@@ -257,6 +264,14 @@ def send(body):
                                                            "by itself right after (Stop cancels it)") if wait_for else "Starting Claude…",
                     "tools": [], "started": _now(), "waiting": bool(wait_for),
                     "tokens": {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0}, "proc": None, "stopped": False}
+    try:   # whatever fails from here on must not leave the chat stuck as "running" (2026-12-28)
+        return _start(cid, c, sc, mode, text, body)
+    except Exception as e:
+        RUN.pop(cid, None)
+        return {"error": f"The message could not be sent ({type(e).__name__}: {e})"}
+
+
+def _start(cid, c, sc, mode, text, body):
     imgs = save_images(cid, body.get("images"))
     c["messages"].append({"role": "user", "mode": mode, "text": text, "images": imgs, "at": _now()})
     c["title"] = c.get("title") or text[:60]
@@ -323,9 +338,16 @@ def conflict(sc):
 
 def _wait_then(cid, sc, launch):
     """A Do message for a page Claude is working on: start it when that run is over (or drop it on Stop)."""
-    while cid in RUN and not RUN[cid].get("stopped") and conflict(sc):
-        time.sleep(10)
-    live = RUN.get(cid)
+    while True:
+        while cid in RUN and not RUN[cid].get("stopped") and conflict(sc):
+            time.sleep(10)
+        live = RUN.get(cid)
+        if not live or live.get("stopped"):
+            break
+        live["waiting"] = False      # claim the Do slot first (do_running() now blocks new runs), then re-check (2026-12-28)
+        if not conflict(sc):
+            break
+        live["waiting"] = True       # a run took this page meanwhile: keep waiting
     if not live:
         return
     if live.get("stopped"):
@@ -353,6 +375,28 @@ def _short(name, inp):
 
 
 def _follow(cid, p, stream, mode):
+    """Runs _follow_run; the chat's RUN entry is always cleared, even when reading the stream fails (2026-12-28)."""
+    live = RUN.get(cid)
+    try:
+        _follow_run(cid, p, stream, mode)
+    except Exception as e:
+        try:
+            HOOKS["log"](f"Chat reply could not be saved ({type(e).__name__}: {e})")
+            p.wait()                               # keep the Do slot until Claude really ends
+            with LOCK:
+                c = _read(chat_file(cid), None)
+                if c:
+                    c["messages"].append({"role": "assistant", "mode": mode, "at": _now(),
+                                          "text": f"The tracker lost this reply ({type(e).__name__}) - check the page, then try again."})
+                    _write(chat_file(cid), c)
+        except Exception:
+            pass
+    finally:
+        if live is not None and RUN.get(cid) is live:   # never pop a newer message's run
+            RUN.pop(cid, None)
+
+
+def _follow_run(cid, p, stream, mode):
     live = RUN[cid]
     session, result, cost, texts, seen = None, None, None, [], set()
     with open(stream, "r", encoding="utf-8", errors="replace") as fs:
@@ -408,6 +452,15 @@ def _follow(cid, p, stream, mode):
     p.wait()
     final = (str(result).strip() if result else "") or live["text"] or ("Stopped." if live.get("stopped") else
                                                                        "Claude stopped without an answer - try again.")
+    note = ""
+    if mode == "do":   # paste check while this chat still holds the Do slot, note goes into this reply (2026-12-28)
+        c0 = _read(chat_file(cid), None)
+        if c0:
+            live["activity"] = "Checking the paste file…"
+            try:
+                note = _paste_check(c0)
+            except Exception as e:
+                note = f"\n\n**Tracker check:** WARNING: the paste file check failed ({type(e).__name__}) - check it before posting"
     with LOCK:
         c = _read(chat_file(cid), None)
         if c:
@@ -416,23 +469,22 @@ def _follow(cid, p, stream, mode):
             own = round(cost - before, 4) if cost is not None and cost >= before else cost
             if cost is not None:
                 c["session_cost"] = cost
-            c["messages"].append({"role": "assistant", "mode": mode, "text": final, "tools": live["tools"][-40:], "at": _now(),
+            c["messages"].append({"role": "assistant", "mode": mode, "text": final + note, "tools": live["tools"][-40:], "at": _now(),
                                   "tokens": live["tokens"], "cost_usd": own, "stopped": bool(live.get("stopped"))})
             c["updated"] = _now()
             _write(chat_file(cid), c)
-        RUN.pop(cid, None)
+    # RUN is popped by _follow (identity-checked), after the paste check - 2026-12-28
     if mode == "do" and c:
         HOOKS["log"](f"Chat (Do) finished on {c['scope']['name']}" + (" (stopped)" if live.get("stopped") else ""))
-        _paste_check(cid, c)
 
 
-def _paste_check(cid, c):
+def _paste_check(c):
     """Safety net (user, 2026-12-11: a Do chat fixed the GLA only in preview.html): after a Do chat, a paste file older than
     preview.html is rebuilt by production.py's sync_paste; if that is not possible, the reply gets a warning."""
     fo = Path((c.get("scope") or {}).get("folder") or "")
     pv, cf = fo / "preview.html", sorted((fo / "cms-fields").glob("*.html")) if fo.is_dir() else []
     if not (pv.exists() and cf and pv.stat().st_mtime > max(f.stat().st_mtime for f in cf) + 2):
-        return
+        return ""
     try:
         r = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import production; "
                             "print(production.sync_paste(sys.argv[2]))", str(HERE), str(fo)],
@@ -443,12 +495,8 @@ def _paste_check(cid, c):
         msg = f"WARNING: could not rebuild the paste file ({e}) - rebuild it before posting"
     note = ("\n\n**Tracker check:** " + ("the paste file was older than the preview, so it was rebuilt from preview.html - "
             "paste cms-fields again." if msg.startswith("Paste file rebuilt") else msg))
-    with LOCK:
-        c2 = _read(chat_file(cid), None)
-        if c2 and c2.get("messages"):
-            c2["messages"][-1]["text"] += note
-            _write(chat_file(cid), c2)
     HOOKS["log"](f"Chat (Do) paste check on {c['scope']['name']}: {msg}")
+    return note   # the caller adds it to the reply it writes (not blindly to messages[-1]) - 2026-12-28
 
 
 def stop(cid):
@@ -480,7 +528,9 @@ def delete(cid):
 
 
 def do_running():
-    return any(r["mode"] == "do" for r in RUN.values())
+    """A Do chat is changing files. A queued Do chat (waiting for a run on its page) does not count, so it can't stall
+    the Start queue; _wait_then re-checks conflict() after it claims the slot (2026-12-28)."""
+    return any(r["mode"] == "do" and not r.get("waiting") for r in RUN.values())
 
 
 def api(body):

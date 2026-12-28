@@ -9,6 +9,7 @@
 Before/after images: node "<toolkit>/tools/qa/beforeafter.js" (see that file).
 """
 import json
+import os
 import re
 import shutil
 import sys
@@ -94,11 +95,11 @@ def apollo_style():
     return m
 
 
-def is_apollo(proj):
-    """Apollo CMS page? project.json "cms", else the tracker's platform for this folder / dealer (monday CMS list)."""
+def _cms_is(proj, *names):
+    """project.json "cms", else the tracker's platform for this folder / dealer (monday CMS list), starts with a name."""
     try:
         pj = json.load(open(proj / "project.json", encoding="utf-8"))
-        if "apollo" in str(pj.get("cms") or "").lower():
+        if any(str(pj.get("cms") or "").lower().startswith(n) for n in names):
             return True
         dealer = pj.get("dealer")
     except (OSError, ValueError):
@@ -107,11 +108,64 @@ def is_apollo(proj):
         st = json.load(open(HERE / "tracker_state.json", encoding="utf-8"))
         for i in st.get("items", []):
             if (i.get("folder") and Path(i["folder"]) == proj) or (dealer and i.get("dealer") == dealer):
-                if str(i.get("platform") or "").lower().startswith("apollo"):
+                if any(str(i.get("platform") or "").lower().startswith(n) for n in names):
                     return True
     except (OSError, ValueError):
         pass
     return False
+
+
+def is_apollo(proj):
+    """Apollo CMS page?"""
+    return _cms_is(proj, "apollo")
+
+
+def is_ddc(proj):
+    """Dealer.com (DDC) CMS page?"""
+    return _cms_is(proj, "ddc", "dealer.com", "dealercom")
+
+
+# DDC: only ONE H1 (user, 2026-12-22: "When we are using DDC as CMS please make sure that it will only have 1 H1 make sure
+# to have a script that will hide the other h1" - North Knox CDJR Transmission Service had our H1 + the DDC template's
+# page-title H1). Our H1 gets data-mlp-h1; every other H1 on the live page is hidden at once by CSS, then turned into a
+# hidden <div> (same attributes and text) so crawlers see one H1 too. Nothing happens if our H1 is not on the page.
+ONE_H1_ID = "mlp-one-h1"
+ONE_H1 = ("<style id=\"mlp-one-h1-css\">h1:not([data-mlp-h1]){display:none!important}</style>\n"
+          "<script id=\"" + ONE_H1_ID + "\">\n"
+          "(function () {\n"
+          "  function fix() {\n"
+          "    if (!document.querySelector('h1[data-mlp-h1]')) { return; }\n"
+          "    var hs = document.querySelectorAll('h1:not([data-mlp-h1])');\n"
+          "    for (var i = 0; i < hs.length; i++) {\n"
+          "      var h = hs[i], d = document.createElement('div');\n"
+          "      for (var k = 0; k < h.attributes.length; k++) { d.setAttribute(h.attributes[k].name, h.attributes[k].value); }\n"
+          "      d.setAttribute('data-hidden-h1', '');\n"
+          "      d.style.display = 'none';\n"
+          "      d.innerHTML = h.innerHTML;\n"
+          "      if (h.parentNode) { h.parentNode.replaceChild(d, h); }\n"
+          "    }\n"
+          "  }\n"
+          "  if (document.readyState == 'loading') { document.addEventListener('DOMContentLoaded', fix); } else { fix(); }\n"
+          "  window.addEventListener('load', fix);\n"
+          "  if (window.MutationObserver) {\n"
+          "    var mo = new MutationObserver(fix);\n"
+          "    mo.observe(document.documentElement, { childList: true, subtree: true });\n"
+          "    setTimeout(function () { mo.disconnect(); }, 15000);\n"
+          "  }\n"
+          "})();\n"
+          "</script>")
+
+
+def ddc_one_h1(html):
+    """Paste-file HTML -> (new html, problem or None). Exactly one H1 of ours is required; it gets data-mlp-h1 and the
+    ONE_H1 block goes at the end (replaced, never doubled, on every pack)."""
+    html = re.sub(r"\s*<style id=\"mlp-one-h1-css\">.*?</style>\s*<script id=\"" + ONE_H1_ID + r"\">.*?</script>", "", html, flags=re.S)
+    tags = re.findall(r"<h1\b[^>]*>", html, flags=re.I)
+    if len(tags) != 1:
+        return html, f"the page code has {len(tags)} H1 tags - it must have exactly 1 (DDC adds no H1 hiding until it does)"
+    if "data-mlp-h1" not in tags[0]:
+        html = html.replace(tags[0], tags[0][:-1].rstrip() + " data-mlp-h1>", 1)
+    return html.rstrip() + "\n" + ONE_H1 + "\n", None
 
 
 CODE_LABEL = {".html": "HTML", ".css": "CSS", ".js": "JS"}
@@ -242,6 +296,17 @@ def pack(project):
                 raise SystemExit(f"Apollo check failed in {f.name}: bare <style> or not-JPEG image {ap.non_jpeg_refs(w)[:5]}")
             if w != t:
                 f.write_text(w, encoding="utf-8")
+    ddc = is_ddc(proj)
+    h1_warn = []
+    if ddc:   # only ONE H1 on the live DDC page (2026-12-22): tag ours, hide the template's
+        for f in cms.glob("*.html"):
+            t = f.read_text(encoding="utf-8")
+            w, problem = ddc_one_h1(t)
+            if problem:
+                h1_warn.append(f"{f.name}: {problem}")
+                print("WARNING DDC H1:", f.name, problem)
+            if w != t:
+                f.write_text(w, encoding="utf-8")
     # DDC image links (2026-12-10, ddc_links.py): project.json cdn_urls = file -> the link DDC gave it. Put them into the
     # paste files on every pack (a re-export never loses them); images already on DDC drop out of the upload steps.
     ddc_left, ddc_on = [], False
@@ -302,6 +367,9 @@ def pack(project):
         steps += [""] + ["CHECK: " + w for w in jpeg_warn]
         for w in jpeg_warn:
             print("WARNING", w)
+    if ddc:
+        steps.insert(1, "DDC: the code hides the template's own page-title H1, so the live page has only our H1"
+                        + (" - NOT added: " + "; ".join(h1_warn) + ". Fix the H1s and pack again before posting." if h1_warn else "."))
     ch = cms_changes(cms, base, [Path(x).name for b in batches for x in b])
     if ch["line"]:
         steps[1:1] = ["", "WHAT TO CHANGE IN THE CMS (this revision vs the version QA reviewed):", "  " + ch["line"], ""]
@@ -328,13 +396,46 @@ def pack(project):
 CTA = ("View Inventory", "Get A Quote", "Get a Quote", "Value Your Trade", "Get Pre-Approved", "Get Pre-Qualified", "Schedule Service", "Order Parts")
 
 
+def _read_folders():
+    """project_folders.json, or None with a clear message when it is broken (2026-12-28: never a crash, never overwritten)."""
+    try:
+        cfg = json.load(open(HERE / "project_folders.json", encoding="utf-8"))
+        if not isinstance(cfg.get("projects"), list):
+            raise ValueError("no projects list")
+        return cfg
+    except (OSError, ValueError, AttributeError) as e:
+        print(f"! project_folders.json could not be read ({type(e).__name__}: {str(e)[:120]}) - left unchanged", file=sys.stderr)
+        return None
+
+
+def _write_folders(cfg):
+    """project_folders.json in one step: own temp file (pid) + os.replace, retried while Windows has it open (2026-12-28)."""
+    import time
+    pf = HERE / "project_folders.json"
+    tmp = Path(f"{pf}.{os.getpid()}.tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh, indent=1)
+    for n in range(10):
+        try:
+            os.replace(tmp, pf)
+            return
+        except PermissionError:
+            if n == 9:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(0.3)
+
+
 def dealer_base(dealer):
-    cfg = json.load(open(HERE / "project_folders.json", encoding="utf-8"))
+    cfg = _read_folders()
+    if cfg is None:
+        return None
     cands = [Path(e["folder"]) for e in cfg["projects"] if e["dealer"].lower() == dealer.lower() and Path(e["folder"]).exists()]
-    cands = [c for c in cands if (c / "cms-fields").exists()]
+    # an empty cms-fields folder (made before its first file) has no newest file: skip it (2026-12-28, max() raised ValueError)
+    cands = [c for c in cands if (c / "cms-fields").exists() and any((c / "cms-fields").glob("*.*"))]
     if not cands:
         return None
-    best = max(cands, key=lambda c: max(f.stat().st_mtime for f in (c / "cms-fields").glob("*.*")))
+    best = max(cands, key=lambda c: max((f.stat().st_mtime for f in (c / "cms-fields").glob("*.*")), default=0))
     html = "\n".join(f.read_text(encoding="utf-8", errors="ignore") for f in (best / "cms-fields").glob("*.html"))
     css = "\n".join(f.read_text(encoding="utf-8", errors="ignore") for f in (best / "cms-fields").glob("*.css")) or html
     fonts = re.findall(r"family=([A-Za-z+]+)", html)
@@ -426,10 +527,10 @@ def intake(updates_file, dealer, mlp):
             brief.setdefault("links_from_last_page", []).append(k) if k not in brief["links"] or brief["links"][k] == v else None
     brief["intake_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
     (folder / "brief.json").write_text(json.dumps(brief, indent=1, ensure_ascii=False), encoding="utf-8")
-    cfg = json.load(open(HERE / "project_folders.json", encoding="utf-8"))
-    if not any(e["dealer"] == dealer and e["mlp"] == mlp for e in cfg["projects"]):
+    cfg = _read_folders()   # broken file: brief.json is saved, the folder list is left alone (2026-12-28)
+    if cfg is not None and not any(e["dealer"] == dealer and e["mlp"] == mlp for e in cfg["projects"]):
         cfg["projects"].append({"dealer": dealer, "mlp": mlp, "folder": str(folder), "status": "Assigned"})
-        json.dump(cfg, open(HERE / "project_folders.json", "w", encoding="utf-8"), indent=1)
+        _write_folders(cfg)
     return folder, brief
 
 

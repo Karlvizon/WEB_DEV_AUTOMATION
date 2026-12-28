@@ -141,6 +141,9 @@ def stop(plat):
             L["stopped_by_user"] = True
             _suspend(tree(p.pid), resume=True)
             plat.kill_tree(p.pid)
+    # 2026-12-28 bug scan: the runs a usage pause held are ended now - forget the pause, or the header kept saying
+    # "paused" and the loop later "resumed" pids that may belong to other programs
+    USAGE.update({"paused": False, "why": None, "pids": [], "at": None})
 
 
 def lane_prompt(prompt, lean_on):
@@ -189,6 +192,8 @@ def reattach(srv):
         return
     for j in keep:
         if srv.plat.exit_code(j["pid"]) is not None or not (0 <= j.get("slot", 0) < len(LANES)):
+            continue
+        if "claude" not in srv.plat.process_name(j["pid"]):   # the id now belongs to another program (2026-12-28)
             continue
         L = LANES[j["slot"]]
         L.update({"proc": srv.PidProc(j["pid"]), "sid": j["sid"], "page": j["page"], "started": j["started"], "log": j["log"],
@@ -259,6 +264,7 @@ def loop(srv):
                 if p is not None and not running(L) and L["ended"] is None:
                     L.update({"ended": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "code": p.returncode, "paused": False})
                     srv.log_history(f"Extra build finished {L['page']} (exit {p.returncode})")
+                    save(srv)                                  # drop it from lanes.json, so its old id is never reused
                     threading.Thread(target=lambda: srv.subprocess.run([srv.sys.executable, "-I", str(srv.HERE / "build_mlp_tracker.py")],
                                      cwd=str(srv.HERE), capture_output=True), daemon=True).start()
             slots = max(0, min(len(LANES), int(srv.settings.get("parallel_builds") or 1) - 1))
@@ -355,4 +361,6 @@ def finish_in_lane(srv, sid):
     if (ram_percent() or 0) >= START_BELOW:
         return {"error": f"RAM is {ram_percent():.0f}% - an extra run only starts under {START_BELOW}%"}
     name = start(srv, str(sid), None, lane=free[0], finish=True)
+    if not name:   # 2026-12-28: start() found no prompt - was replied as "Finishing None ..."
+        return {"error": "page not found in the tracker - nothing to finish"}
     return {"ok": True, "msg": f"Finishing {name} in an extra lane"}

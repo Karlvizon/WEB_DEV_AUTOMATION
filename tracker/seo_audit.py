@@ -77,11 +77,19 @@ def rules():
     return read_json(RULES, {"platforms": {}, "learned": []})
 
 
+def _platform_match(pl, platform):
+    """The seo_rules.json platform named in the text, by whole words, longest name first (2026-12-28: the alias 'DI'
+    matched inside 'Audi' and 'Cadillac', so other dealers got the Dealer Inspire vendor)."""
+    low = str(platform or "").lower()
+    names = sorted(((n, k) for k in pl for n in [k] + list(pl[k].get("aliases") or []) if str(n).strip()),
+                   key=lambda x: -len(x[0]))
+    return next((k for n, k in names if re.search(r"(?<![a-z0-9])" + re.escape(str(n).lower()) + r"(?![a-z0-9])", low)), None)
+
+
 def platform_info(platform):
     """{'vendor': 'Team Velocity', 'cms': 'Apollo CMS', 'words': [...], 'redirect_tool': 'maybe'} for the audit's platform."""
     pl = rules().get("platforms") or {}
-    key = next((k for k in pl if k.lower() in str(platform or "").lower() or
-                any(a.lower() in str(platform or "").lower() for a in pl[k].get("aliases", []))), None)
+    key = _platform_match(pl, platform)
     info = dict(pl.get(key) or {})
     info.setdefault("vendor", (platform or "").strip() or "the platform vendor")
     info.setdefault("cms", "the CMS")
@@ -105,27 +113,49 @@ def load_audit(xlsx):
     meta, rows = {}, []
     tables = {}
     for ws in wb:
-        head = [str(c.value).strip() if c.value is not None else "" for c in ws[1]]
-        if "Suggested Action" not in head:
+        th = tech_header(ws)
+        if not th:
             hr = handover_header(ws)
             if hr:
                 tables[ws.title] = hr
                 continue
             meta_from_tab(ws, meta)     # Overview / README (or any key/value tab): "Client | Wray Ford" pairs, "Site: ..." lines
             continue
-        for r in range(2, ws.max_row + 1):
-            rec = {h: ws.cell(r, i + 1).value for i, h in enumerate(head) if h}
-            if not any(v not in (None, "") for v in rec.values()):
+        hrow, act_col, url_cols, note_col = th
+        for r in range(hrow + 1, ws.max_row + 1):
+            vals = [ws.cell(r, c).value for c in [act_col, note_col] + url_cols if c]
+            if not any(v not in (None, "") for v in vals):
                 continue
-            url = next((str(rec[h]).strip() for h in ("Page URL", "Link URL", "URL", "Sitemap URL") if rec.get(h)), "")
+            url = next((str(ws.cell(r, c).value).strip() for c in url_cols if ws.cell(r, c).value not in (None, "")), "")
             us = re.findall(r"https?://[^\s,]+", url)
             if len(us) > 1 and not re.sub(r"https?://[^\s,]+|[\s,;]", "", url):   # a cell with only URLs: first one is the page
                 url = us[0]
-            rows.append({"tab": ws.title, "row": r, "url": url, "action": str(rec.get("Suggested Action") or "").strip(),
-                         "notes": str(rec.get("Notes") or "").strip()})
+            rows.append({"tab": ws.title, "row": r, "url": url, "action": str(ws.cell(r, act_col).value or "").strip(),
+                         "notes": str(ws.cell(r, note_col).value or "").strip() if note_col else ""})
     if tables:
         handover_rows(wb, tables, meta, rows)
     return meta, rows
+
+
+TECH_URLS = ["page url", "link url", "url", "sitemap url"]   # the first audits' names, in this order of preference
+
+
+def tech_header(ws):
+    """A Technical audit tab (2026-12-28: any dealer's layout, not one exact sheet): the header row in rows 1-8 that has a
+    'Suggested Action' column (any case/spacing) -> (row, action col, URL cols best first, notes col or None), else None."""
+    norm = lambda v: re.sub(r"\s+", " ", str(v or "")).strip().lower()
+    for i, r in enumerate(ws.iter_rows(min_row=1, max_row=min(ws.max_row, 8), values_only=True), 1):
+        head = [norm(v) for v in r]
+        act = next((c for c, h in enumerate(head, 1) if re.fullmatch(r"(suggested|recommended) actions?", h)), None)
+        if not act:
+            continue
+        bare = [re.sub(r"\s*\([^)]*\)", "", h).strip() for h in head]
+        urls = [c for n in TECH_URLS for c, h in enumerate(head, 1) if h == n]
+        urls += [c for c, h in enumerate(head, 1) if c not in urls and (role_of(h) == "url" or bare[c - 1] in ("url", "urls")
+                                                                         or re.fullmatch(r"(page |affected )?(address|link)", h))]
+        note = next((c for c, h in enumerate(head, 1) if re.fullmatch(r"notes?|comments?", bare[c - 1])), None)
+        return i, act, urls, note
+    return None
 
 
 def meta_from_tab(ws, meta):
@@ -208,7 +238,8 @@ def handover_header(ws):
     """The header row (1-8) of a handover table: 3+ short text cells, 2+ of them known columns, one a value or tracking column."""
     for i, r in enumerate(ws.iter_rows(min_row=1, max_row=min(ws.max_row, 8), values_only=True), 1):
         cells = [str(v).strip() for v in r if v not in (None, "")]
-        if len(cells) < 3 or any(len(c) > 60 for c in cells):
+        # bracketed hints do not count toward the length: "New Meta Description (150-160 chars, include city + brand)" is a header (2026-12-28)
+        if len(cells) < 3 or any(len(re.sub(r"\s*[(\[][^)\]]*[)\]]", "", c)) > 60 for c in cells):
             continue
         roles = [role_of(c) for c in cells]
         known = [x for x in roles if x and x != "skip"]
@@ -229,7 +260,8 @@ def clean(v):
 def who_owner(text):
     """'Assigned to' / 'Owner' text -> owner. Words only, no names: a vendor, the dealer, another team, or (a person) web dev."""
     t = text.lower().strip()
-    if not t:
+    # TBD / Unassigned / Pending / Open mean nobody yet - not a person's name (2026-12-28)
+    if not t or re.fullmatch(r"[\s(]*(tbd|tba|tbc|unassigned|not assigned|pending|open|n/?a|none|nobody|blank|-+|\?+)[\s).]*", t):
         return None
     vendors = [w.lower() for k, p in (rules().get("platforms") or {}).items() for w in [k, p.get("vendor", "")] + p.get("aliases", [])
                if len(w) > 3 and w.lower() not in ("wordpress", "elementor", "the site developer")]
@@ -239,9 +271,12 @@ def who_owner(text):
         return OTHER
     if re.search(r"\bdealer(ship)?\b|\bclient\b|\bgm\b|general manager|\bstore\b|manager|director|\bowner\b|\bstaff\b|\bbdc\b", t):
         return HOLD     # the dealership (GM, parts manager, internet director ...)
+    # web-dev words before the other-team words: "Dev team" / "Web Dev Team" is us, not another team (2026-12-28)
+    if re.search(r"web ?dev|developer|\bdevs?\b|\bme\b|\bcms\b", t):
+        return ME
     if re.search(r"\bseo\b|marketing|content|\bam\b|account manag|corporate|\bteam\b|agency|analyst|writer|\bppc\b|social|\bit\b", t):
         return OTHER
-    if re.search(r"web ?dev|developer|\bdevs?\b|\bme\b|\bcms\b", t) or re.fullmatch(r"[a-z][a-z .'-]{1,40}", t):
+    if re.fullmatch(r"[a-z][a-z .'-]{1,40}", t):
         return ME   # a person's name: the web dev team
     return None
 
@@ -1130,6 +1165,21 @@ def main_site(rows):
     return hosts.most_common(1)[0][0] + "/" if hosts else ""
 
 
+def site_url(s):
+    """'examplehonda.com' (as overviews often write it) -> 'https://examplehonda.com/', like main_site() gives (2026-12-28)."""
+    s = (s or "").strip()
+    if not s:
+        return ""
+    if not re.match(r"[a-z][a-z0-9+.-]*://", s, re.I):
+        s = "https://" + s.lstrip("/")
+    return s if s.endswith("/") else s + "/"
+
+
+def page_key(page, title):
+    """Match key for keeping ticks across a rebuild; scheme left out so 'x.com' and 'https://x.com/' are the same page (2026-12-28)."""
+    return re.sub(r"^https?://", "", page.rstrip("/").lower()) + "|" + title
+
+
 def platform_from_monday(client):
     """The dealer's CMS from the tracker's monday 'Dealer Login and Setup' list (cms_directory.json), when the sheet does not say it."""
     cms = (read_json(HERE / "cms_directory.json", {}) or {}).get("cms") or {}
@@ -1137,7 +1187,11 @@ def platform_from_monday(client):
     k = key(client)
     if not k:
         return ""
-    hit = next((v for d, v in cms.items() if key(d) == k), None) or next((v for d, v in cms.items() if key(d) and (key(d) in k or k in key(d))), "")
+    # exact name first; a part-name match only when it points at one dealer ("BMW" must not pick "BMW of Atlanta") (2026-12-28)
+    hit = next((v for d, v in cms.items() if key(d) == k), None)
+    if hit is None:
+        part = [v for d, v in cms.items() if key(d) and (key(d) in k or k in key(d))]
+        hit = part[0] if len(part) == 1 else ""
     return {"Apollo": "Team Velocity"}.get(hit, hit) or ""
 
 
@@ -1156,7 +1210,7 @@ def build(folder):
         return {"error": f"no '(original).xlsx' audit in {folder}"}
     meta, rows = load_audit(src)
     client = meta_get(meta, *CLIENT_KEYS) or re.sub(r"^technical seo audit\s*[-\u2013:]\s*", "", folder.name, flags=re.I)
-    site = meta_get(meta, "Website", "Site", "Domain") or main_site(rows)
+    site = site_url(meta_get(meta, "Website", "Site", "Domain")) or main_site(rows)
     platform = meta_get(meta, "Platform", "CMS", "Website platform") or platform_from_monday(client)
     info = platform_info(platform)
     owners_for(rows, info, folder)
@@ -1170,11 +1224,11 @@ def build(folder):
     write_worklist(folder, client, info, tasks, groups(rows, (HOLD,)))
     vg, hg = write_texts(folder, client, site, info, tasks, rows, src.stem.replace(" (original)", ""), meta.get("_qa") or [])
     done = old.get("done") or {}
-    by_page = {t["page"].rstrip("/").lower() + "|" + t["title"]: t["n"] for t in old.get("tasks") or []}
+    by_page = {page_key(t["page"], t["title"]): t["n"] for t in old.get("tasks") or []}
     # keep ticks across a rebuild: matched by page, not by number (numbers can move when review.json changes)
     new_done = {}
     for t in tasks:
-        on = by_page.get(t["page"].rstrip("/").lower() + "|" + t["title"])
+        on = by_page.get(page_key(t["page"], t["title"]))
         if on is not None and str(on) in done:
             new_done[str(t["n"])] = done[str(on)]
     # handover sheets say what is already Done: an item whose rows are all Done starts ticked (unless you un-ticked it here)
@@ -1197,12 +1251,17 @@ def build(folder):
           "format": "handover" if any(r.get("ho") for r in rows) else "audit",
           "hrows": {r["tab"]: r["hrow"] for r in rows if r.get("hrow")}, "undone": sorted(undone),
           "done": new_done, "verify": {str(t["n"]): (old.get("verify") or {})[str(on)] for t in tasks
-                                        for on in [by_page.get(t["page"].rstrip("/").lower() + "|" + t["title"])]
+                                        for on in [by_page.get(page_key(t["page"], t["title"]))]
                                         if on is not None and str(on) in (old.get("verify") or {})}}
     for k in ("monday", "gids", "sync", "handmade"):   # set outside build (monday link, sheet tab ids, sheet sync) - keep them (2026-12-17)
         if k in old and k not in st:
             st[k] = old[k]
     write_json(folder / STATE, st)
+    # the owners copy was just rebuilt from the original, which wiped the tick dates: write them back (2026-12-28)
+    try:
+        retick(folder, st)
+    except Exception:
+        pass   # the ticks are safe in the JSON state; the next tick or rebuild writes them again
     # full steps + paste-ready copy per item, for "Fix the code" (seo_codefix.py, 2026-12-10)
     write_json(folder / "tasks.json", [{k: t.get(k) for k in ("n", "title", "page", "kind", "steps", "snippets", "checks", "notes", "rows")}
                                        for t in tasks])
@@ -1226,14 +1285,15 @@ def review(folder):
                    "(or \"<tab>!<row>\" for one row), then run build again"}
 
 
-def tick_cells(folder, st, n, value):
+def tick_cells(folder, st, n, value, wb=None):
     """[(tab, row, col, value)] a tick writes: the date column (Implementation Date / Date done) on every row of item n and,
     on handover tabs, Status = Done. Un-tick (value '') puts back what the original sheet had."""
     import openpyxl
     t = next((t for t in st["tasks"] if t["n"] == n), None)
     hrows = st.get("hrows") or {}
     orig = folder / (st.get("original") or "")
-    wb = openpyxl.load_workbook(orig if orig.is_file() else folder / st["owners_file"], data_only=True)
+    if wb is None:   # retick passes one loaded copy for all items (2026-12-28)
+        wb = openpyxl.load_workbook(orig if orig.is_file() else folder / st["owners_file"], data_only=True)
     cells = []
     for tab, r in t["rows"]:
         if tab not in wb.sheetnames:
@@ -1254,6 +1314,25 @@ def set_date(folder, st, n, value):
     """Write a tick into the owners copy (value '' clears)."""
     import openpyxl
     cells = tick_cells(folder, st, n, value)
+    p = folder / st["owners_file"]
+    wb = openpyxl.load_workbook(p)
+    for tab, r, c, v in cells:
+        wb[tab].cell(r, c, v)
+    wb.save(p)
+
+
+def retick(folder, st):
+    """Write every ticked item's date (and Status = Done) into the owners copy, in one save (after build rebuilds it)."""
+    import openpyxl
+    have = {t["n"] for t in st.get("tasks") or []}
+    done = [(int(n), day) for n, day in (st.get("done") or {}).items() if str(n).isdigit() and int(n) in have and day]
+    if not done:
+        return
+    orig = folder / (st.get("original") or "")
+    src = openpyxl.load_workbook(orig if orig.is_file() else folder / st["owners_file"], data_only=True)
+    cells = [c for n, day in done for c in tick_cells(folder, st, n, day, src)]
+    if not cells:
+        return
     p = folder / st["owners_file"]
     wb = openpyxl.load_workbook(p)
     for tab, r, c, v in cells:
@@ -1393,10 +1472,15 @@ class Page(HTMLParser):
         super().__init__()
         self.h1, self.title, self.meta, self.links, self.text = [], "", "", set(), []
         self._in = None
+        self._svg, self._got_title = 0, False   # only the document <title>, not <svg><title> icon labels (2026-12-28)
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
-        if tag in ("h1", "title"):
+        if tag == "svg":
+            self._svg += 1
+        elif tag == "title" and (self._svg or self._got_title):
+            pass
+        elif tag in ("h1", "title"):
             self._in = tag
             if tag == "h1":
                 self.h1.append("")
@@ -1406,7 +1490,11 @@ class Page(HTMLParser):
             self.links.add(a["href"].strip())
 
     def handle_endtag(self, tag):
+        if tag == "svg" and self._svg:
+            self._svg -= 1
         if tag == self._in:
+            if tag == "title":
+                self._got_title = True
             self._in = None
 
     def handle_data(self, d):
@@ -1449,11 +1537,14 @@ def verify_task(t, site):
         for a, b in ex["redirects"]:
             code, h, _ = fetch_url(a, follow=False)
             loc = (h.get("Location") if h else "") or ""
-            ok = code in (301, 308) and loc.rstrip("/").lower().endswith(re.sub(r"^https?://[^/]+", "", b).rstrip("/").lower())
+            # a homepage target has an empty path, and endswith("") is always true: compare the paths exactly then (2026-12-28)
+            lp, bp = (re.sub(r"^https?://[^/]+", "", x).split("#")[0].rstrip("/").lower() for x in (loc, b))
+            ok = code in (301, 308) and bool(loc) and (lp == bp if not bp else loc.rstrip("/").lower().endswith(bp))
             res.append((ok, f"{a} -> {code} {loc or ''}".strip()))
             time.sleep(0.5)
     else:
-        code, _, body = fetch_url(t["page"])
+        # a fresh copy, not the site's cache: the user checks right after saving in the CMS (2026-12-24)
+        code, _, body = fetch_url(t["page"] if ex.get("gone") else t["page"] + ("&" if "?" in t["page"] else "?") + f"seocheck={int(time.time())}")
         if ex.get("gone"):
             res.append((code in (404, 410), f"page answers {code} (want 404/410)"))
         else:
@@ -1489,7 +1580,7 @@ def verify(folder, only=None):
         if only and t["n"] not in only:
             continue
         try:
-            r = verify_task(t, st.get("site"))
+            r = verify_task(t, site_url(st.get("site")))
         except Exception as e:   # a page that will not load is a fail, not a crash
             r = {"status": "fail", "detail": [f"NO  could not load the page ({type(e).__name__}: {str(e)[:100]})"]}
         if r["status"] == "blocked":   # the site refuses automatic checks: say it once, do not keep knocking
@@ -1527,9 +1618,7 @@ def hand_check(folder, n, ok, note=""):
 def platform_key(platform):
     """The platform's name in seo_rules.json (Apollo -> 'Team Velocity'), or the audit's own text."""
     pl = rules().get("platforms") or {}
-    low = str(platform or "").lower()
-    return next((k for k in pl if k.lower() in low or any(a.lower() in low for a in pl[k].get("aliases", []))),
-                (platform or "").strip() or "Other")
+    return _platform_match(pl, platform) or (platform or "").strip() or "Other"
 
 
 def howto_for(platform):

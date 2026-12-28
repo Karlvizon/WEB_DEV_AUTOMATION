@@ -9,6 +9,7 @@ Found splits are kept in split_pages.json, so the rows stay split when the updat
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -121,9 +122,13 @@ def expand(items, raw, prev):
         for k, p in enumerate(rec["parts"]):
             out.append(dict(i, subitem_id=p["id"], mlp=p["mlp"], live_url=p["url"] if i.get("live_url") else i.get("live_url"),
                             split={"sid": int(sid), "name": rec["mlp"], "n": k + 1, "of": len(ids), "ids": ids, "url": p["url"]}))
+    if dirty and os.path.exists(STORE) and _read(STORE, None) is None:   # broken file: report, never overwrite it (2026-12-28)
+        print(f"! {STORE} could not be read - new split pages are not saved; fix or restore the file", file=sys.stderr)
+        dirty = False
     if dirty:
-        tmp = STORE + ".tmp"
-        json.dump(st, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        tmp = f"{STORE}.{os.getpid()}.tmp"   # pid: two overlapping runs never share the temp file (2026-12-28)
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(st, fh, ensure_ascii=False, indent=1)
         os.replace(tmp, STORE)
     return out, new
 

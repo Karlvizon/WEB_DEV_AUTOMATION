@@ -37,12 +37,16 @@ def main():
         if w.get("used_percentage") is not None:
             win[k] = {"used": round(float(w["used_percentage"]), 1), "resets_at": w.get("resets_at")}
     if win:
+        try:   # 2026-12-28: plat may be missing (fallback OUT above) - plat.claude_account() then gave an uncaught NameError
+            account = plat.claude_account()
+        except Exception:
+            account = None
         try:
             OUT.parent.mkdir(parents=True, exist_ok=True)
             tmp = OUT.with_suffix(".tmp")
             tmp.write_text(json.dumps({"at": int(time.time()), **win,
                                        "model": (data.get("model") or {}).get("display_name"),
-                                       "account": plat.claude_account()}), encoding="utf-8")
+                                       "account": account}), encoding="utf-8")
             os.replace(tmp, OUT)
         except OSError:
             pass

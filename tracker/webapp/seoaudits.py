@@ -22,6 +22,7 @@ import seo_audit  # noqa: E402
 import seo_codefix  # noqa: E402   ("Fix the code" per checklist item, 2026-12-10)
 import settings  # noqa: E402
 import plat  # noqa: E402
+import sheetwrite  # noqa: E402   (ticks into the Google Sheet through the user's Apps Script, 2026-12-24)
 
 BUSY = {"op": None, "msg": "", "started": None, "result": None, "folder": None}
 LOCK = threading.Lock()
@@ -45,6 +46,12 @@ def listing():
             st = seo_audit.read_json(fj, {})
             fails = sum(c.get("lvl") == "fail" for c in st.get("checks") or [])
             a["codefix"][fj.parent.name] = "error" if st.get("status") == "error" else st.get("status") if st.get("status") != "ready" else ("fail" if fails else "ready")
+    for a in r.get("audits") or []:   # ticks not in the Google Sheet yet (2026-12-24)
+        a["sheet_pending"] = len(seo_audit.read_json(Path(a["folder"]) / seo_audit.STATE, {}).get("sheet_pending") or {})
+    try:
+        r["writer"] = sheetwrite.status()
+    except Exception:
+        r["writer"] = {"on": False}
     r["busy"] = dict(BUSY)
     r["root"] = str(root())
     return r
@@ -55,7 +62,9 @@ def folder_ok(f):
         p = Path(f).resolve()
     except (OSError, TypeError):
         return None
-    if not str(p).lower().startswith(str(root().resolve()).lower()) or not (p / seo_audit.STATE).is_file():
+    top = root().resolve()
+    # inside the SEO folder, not just a name that starts the same ("...\SEO-old\..." passed the prefix test) (2026-12-28)
+    if not (p == top or top in p.parents) or not (p / seo_audit.STATE).is_file():
         return None
     return p
 
@@ -122,6 +131,9 @@ def sync_loop():
             for a in seo_audit.list_audits(root()).get("audits") or []:
                 if a.get("link") and not (BUSY["op"] and BUSY.get("folder") == a["folder"]):
                     with SYNC_LOCK:
+                        n = sheetwrite.retry(a["folder"])   # ticks that did not reach the Google Sheet yet
+                        if n:
+                            LOG(f"SEO audit {Path(a['folder']).name}: {n} tick(s) written to the Google Sheet")
                         sync_one(a["folder"])
         except Exception as e:
             LOG(f"SEO audit sync: {type(e).__name__}: {e}"[:200])
@@ -221,14 +233,41 @@ def post(body, claude):
     op = str(body.get("op") or "")
     if op == "start":
         return start(body.get("link"), claude)
+    if op.startswith("writer_"):   # set up writing ticks into the Google Sheets (Apps Script web app, 2026-12-24)
+        try:
+            if op == "writer_status":
+                return sheetwrite.status()
+            if op == "writer_script":
+                return sheetwrite.setup()
+            if op == "writer_connect":
+                r = sheetwrite.connect(body.get("url"))
+                if r.get("ok"):
+                    LOG("SEO audits: ticks now also go into the Google Sheets (Apps Script connected)")
+                return r
+            if op == "writer_off":
+                LOG("SEO audits: writing ticks into the Google Sheets turned off")
+                return sheetwrite.off()
+        except OSError as e:
+            return {"error": str(e)[:200]}
+        return {"error": "unknown request"}
     f = folder_ok(body.get("folder"))
     if not f:
         return {"error": "That audit folder was not found"}
     if op == "tick":
         with SYNC_LOCK:
             r = seo_audit.tick(f, int(body.get("n") or 0), bool(body.get("undo")))
+            if r.get("ok"):   # also into the Google Sheet when the Apps Script is set up (2026-12-24)
+                st = seo_audit.read_json(f / seo_audit.STATE, {})
+                try:
+                    w = sheetwrite.tick(f, st, r["n"], r["done"], r["date"])
+                except Exception as e:
+                    w = {"sheet": "queued", "msg": f"{type(e).__name__}"}
+                    st.setdefault("sheet_pending", {})[str(r["n"])] = {"done": r["done"], "day": r["date"], "error": w["msg"]}
+                seo_audit.write_json(f / seo_audit.STATE, st)
+                r.update(w)
         if r.get("ok"):
-            LOG(f"SEO audit {f.name}: item {r['n']} {'ticked done' if r['done'] else 'un-ticked'}")
+            LOG(f"SEO audit {f.name}: item {r['n']} {'ticked done' if r['done'] else 'un-ticked'}"
+                + {"written": " - written to the Google Sheet", "queued": " - not in the Google Sheet yet (tried again on the next sync)"}.get(r.get("sheet"), ""))
         return r
     if op == "verify":
         only = [int(x) for x in body.get("items") or [] if str(x).isdigit()] or None
@@ -254,6 +293,7 @@ def post(body, claude):
         return r
     if op == "sync":   # Sync now button
         with SYNC_LOCK:
+            sheetwrite.retry(str(f))
             r = sync_one(str(f))
         if r.get("ok"):
             r["msg"] = "Updated from the Google Sheet" if r.get("changed") else "Already up to date with the Google Sheet"

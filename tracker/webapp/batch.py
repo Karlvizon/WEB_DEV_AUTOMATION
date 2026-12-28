@@ -9,6 +9,8 @@ State: webapp/batches.json  {parent item_id: {sample, dealer, parent, sids, star
 """
 import json
 import os
+import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -28,10 +30,32 @@ def load():
     return _read(FILE, {})
 
 
+def _retry(fn, secs=5.0):
+    """histstore._retry when it can be imported, else the same small loop (2026-12-28)."""
+    if str(APP.parent) not in sys.path:
+        sys.path.insert(0, str(APP.parent))
+    try:
+        import histstore
+        return histstore._retry(fn, secs)
+    except ImportError:
+        pass
+    end = time.time() + secs
+    while True:
+        try:
+            return fn()
+        except OSError:
+            if time.time() > end:
+                raise
+            time.sleep(0.05)
+
+
 def save(d):
+    # 2026-12-28 bug scan: the open() handle was never closed and os.replace fails on Windows (PermissionError) while
+    # /api/state is reading batches.json - close the file first, then retry the replace for a few seconds
     tmp = FILE.with_suffix(".tmp")
-    json.dump(d, open(tmp, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
-    os.replace(tmp, FILE)
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=1, ensure_ascii=False)
+    _retry(lambda: os.replace(tmp, FILE))
 
 
 def pending(i):
@@ -45,13 +69,25 @@ def group(item_id):
     return sorted(g, key=lambda i: int(i["subitem_id"]))
 
 
+def sample_in_progress(item_id, g=None):
+    """True while this group's batch sample is being built (2026-12-28 bug scan): the other city pages must wait for it
+    and be copied from it - not be offered as plain builds (an extra lane built page 2 from scratch meanwhile)."""
+    b = load().get(str(item_id)) or {}
+    if not b.get("sample"):
+        return False
+    s = next((i for i in (group(item_id) if g is None else g) if str(i["subitem_id"]) == str(b["sample"])), None)
+    return bool(s) and s.get("claude") == "Claude working on it"
+
+
 def state():
     """For /api/state: each batch + whether the sample is done and which pages are still to copy."""
     out = {}
     for pid, b in load().items():
         g = {str(i["subitem_id"]): i for i in group(pid)}
         s = g.get(str(b.get("sample")))
-        todo = [int(x) for x in b.get("sids", []) if str(x) != str(b.get("sample")) and str(x) in g and pending(g[str(x)])]
+        # to-do = every pending page of the group NOW, not the sids saved at sample time (2026-12-28 bug scan: a city
+        # page added to monday after the sample was made was never copied)
+        todo = [int(x) for x, i in g.items() if x != str(b.get("sample")) and pending(i)]
         out[pid] = {**b, "sample_name": (s or {}).get("mlp"), "sample_claude": (s or {}).get("claude"),
                     "sample_done": bool(s) and s.get("claude") == "Claude is done",
                     "todo": todo}

@@ -282,6 +282,7 @@
     for (let k = 0; k < its.length; k++) { const i = its[k]; if (btn) btn.textContent = `Checking ${k + 1} of ${its.length}…`;
       try { const c = await (await fetch("/api/precheck", { method: "POST", body: JSON.stringify({ sid: i.subitem_id }) })).json();
         if (c.error) bad.push(`${i.mlp}: the check could not run (${c.error})`); else if (c.skipped) bad.push(`${i.mlp}: check skipped (${c.skipped})`);
+        else if (!c.checked) bad.push(`${i.mlp}: the check ran 0 checks`);
         else if (c.fixes && c.fixes.length) bad.push(`${i.mlp}: ${c.fixes.length} problem${c.fixes.length > 1 ? "s" : ""} - ${String(c.fixes[0]).slice(0, 90)}`); else ok.push(i); }
       catch (e) { bad.push(`${i.mlp}: the check could not run`); } }
     if (btn) { btn.textContent = t0; btn.disabled = false; }
@@ -319,12 +320,12 @@
   let SUMC = null, SUMAT = 0;
   const _fetch = window.fetch.bind(window);
   window.fetch = (u, o) => {
-    if (u === "/api/summary" && SUMC && Date.now() - SUMC.at < 90000) { const c = SUMC; SUMC = null; return c.p.then(t => new Response(t, { headers: { "Content-Type": "application/json" } })); }
+    if (u === "/api/summary" && SUMC && Date.now() - SUMC.at < 90000) { const c = SUMC; SUMC = null; return c.p.then(t => new Response(t, { headers: { "Content-Type": "application/json" } }), () => _fetch(u, o)); }   // prefetch failed -> ask again
     return _fetch(u, o);
   };
   function prefetchSummary() {
     if (tab !== "activity" || SUMC || Date.now() - SUMAT < 60000) return; SUMAT = Date.now();
-    const p = _fetch("/api/summary").then(r => r.text()); SUMC = { at: Date.now(), p }; p.catch(() => { SUMC = null; });
+    const p = _fetch("/api/summary").then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); }); SUMC = { at: Date.now(), p }; p.catch(() => { SUMC = null; });
   }
   const _render2 = render; render = function () { _render2(); try { prefetchSummary(); } catch (e) { } };
   apply();

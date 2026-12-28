@@ -187,6 +187,7 @@ TSTATE = os.path.join(HERE, "tracker_state.json")
 CONFIG = os.path.join(HERE, "tracker_config.json")
 PREV_KEYS = ("notes", "cnotes", "first_seen", "dealer", "mlp", "folder", "status", "claude", "monday_read", "questions",
              "started", "finished", "answers", "revisions", "rev_seen", "live", "next", "posted", "due",
+             "repost",        # "Re-upload": back in Ready to post until marked posted again (2026-12-22)
              "rev_status",   # rev_status kept across runs (2026-11-23) so "fixed by you" reads the real value after a restart
              "qa_hold",       # the QA check found a FIX on a finished page: not ready to post (2026-12-22)
              "cms_step", "cms_step_status")   # a QA comment that is only a CMS step (site map) - your step, not Claude's (2026-12-18)
@@ -212,6 +213,24 @@ def _when(v):
         except ValueError:
             return v
     return v
+
+
+def write_json(path, obj, **kw):
+    """Write JSON in one step (2026-12-28): own temp file (pid) + os.replace, retried briefly while Windows has the
+    file open elsewhere - a crash or a reader never sees half a file."""
+    import time
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, **kw)
+    for n in range(10):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if n == 9:
+                os.remove(tmp)
+                raise
+            time.sleep(0.3)
 
 
 def _ser(v):
@@ -287,15 +306,17 @@ def write_state(items, prev, data, platforms):
         if p.get("qa_hold") and i["claude"] == "Claude working on it":
             n = len(p["qa_hold"].get("fixes") or [])
             rec["next_step"] = f"Not ready to post yet - the QA check found {n} to fix. Press Finish it and Claude fixes it."
+        elif i.get("qa_unchecked") and i["claude"] == "Claude is done":   # 2026-12-28, see the QA gate in main()
+            rec["qa_unchecked"] = True
+            rec["next_step"] = ("QA has not run on the current page file yet - run the QA check before posting. "
+                                + (rec.get("next_step") or "")).strip()
         rec["team"] = team_owner(i["subitem_id"], raw_upd)
         out.append(rec)
     splitpages.shared_images(out)
     st = {"generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "refreshed_at": data.get("refreshed_at"),
           "owner": data.get("owner"), "automation": load_state(), "items": out, "approved": data.get("approved") or [],
           "dealer_links": dealer_links({i["dealer"] for i in items} | {a["dealer"] for a in (data.get("approved") or []) if a.get("dealer")})}
-    tmp = TSTATE + ".tmp"
-    json.dump(st, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
-    os.replace(tmp, TSTATE)
+    write_json(TSTATE, st, ensure_ascii=False, indent=1, default=str)   # own temp name (pid) + retry, 2026-12-28
 
 
 def _load_previous_xlsx():
@@ -384,7 +405,11 @@ def _norm(name):
 def load_platforms():
     """{normalised dealer words: CMS name} from cms_directory.json (monday Dealer Login and Setup board)."""
     if os.path.exists(CMS_DIR):
-        d = json.load(open(CMS_DIR, encoding="utf-8")).get("cms", {})
+        try:
+            d = json.load(open(CMS_DIR, encoding="utf-8")).get("cms", {})
+        except (OSError, ValueError, AttributeError) as e:   # broken file: say so, platforms show "?" (2026-12-28)
+            print(f"! cms_directory.json could not be read ({type(e).__name__}) - platforms unknown this run", file=sys.stderr)
+            return []
         return [(set(_norm(k)), v) for k, v in d.items() if v]
     return []
 
@@ -491,7 +516,13 @@ CMS_ONLY_RE = re.compile(r"\bsite\s?-?maps?\b", re.I)
 PAGE_CHANGE_RE = re.compile(r"\b(fix|change|replace|update|remove|delete|typo|spacing|space|font|image|images|photo|picture|button|"
                             r"heading|headline|h1|h2|h3|title|text|copy|wording|colou?r|mobile|desktop|layout|resize|align|move|"
                             r"banner|hero|disclaimer|price|cta)\b", re.I)
-CMS_DONE = ("On Sitemap", "Approved", "Waiting for Review", "Site Live", "Live", "Done")
+# lower case, compared with _stn() (2026-12-28): "Sitemap Only" added - the web app counts it as live (index.html liveIsLive)
+CMS_DONE = ("on sitemap", "sitemap only", "approved", "waiting for review", "site live", "live", "done")
+
+
+def _stn(s):
+    """monday status for comparing: case and spaces do not count (2026-12-28)."""
+    return " ".join(str(s or "").split()).lower()
 
 
 def cms_only(text):
@@ -607,20 +638,26 @@ def main(set_status=None, extra=None):
     # (Final MLP approved but its Final Mobile Check needs a revision - 2026 Buick Envision, 2026-11-16) keeps its
     # notes, project folder, Claude status and the QA comments already seen.
     removed_file = os.path.join(HERE, "removed_items.json")
-    removed = json.load(open(removed_file, encoding="utf-8")) if os.path.exists(removed_file) else {}
+    try:
+        removed = json.load(open(removed_file, encoding="utf-8")) if os.path.exists(removed_file) else {}
+        if not isinstance(removed, dict):
+            raise ValueError("not a JSON object")
+    except (OSError, ValueError) as e:   # broken file (2026-12-28): say so, skip it, never write {} over it
+        print(f"! removed_items.json could not be read ({type(e).__name__}) - pages coming back keep no old notes this run; "
+              "the file was not changed", file=sys.stderr)
+        removed = None
     came_back = set()
     for sid in current_ids:
-        if sid not in prev and str(sid) in removed:
+        if removed is not None and sid not in prev and str(sid) in removed:
             prev[sid] = {k: _when(removed[str(sid)].get(k)) for k in PREV_KEYS}
             removed.pop(str(sid))
             came_back.add(sid)
-    if os.path.exists(TSTATE):
-        for r in json.load(open(TSTATE, encoding="utf-8")).get("items", []):
-            if int(r["subitem_id"]) not in current_ids:
-                removed[str(r["subitem_id"])] = r
-    tmp = removed_file + ".tmp"
-    json.dump(removed, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=0, default=str)
-    os.replace(tmp, removed_file)
+    if removed is not None:
+        if os.path.exists(TSTATE):
+            for r in json.load(open(TSTATE, encoding="utf-8")).get("items", []):
+                if int(r["subitem_id"]) not in current_ids:
+                    removed[str(r["subitem_id"])] = r
+        write_json(removed_file, removed, ensure_ascii=False, indent=0, default=str)
     for i in items:
         if i["subitem_id"] in came_back:
             # its earlier "Removed from tracker" was not a real approval - reword it so the summary, Activity and
@@ -691,7 +728,7 @@ def main(set_status=None, extra=None):
         st = {"start": "Running", "running": "Running", "stop": "Stopped", "stopped": "Stopped"}.get(extra[2].strip().lower())
         if not st:
             raise SystemExit("--automation Running | Stopped")
-        json.dump({"state": st, "since": now.isoformat(timespec="minutes")}, open(STATE, "w", encoding="utf-8"))
+        write_json(STATE, {"state": st, "since": now.isoformat(timespec="minutes")})   # in one step (2026-12-28)
         events.append([now, "-", "-", "Automation " + ("started (you typed start)" if st == "Running" else "stopped (you typed stop)"), st])
         extra = None
     elif extra and extra[0] == "queue":    # --queue "<id>,<id>,..." : explicit work order
@@ -854,7 +891,7 @@ def main(set_status=None, extra=None):
     # CMS step done: monday moved on (On Sitemap, Approved, Waiting for Review...) -> the "Your step" line goes away
     for i in items:
         p = prev.get(i["subitem_id"])
-        if p and p.get("cms_step") and i["status"] in CMS_DONE and i["status"] != p.get("cms_step_status"):
+        if p and p.get("cms_step") and _stn(i["status"]) in CMS_DONE and _stn(i["status"]) != _stn(p.get("cms_step_status")):
             p["cms_step"] = p["cms_step_status"] = None
 
     # Revision fixed by the user (user, 2026-11-13: "Once I'm waiting for review the one that has revision you dont need to
@@ -872,6 +909,22 @@ def main(set_status=None, extra=None):
         events.append([now, i["dealer"], i["mlp"], "Revision fixed by you (monday: Waiting for Review) - Claude does not need to work on it",
                        "Claude is done"])
 
+    # A post belongs to the round it was made for (2026-12-23, North Knox CDJR Diagnostic / Electrical / Transmission:
+    # marked posted Dec 22, QA revision, Claude fixed it Dec 23 - but "finished" only holds the FIRST build, so the old
+    # post still counted and the fix never showed under Ready to post). Claude finished anything (build or revision)
+    # after the post -> the post is stale and is cleared.
+    for i in items:
+        p = prev.get(i["subitem_id"])
+        posted = _when(p.get("posted")) if p else None
+        if not isinstance(posted, datetime):
+            continue
+        fins = [h[0] for h in events + history if h[1] == i["dealer"] and h[2] in splitpages.names(i)
+                and isinstance(h[0], datetime) and str(h[3]).startswith("Claude finished")]
+        if fins and max(fins) > posted:
+            p["posted"] = None
+            events.append([now, i["dealer"], i["mlp"], "Back in Ready to post: Claude finished a new round after you marked it posted "
+                           f"({posted:%Y-%m-%d %H:%M})", i["claude"]])
+
     # Finished, not posted, and the QA check of this exact file has a FIX (e.g. a newer QA rule): not good to post, so it goes
     # back to Claude's turn with a "Finish it" button (user, 2026-12-22). Same file clean again (rule corrected) = done again.
     for i in items:
@@ -879,8 +932,11 @@ def main(set_status=None, extra=None):
         if p is None or not p.get("folder"):
             continue
         hold, fx = p.get("qa_hold"), None
-        if i["claude"] == "Claude is done" and i["status"] in ("Assigned", "Working on it", "Needs Revision") and not p.get("posted"):
+        if i["claude"] == "Claude is done" and _stn(i["status"]) in ("assigned", "working on it", "needs revision") and not p.get("posted"):
             fx = donegate.known(p["folder"])
+            # no QA result for the page file as it is now (2026-12-28): not proof it is clean - the row says so (the build
+            # never runs node itself; Mark as posted / the auto QA run the check)
+            i["qa_unchecked"] = fx is None and donegate.page_mtime(p["folder"]) is not None
             if fx:
                 p["qa_hold"] = {"mtime": donegate.page_mtime(p["folder"]), "fixes": fx[:8]}
                 i["claude"] = p["claude"] = "Claude working on it"
@@ -934,8 +990,21 @@ def main(set_status=None, extra=None):
             events.append([now, i["dealer"], i["mlp"], f"monday status changed: {p['status']} -> {i['status']}", i["status"]])
         if p and p.get("due") and i.get("due") and str(p["due"])[:10] != str(i["due"])[:10]:   # 2026-11-14 (since last shift)
             events.append([now, i["dealer"], i["mlp"], f"Due date moved on monday: {str(p['due'])[:10]} -> {str(i['due'])[:10]}", i["status"]])
+    try:   # held until the Page Design is finished (refresh_monday.design_hold, 2026-12-23) - not an approval
+        held = {int(h["subitem_id"]): h for h in json.load(open(os.path.join(HERE, "webapp", "design_hold.json"),
+                                                                  encoding="utf-8")).get("items", [])}
+    except (OSError, ValueError, KeyError):
+        held = {}
+    # held is keyed by the monday subitem id; pages 2+ of a split update use <subitem id>*100+n (splitpages.py), so map
+    # them back to their monday subitem (2026-12-28: they logged a fake "Removed from tracker" = counted as Approved)
+    part_of = {int(p["id"]): int(s) for s, rec in splitpages.store().items() for p in rec.get("parts", [])}
     for sid, p in prev.items():
         if sid not in current_ids and p.get("mlp"):
+            hsid = sid if sid in held else part_of.get(sid, sid // 100)
+            if hsid in held:
+                events.append([now, p.get("dealer"), p.get("mlp"), "Hidden until the design is finished (Page Design: "
+                               + held[hsid].get("page_design_status", "") + ")", p.get("status")])
+                continue
             events.append([now, p.get("dealer"), p.get("mlp"),
                            "Removed from tracker (Approved in monday or unassigned)", p.get("status")])
     history = events + history
@@ -1842,22 +1911,16 @@ if __name__ == "__main__":
             raise SystemExit(2)
     reopen = False
     LOCK = os.path.join(HERE, ".tracker.lock")
-    import time as _t
-    for _ in range(60):   # wait up to 2 minutes for another session's run to finish
-        if not os.path.exists(LOCK) or _t.time() - os.path.getmtime(LOCK) > 300:
-            break
-        _t.sleep(2)
-    else:
+    try:   # wait up to 2 minutes for another session's run to finish; taken in one step (2026-12-28)
+        held = histstore.tracker_lock(LOCK, "engine", wait=120, poll=2)
+        held.__enter__()
+    except histstore.Busy:
         raise SystemExit("Another session is updating the tracker right now (.tracker.lock) - try again in a minute.")
-    open(LOCK, "w").write(f"{os.getpid()} {datetime.now():%Y-%m-%d %H:%M:%S}")
-    if excel_enabled() and is_locked():
-        reopen = excel("release") in ("closed", "closed-protected")
     try:
+        if excel_enabled() and is_locked():
+            reopen = excel("release") in ("closed", "closed-protected")
         main(arg, extra)
     finally:
-        try:
-            os.remove(LOCK)
-        except OSError:
-            pass
+        held.__exit__(None, None, None)
         if reopen:
             excel("reopen")
