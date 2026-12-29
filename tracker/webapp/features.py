@@ -254,17 +254,17 @@ def send_alerts(alerts):
                 toast(al[0], al[1], al[2], al[3])
 
 
-def run_refresh(reason, log_name="auto-refresh.log"):
-    """Full direct refresh with before/after alerts. Returns (ok, summary line). Waits for any other refresh first."""
+def run_refresh(reason, log_name="auto-refresh.log", args=()):
+    """Direct refresh (full, or quick with args = --only / --new: refresh_monday.quick_read) with before/after alerts. Returns (ok, summary line). Waits for any other refresh first."""
     if not REFRESH.acquire(timeout=900):
         return False, "another monday update is still running"
     try:
-        return _run_refresh(reason, log_name)
+        return _run_refresh(reason, log_name, args)
     finally:
         REFRESH.release()
 
 
-def _run_refresh(reason, log_name):
+def _run_refresh(reason, log_name, args=()):
     cfg = settings.load()
     before = snapshot()
     JOBS.mkdir(exist_ok=True)
@@ -272,7 +272,7 @@ def _run_refresh(reason, log_name):
     with open(log, "w", encoding="utf-8") as f:
         f.write(f"{now_s()}  auto-update: {reason}\n\n")
         f.flush()
-        p = subprocess.Popen([PY, "-I", str(HERE / "refresh_monday.py")], cwd=str(HERE), stdout=f, stderr=subprocess.STDOUT,
+        p = subprocess.Popen([PY, "-I", str(HERE / "refresh_monday.py"), *args], cwd=str(HERE), stdout=f, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, creationflags=NOWIN)
         AUTO["proc"] = p
         try:
@@ -322,6 +322,7 @@ def watch_state():
     w["in_window"] = in_window(cfg)
     w["busy"] = AUTO["busy"]
     w.pop("sig", None)
+    w.pop("parents", None)
     w.pop("alerted_due", None)
     return w
 
@@ -339,6 +340,157 @@ def new_during_job(w):
             toast(f"{len(fresh)} new page(s) on monday", "Shows after Claude's current run.", "assigned")
         w["told_new"] = sorted(told | {str(i) for i in new})[-200:]
     write_json(WATCH, _keep_force(w))
+
+
+# ---------------------------------------------------------------- Mark as posted -> is it Waiting for Review on monday?
+# (user, 2026-12-29: "once i click this make sure that the tracker will check it on monday if its already for review")
+# Asked right after the click; not there yet = asked again every minute for REVIEW_MIN minutes, then one pop-up. Works during
+# Claude runs too (the normal monday update waits for them): the new status goes in the tracker at once. monday is only read.
+REVIEW = {}              # row id -> {"where": [subitem names the update goes on], "until": time}
+REVIEW_LOCK = threading.Lock()
+REVIEW_MIN = 15
+REVIEW_THREAD = {"on": False}
+REVIEW_OK = ("waiting for review", "approved", "on sitemap", "sitemap only", "site live", "live")
+
+
+def _norm(s):
+    return " ".join(str(s or "").split()).lower()
+
+
+def review_result(where, live):
+    """(in review?, {subitem name: status}, still to set) for one page. The page's own subitem = Final MLP / city page."""
+    got = {}
+    for name in where or ["Final MLP"]:
+        n = _norm(name)
+        got[name] = live["status"] if n in ("final mlp", "the city page") else live["subs"].get(n, live["status"])
+    left = [k for k, v in got.items() if _norm(v) not in REVIEW_OK]
+    return not left, got, left
+
+
+def review_ask(pages):
+    """[{sid, ok, name, status, left}] for {row id: where}; raises when monday did not answer."""
+    items = {str(i["subitem_id"]): i for i in read_json(STATE, {}).get("items", [])}
+    # page 2, 3.. of a split monday update has its own row id: ask for the subitem they share
+    real = {str(p["id"]): k for k, r in read_json(HERE / "split_pages.json", {}).items() for p in r.get("parts") or []}
+    ids = sorted({real.get(s, s) for s in pages})
+    r = subprocess.run([PY, "-I", str(HERE / "refresh_monday.py"), f"--review={','.join(ids)}"], cwd=str(HERE), capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", timeout=60, creationflags=NOWIN)
+    if r.returncode:
+        raise RuntimeError(((r.stderr or r.stdout or "").strip().splitlines() or ["no answer"])[-1][:160])
+    live, out = json.loads(r.stdout.strip().splitlines()[-1]), []
+    for sid, where in pages.items():
+        it, lv = items.get(sid) or {}, live.get(real.get(sid, sid))
+        if not lv:
+            out.append({"sid": sid, "ok": False, "name": it.get("mlp") or sid, "status": "", "left": [], "error": "not found on monday"})
+            continue
+        ok, got, left = review_result(where, lv)
+        own = lv["subs"].get("final mobile check", "") if it.get("mobile_only") else lv["status"]
+        out.append({"sid": sid, "ok": ok, "name": it.get("mlp") or sid, "status": got[left[0]] if left else next(iter(got.values())),
+                    "left": left, "own": own, "real": real.get(sid, sid)})
+    return out
+
+
+def review_apply(rows):
+    """Put "Waiting for Review" in the tracker now instead of at the next monday update. Returns True when something changed."""
+    import histstore
+    want = {r["real"] for r in rows if _norm(r.get("own")) == "waiting for review"}
+    if not want or not REFRESH.acquire(timeout=300):      # never while a monday update writes the same file
+        return False
+    try:
+        with histstore.tracker_lock(HERE / ".tracker.lock", "review", wait=60):
+            d, hit = read_json(HERE / "mlp_data.json", {}), False
+            for i in d.get("items") or []:
+                if str(i["subitem_id"]) in want and _norm(i.get("status")) != "waiting for review":
+                    i["status"], hit = "Waiting for Review", True
+            if hit:
+                write_json(HERE / "mlp_data.json", d)
+        if hit:
+            subprocess.run([PY, "-I", str(HERE / "build_mlp_tracker.py")], cwd=str(HERE), capture_output=True, timeout=300, creationflags=NOWIN)
+        return hit
+    finally:
+        REFRESH.release()
+
+
+def _review_apply_bg(rows):
+    try:
+        review_apply(rows)
+    except Exception:   # noqa: BLE001 - the normal monday update brings the status in later
+        pass
+
+
+def review_check(pages):
+    """The page asks this right after Mark as posted. pages = [{"sid", "where"}]."""
+    want = {str(p.get("sid")): [str(w) for w in p.get("where") or []] for p in pages or [] if str(p.get("sid") or "").isdigit()}
+    if not want:
+        return {"error": "no page given"}
+    until = time.time() + REVIEW_MIN * 60
+    try:
+        rows, err = review_ask(want), None
+    except Exception as e:   # noqa: BLE001
+        rows, err = [], str(e)[:160]
+    good = [r for r in rows if r["ok"]]
+    with REVIEW_LOCK:
+        for sid, where in want.items():
+            REVIEW.pop(sid, None)
+            if sid not in {r["sid"] for r in good}:
+                REVIEW[sid] = {"where": where, "until": until}
+        start = bool(REVIEW) and not REVIEW_THREAD["on"]
+        if start:
+            REVIEW_THREAD["on"] = True
+    if start:
+        threading.Thread(target=_review_loop, daemon=True).start()
+    if good:
+        threading.Thread(target=_review_apply_bg, args=(good,), daemon=True).start()
+    return {"error": err, "minutes": REVIEW_MIN} if err else {"ok": True, "pages": rows, "minutes": REVIEW_MIN}
+
+
+def review_drop(sid):
+    """Undo posted: stop asking."""
+    with REVIEW_LOCK:
+        REVIEW.pop(str(sid), None)
+
+
+def _review_loop(every=60):
+    last = {}
+    while True:
+        time.sleep(every)
+        with REVIEW_LOCK:
+            if not REVIEW:
+                REVIEW_THREAD["on"] = False
+                return
+            now = {k: dict(v) for k, v in REVIEW.items()}
+        try:
+            rows = review_ask({k: v["where"] for k, v in now.items()})
+        except Exception:   # noqa: BLE001 - asked again next minute
+            rows = []
+        last.update({r["sid"]: r for r in rows})
+        good = [r for r in rows if r["ok"]]
+        late = [k for k, v in now.items() if time.time() >= v["until"] and k not in {r["sid"] for r in good}]
+        with REVIEW_LOCK:
+            for k in [r["sid"] for r in good] + late:
+                if (REVIEW.get(k) or {}).get("until") == now[k]["until"]:   # not marked again meanwhile
+                    REVIEW.pop(k)
+        if good:
+            _review_apply_bg(good)
+            toast("Waiting for Review on monday", ", ".join(r["name"] for r in good)[:150], "all")
+        if late:
+            names = [f"{last[k]['name']} ({last[k]['status'] or 'blank'})" if k in last else "a posted page (monday did not answer)" for k in late]
+            toast("Posted, but not Waiting for Review", "Set it on monday: " + ", ".join(names)[:150], "all")
+
+
+QUICK_MAX = 25   # more changed pages than this at once = full refresh
+
+
+def quick_args(w, res):
+    """Which pages to re-read (user, 2026-12-29: "re-read only the pages that changed"): refresh_monday.py arguments, [] when the
+    change needs no re-read (a page only left the check), None = full refresh (nothing to compare with, or too many pages)."""
+    now, old, new = res.get("parents"), w.get("parents"), res.get("new") or []
+    if not now or not old:
+        return None
+    only = sorted(k for k, v in now.items() if old.get(k) != v)
+    if len(only) + len(new) > QUICK_MAX:
+        return None
+    return ([f"--only={','.join(only)}"] if only else []) + ([f"--new={','.join(str(i) for i in new)}"] if new else [])
 
 
 def watcher(job_running):
@@ -383,14 +535,15 @@ def watcher(job_running):
                 changed = sig != w.get("sig")          # compared BEFORE saving (the label always said "30-minute" before)
                 if changed or stale or full or w.get("fail"):   # after a failure: full update on every check until it works
                     first = w.get("sig") is None
-                    w["sig"] = sig
+                    args = None if first or stale or full or w.get("fail") else quick_args(w, res)
+                    w["sig"], w["parents"] = sig, res.get("parents")
                     write_json(WATCH, w)
                     why = ("first check" if first else "you pressed Refresh" if full
                            else "new page assigned on monday" if changed and res.get("new")
                            else "monday changed" if changed else f"{FULL_EVERY}-minute full check (new assignments)")
-                    ok, line = run_refresh(why)
+                    ok, line = (True, w.get("last_result") or "") if args == [] else run_refresh(why, args=args or ())
                     w = read_json(WATCH, w)
-                    w["last_full"] = now_s()
+                    w["last_quick" if args is not None else "last_full"] = now_s()   # the full read still runs every FULL_EVERY minutes
                     if why not in (f"{FULL_EVERY}-minute full check (new assignments)", "you pressed Refresh"):
                         w["last_change"] = now_s()
                     w["last_result"] = line if ok else "refresh failed - see the auto-refresh log"
@@ -1130,8 +1283,11 @@ def dealer_card(name):
 # ---------------------------------------------------------------- shift summary, VS Code
 def shift_summary(day=None):
     args = [PY, "-I", str(HERE / "summary.py")] + ([day] if day and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) else [])
-    r = subprocess.run(args, cwd=str(HERE), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
-                       creationflags=NOWIN)
+    try:   # 2026-12-29: 150 s (was 60) - a fresh blog-board read alone takes ~20 s; a timeout is an error, not a crash
+        r = subprocess.run(args, cwd=str(HERE), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=150,
+                           creationflags=NOWIN)
+    except subprocess.TimeoutExpired:
+        return {"text": "", "error": "The shift summary took longer than 150 seconds (monday slow?) - try again in a minute"}
     if r.returncode != 0:   # a traceback is not a summary: never saved as "<day> shift.txt" (2026-12-28)
         return {"text": "", "error": ((r.stderr or r.stdout or "").strip().splitlines() or ["summary.py failed"])[-1][:300]}
     return {"text": (r.stdout or "").strip()}
@@ -1628,7 +1784,8 @@ def pack_summary(items):
         if ch.get("revision"):
             kf = Path(i.get("folder") or "-") / "qa" / "cms-baseline" / "_images.txt"
             known = set(kf.read_text(encoding="utf-8").splitlines()) if kf.is_file() else set()
-            imgs = [x for b in p["batches"] for x in b["files"] if Path(x).name not in known]
+            imgs = [x for b in p["batches"] for x in b["files"] if Path(x).name not in known
+                    or str(x).startswith("images-for-revision-")]   # that folder holds only new images (2026-12-29)
         batches = [{"name": f"batch-{k // 8 + 1:02d}", "count": len(imgs[k:k + 8]), "done": f"batch-{k // 8 + 1:02d}" in done,
                     "files": [Path(x).name for x in imgs[k:k + 8]]} for k in range(0, len(imgs), 8)]
         st = {r["file"]: r for r in ch.get("fields", [])} if ch.get("revision") else {}

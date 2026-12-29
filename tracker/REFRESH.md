@@ -173,6 +173,9 @@ note block, VS Code and "Mark all posted" on dealer rows (VS Code stays in the p
 panel), "Post one by one", the monday status pencil (status changes only on monday; /api/edit refuses "status"). "Since your last shift" is one line with Show / Got it. Kept on purpose: QA report, Calendar,
 Activity, Preview, Mark as posted (review after a week of use).
 <!-- build -->
+**Image revisions (user, 2026-12-29):** upscale on this PC with `_mlp-toolkit/tools/local_upscale.py`, never the A3 upscaler (that one is
+only for a new MLP). `production.py pack` on a revision copies only the new images into `images-for-revision-<date>/` (a new folder per
+QA round) and the upload steps point there; a new MLP still uploads from assets/webp.
 **Your Next Step / to-upload.txt (user, 2026-11-13):** when a build or revision is done, write `to-upload.txt` in the
 project folder (one new image file name per line; empty with a # comment when there are none). The tracker's "Your Next
 Step" column and the summary's "Waiting on you" use it.
@@ -420,7 +423,7 @@ dealer lessons, upload pack, note, Claude is done), then stops. One Claude job a
 build runs, the button only says so. Pop-up + header label "Start now run" like Fix it now.
 
 ## Claude usage chip + My build memory (2026-11-19)
-- **Claude usage chip** (header, "Claude 52% · week 18%"): % of the 5-hour and weekly plan limits, same numbers as
+- **Claude usage chip** (header, "Claude week 18%", or "Claude 52% · week 18%" on a plan that still reports a 5-hour limit, 2026-12-29): % of the 5-hour and weekly plan limits, same numbers as
   /usage. Sources: Claude Code's status line (claude_usage_statusline.py, set in ~/.claude/settings.json statusLine -
   the terminal Claude Code runs it, the VS Code extension does not) and every tracker Claude run's `rate_limit_event`
   (features.save_claude_usage). File: plat.app_dir()/claude_usage.json. Orange >= 70 %, red >= 90 %; Start / Fix it now /

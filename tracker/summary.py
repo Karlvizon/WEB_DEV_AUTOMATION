@@ -125,7 +125,7 @@ def next_step(i):
             pk = {}
         n = len(pk.get("images") or [])
         steps.append("Post from the project folder: " + (f"Upload {n} image{'s' if n != 1 else ''} from "
-                     + ("assets/jpg" if pk.get("apollo") else "assets/webp") if n else "No new images")
+                     + (str(pk["images"][0]).rsplit("/", 1)[0] if "/" in str(pk["images"][0]) else "assets/webp") if n else "No new images")
                      + ", paste the cms-fields, post ready-for-review.txt on monday (qa/upload-pack.txt has the steps)")
     elif i["claude"] == "Claude is done" and i["monday"] in NOT_POSTED and folder and (folder / "to-post" / "README.txt").exists():
         first = (folder / "to-post" / "README.txt").read_text(encoding="utf-8").splitlines()
@@ -294,11 +294,14 @@ def blogs_published(day):
         sys.path.insert(0, str(HERE / "webapp"))
         import blogs
         import json, time
-        try:   # a monday read under 5 min old is reused (a fresh read takes ~20 s)
+        # 2026-12-29: a read under 15 min old is reused - the blog watcher re-reads the boards every few minutes during the
+        # shift. A fresh read skips dealer discovery (scans every subitem board): with it the read took 65 s, over the
+        # tracker's 60 s limit, so the shift summary never showed. Without it ~20 s; discovery keeps its own 6-hour rule.
+        try:
             age = time.time() - json.loads(blogs.MCACHE.read_text(encoding="utf-8")).get("at", 0)
         except Exception:
             age = 1e9
-        items = blogs._monday(blogs.config(), fresh=age > 300).get("items", [])
+        items = blogs._monday(blogs.config(), fresh=age > 900, discover=False).get("items", [])
     except Exception:
         return OrderedDict()
     out = OrderedDict()

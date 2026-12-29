@@ -11,6 +11,7 @@ Token: environment variable MONDAY_API_TOKEN, or the file %APPDATA%\\MLP Tracker
 The token is only sent to api.monday.com. Every request is a query - mutations are refused before sending.
 
 Usage: python refresh_monday.py            (full refresh)
+       python refresh_monday.py --only=<parent ids> [--new=<subitem ids>]   (quick: re-read only the pages that changed)
        python refresh_monday.py --check    (only test the token: prints whose token it is)
 """
 import json
@@ -218,19 +219,27 @@ def signature():
         parents = sorted(set(parents) | {int(h["item_id"]) for h in json.loads(HOLD_FILE.read_text(encoding="utf-8")).get("items", [])})
     except (OSError, ValueError, KeyError):
         pass
+    try:   # approved pages with an open Metatags revision (2026-12-29): the Revisions tab lists them, so watch them too
+        parents = sorted(set(parents) | {int(p["item_id"]) for p in json.loads((HERE / "webapp" / "assigned.json").read_text(encoding="utf-8"))["projects"]
+                                         for s in p["subitems"] if s["name"].lower() == "metatags & metadata" and stnorm(s["status"]) == "needs revision"})
+    except (OSError, ValueError, KeyError):
+        pass
     if not parents:
         return {"sig": "none", "subitems": 0}
     d = gql("query($ids:[ID!]) { items(ids:$ids, limit:100) { id subitems { id updated_at updates(limit:3) { id updated_at } } } }",
             {"ids": [str(p) for p in parents]})
     warn_full("change check: parent items", len(d["items"]), 100)
-    parts = []
+    parts, own = [], {}
     for it in d["items"]:
+        mark = own.setdefault(str(it["id"]), [])
         for sub in it.get("subitems") or []:
-            parts.append(f'{sub["id"]}:{sub["updated_at"]}:' + ",".join(f'{u["id"]}@{u["updated_at"]}' for u in sub.get("updates") or []))
+            mark.append(f'{sub["id"]}:{sub["updated_at"]}:' + ",".join(f'{u["id"]}@{u["updated_at"]}' for u in sub.get("updates") or []))
+        parts += mark
     new = new_assignments()
     parts += [f"new:{i}" for i in new]   # a page assigned to you that the tracker doesn't know yet -> full refresh now
     parts.sort()
-    return {"sig": hashlib.sha1("|".join(parts).encode()).hexdigest(), "subitems": len(parts), "new": new}
+    return {"sig": hashlib.sha1("|".join(parts).encode()).hexdigest(), "subitems": len(parts), "new": new,
+            "parents": {k: hashlib.sha1("|".join(sorted(v)).encode()).hexdigest()[:16] for k, v in own.items()}}   # per page: which one changed (2026-12-29)
 
 
 BOARDS_CACHE = HERE / "webapp" / "subitem_boards.json"
@@ -329,6 +338,100 @@ def owner_subitems(boards, owner_id):
     return found
 
 
+# ---------------------------------------------------------------- quick refresh (user, 2026-12-29: "re-read only the pages that changed")
+# A full refresh reads ~70 boards (over a minute). It leaves what it read in _monday_cache.json; the quick refresh re-reads only
+# the changed parents, puts them in place of the old ones and then does everything else in main() the same way. Anything unusual
+# (no / old cache, another owner, a page monday did not return) = full refresh.
+CACHE = HERE / "_monday_cache.json"
+CACHE_MAX_MIN = 60
+QUICK_FIELDS = ITEM_FIELDS.replace('"link_mkypndq6"]) { id text }', '"link_mkypndq6","person"]) { id text value }').replace("id name parent_item", "id name state parent_item", 1)
+
+
+def arg_ids(name):
+    a = next((x.split("=", 1)[1] for x in sys.argv if x.startswith(f"--{name}=")), "")
+    return [int(x) for x in a.split(",") if x.strip().isdigit()]
+
+
+def load_cache(owner_id):
+    try:
+        c = json.loads(CACHE.read_text(encoding="utf-8"))
+        age = (datetime.now() - datetime.strptime(c["full_at"], "%Y-%m-%d %H:%M:%S")).total_seconds() / 60
+        return c if c.get("owner_id") == owner_id and c.get("raw") and 0 <= age <= CACHE_MAX_MIN else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def is_mine(sub, owner_id):
+    """The owner is a PERSON on this subitem (same as the full read's person rule - a team does not count)."""
+    v = next((c.get("value") for c in sub.get("column_values") or [] if c["id"] == "person"), None)
+    try:
+        who = (json.loads(v or "null") or {}).get("personsAndTeams") or []
+    except ValueError:
+        who = []
+    return any(p.get("kind") == "person" and str(p.get("id")) == str(owner_id) for p in who)
+
+
+def quick_read(parents, new, cache, owner_id):
+    """(all assigned subitems with the changed parents re-read, the parents that were re-read) or (None, why not)."""
+    parents = {int(p) for p in parents}
+    if new:
+        d = gql("query($ids:[ID!]) { items(ids:$ids, limit:100) { id parent_item { id } } }", {"ids": [str(i) for i in new]})
+        got = {int(i["id"]): int((i.get("parent_item") or {}).get("id") or 0) for i in d["items"]}
+        if any(not got.get(int(i)) for i in new):
+            return None, "a new assignment was not returned"
+        parents |= {got[int(i)] for i in new}
+    if not parents:
+        return None, "no changed page given"
+    fresh = {}
+    for ids in chunks(sorted(parents), 20):
+        d = gql("query($ids:[ID!]) { items(ids:$ids, limit:100) { id state subitems { %s } } }" % QUICK_FIELDS, {"ids": [str(i) for i in ids]})
+        for it in d["items"]:
+            if it.get("state") == "active":
+                fresh[int(it["id"])] = [s for s in it.get("subitems") or [] if s.get("state") == "active" and is_mine(s, owner_id)]
+    if set(fresh) != parents:
+        return None, "a changed page was not returned"
+    for subs in fresh.values():      # exactly the shape the full read has
+        for s in subs:
+            s.pop("state", None)
+            s["column_values"] = [{"id": c["id"], "text": c.get("text")} for c in s["column_values"] if c["id"] != "person"]
+    if any(int(n) not in {int(s["id"]) for subs in fresh.values() for s in subs} for n in new):
+        return None, "a new assignment is not on its page"
+    out, placed = [], set()
+    for it in cache["raw"]:
+        pid = int((it.get("parent_item") or {}).get("id") or 0)
+        if pid not in fresh:
+            out.append(it)
+        elif pid not in placed:
+            placed.add(pid)
+            out += fresh[pid]
+    for pid in sorted(parents - placed):
+        out += fresh[pid]
+    return out, parents
+
+
+def review_status(ids):
+    """monday status right now of these subitems and of every subitem beside them (Mark as posted, user 2026-12-29).
+    One read-only call, writes nothing: {subitem id: {"status": .., "subs": {subitem name: status}}}."""
+    st = 'column_values(ids:["status"]) { text }'
+    d = gql("query($ids:[ID!]) { items(ids:$ids, limit:100) { id %s parent_item { subitems { name %s } } } }" % (st, st), {"ids": [str(i) for i in ids]})
+    txt = lambda x: ((x.get("column_values") or [{}])[0].get("text") or "").strip()
+    return {str(i["id"]): {"status": txt(i), "subs": {(s.get("name") or "").strip().lower(): txt(s)
+                                                       for s in (i.get("parent_item") or {}).get("subitems") or []}} for i in d["items"]}
+
+
+def drop_assigned_now(raw):
+    """Quick refresh: a page that just got a developer (you) leaves the "No developer yet" list without re-reading the boards."""
+    f = HERE / "webapp" / "unassigned.json"
+    try:
+        j = json.loads(f.read_text(encoding="utf-8"))
+        mine = {int(i["id"]) for i in raw}
+        keep = [u for u in j["items"] if int(u["subitem_id"]) not in mine]
+        if len(keep) != len(j["items"]):
+            write_json(f, dict(j, items=keep), indent=1, ensure_ascii=False)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+
 def page_all(page, fields, limit):
     """Every item of one items_page answer: follows next_items_page cursors like owner_subitems (2026-12-28 - a board
     with more than `limit` items was cut off silently)."""
@@ -391,6 +494,34 @@ def save_unplaced(raw):
         print(f"  {len(out)} assigned task(s) the tracker could not place: " + "; ".join(f"{u['dealer']} - {u['name']}" for u in out))
 
 
+META_TITLE = re.compile(r"^\W*meta\s*title\s*[:\-\u2013]\s*(.+)$", re.I | re.M)
+META_DESC = re.compile(r"^\W*meta\s*description\s*[:\-\u2013]\s*(.+)$", re.I | re.M)
+
+
+def meta_revisions(projects, owner_id):
+    """Revisions tab (user, 2026-12-29: "put if the revision is for metatags or for MLP"): a Metatags & Metadata subitem on Needs
+    Revision gets QA's newest comment + the newest meta title / description written there (SEO posts them). One read-only call,
+    only when there is one. Never raises: the rest of the refresh must keep working."""
+    subs = {s["subitem_id"]: s for p in projects for s in p["subitems"]
+            if s["name"].lower() == "metatags & metadata" and stnorm(s["status"]) == "needs revision"}
+    try:
+        for ids in chunks(sorted(subs), 50):
+            d = gql("query($ids:[ID!]) { items(ids:$ids, limit:100) { id updates(limit:20) { created_at creator { id name } text_body "
+                    "replies { created_at creator { id name } text_body } } } }", {"ids": [str(i) for i in ids]})
+            for it in d["items"]:
+                posts = sorted((x for u in it.get("updates") or [] for x in [u, *(u.get("replies") or [])]), key=lambda x: x["created_at"], reverse=True)
+                s = subs[int(it["id"])]
+                ask = next((x for x in posts if str((x.get("creator") or {}).get("id")) != str(owner_id)), None)
+                if ask:
+                    s["comment"] = {"by": (ask.get("creator") or {}).get("name") or "", "at": ask["created_at"], "text": (ask.get("text_body") or "").strip()[:600]}
+                for key, rx in (("meta_title", META_TITLE), ("meta_desc", META_DESC)):
+                    m = next((m for m in (rx.search(x.get("text_body") or "") for x in posts) if m), None)
+                    if m:
+                        s[key] = m.group(1).strip()
+    except Exception as e:   # noqa: BLE001
+        print(f"  ! metatags comments not read: {type(e).__name__}")
+
+
 def save_assigned(raw):
     """Assigned tab (user, 2026-11-18: "add a tab for assigned projects even the projects that is not done yet or claude
     is not working for it yet"): EVERY subitem assigned to the owner (Final MLP, Final Mobile Check, Metatags & Metadata,
@@ -410,6 +541,7 @@ def save_assigned(raw):
         pr["subitems"].append({"subitem_id": int(it["id"]), "name": (it.get("name") or "").strip(),
                                "status": (cv.get("status") or "").strip(), "assigned": cv.get("date0") or None,
                                "due": cv.get("date_mkyp4bky") or None})
+    meta_revisions(projects.values(), settings.get("owner_id"))
     out = {"refreshed_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "projects": list(projects.values())}
     write_json(HERE / "webapp" / "assigned.json", out, indent=1, ensure_ascii=False)
 
@@ -531,6 +663,9 @@ def main():
     if "--signature" in sys.argv:
         print(json.dumps(signature()))
         return
+    if arg_ids("review"):
+        print(json.dumps(review_status(arg_ids("review"))))
+        return
     if "--check" in sys.argv:
         me = gql("{ me { id name } }")["me"]
         print(f"Token OK - monday user: {me['name']} ({me['id']})")
@@ -548,10 +683,22 @@ def main():
         settings.save({"owner_name": owner, "owner_id": owner_id})
         print(f"First refresh: tracker owner set to {owner} ({owner_id}) from your monday token")
     t0 = time.time()
+    only, new_ids = arg_ids("only"), arg_ids("new")
+    cache, quick = (load_cache(owner_id), None) if only or new_ids else (None, None)
     print(f"{datetime.now():%Y-%m-%d %H:%M:%S}  refresh (direct, read-only)")
-
-    boards = subitem_boards()
-    raw = owner_subitems(boards, owner_id)
+    if only or new_ids:
+        raw, quick = quick_read(only, new_ids, cache, owner_id) if cache else (None, "no recent full read")
+        if raw is None:
+            print(f"  quick refresh not possible ({quick}) - reading everything")
+            quick = None
+    full_at = cache["full_at"] if quick else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if quick:
+        boards = []
+        print(f"  quick refresh: {len(quick)} changed page(s) re-read")
+    else:
+        boards = subitem_boards()
+        raw = owner_subitems(boards, owner_id)
+    raw_read = json.loads(json.dumps(raw))      # as monday sent it, for the cache
     recs = [r for r in (to_record(i) for i in raw) if r]
     recs = list({r["subitem_id"]: r for r in recs}.values())
     # Final Mobile Check subitems (same query, no extra monday call): an MLP whose Final MLP is Approved stays in the
@@ -562,14 +709,14 @@ def main():
         if (it.get("name") or "").strip().lower() == "final mobile check" and it.get("parent_item"):
             cv = {c["id"]: c.get("text") or "" for c in it.get("column_values") or []}
             fmc[int(it["parent_item"]["id"])] = {"status": cv.get("status") or "", "id": int(it["id"])}
-    print(f"  {len(boards)} dealer boards read, {len(recs)} Final MLP / city page subitems of {owner}")
+    print(f"  {'quick read' if quick else str(len(boards)) + ' dealer boards read'}, {len(recs)} Final MLP / city page subitems of {owner}")
     n_ready = design_ready(recs)
     if n_ready:
         print(f"  {n_ready} Final MLP with a blank monday status but a Figma design - counted as Assigned (Claude's turn)")
     recs, held = design_hold(recs)
     save_assigned(raw)
     save_unplaced(raw)
-    unassigned_mlps(DEALER_BOARDS)
+    drop_assigned_now(raw) if quick else unassigned_mlps(DEALER_BOARDS)
 
     old_items = {int(i["subitem_id"]): i for i in old.get("items", [])}
     old_appr = {int(a["subitem_id"]): a for a in old.get("approved", [])}
@@ -616,8 +763,12 @@ def main():
 
     # 2b revisions
     upd_file = HERE / f"_updates_query.{os.getpid()}.json"   # pid: two overlapping runs never share it (2026-12-28)
+    open_ids = {int(i["item_id"]) for i in items}
+    kept = {int(u["id"]): u for u in (cache or {}).get("updates") or [] if int(u["id"]) in open_ids - quick} if quick else {}
+    upd = {"items": list(kept.values()) + parent_updates(open_ids - set(kept))["items"]}
     with open(upd_file, "w", encoding="utf-8") as fh:
-        json.dump(parent_updates([i["item_id"] for i in items]), fh, ensure_ascii=False)
+        json.dump(upd, fh, ensure_ascii=False)
+    write_json(CACHE, {"full_at": full_at, "owner_id": owner_id, "raw": raw_read, "updates": upd["items"]}, ensure_ascii=False)
     code, out = run(HERE / "make_updates_raw.py", upd_file)
     upd_file.unlink(missing_ok=True)
     if code:

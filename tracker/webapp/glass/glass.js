@@ -31,7 +31,7 @@
     try {
       const st = (D && D.state) || {}, t = TABS.find(x => x[0] === k);
       if (k === "notstarted") return nsCount();
-      if (t && t[2]) return items().filter(t[2]).length;
+      if (t && t[2]) return tabCount(k);
       if (k === "approved") return (st.approved || []).length;
       if (k === "assigned" && ASG) return asgCount();
       if (k === "golive" && ASG) return liveCount() || "";
@@ -139,13 +139,13 @@
       <div style="display:flex;align-items:baseline;gap:10px"><span style="font:200 46px/1 var(--g-d);letter-spacing:-.03em">${now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/ ?[AP]M/, "")}</span><span class="s">${hr < 12 ? "AM" : "PM"} · ${now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</span></div>
       <div><div style="font:300 19px/1.3 var(--g-d)">${hr < 12 && hr >= 5 ? "Good morning" : hr < 18 && hr >= 12 ? "Good afternoon" : "Good evening"}${first ? ", " + esc(first) : ""}.</div>
        <div class="s" style="margin-top:4px">${you.length ? `<b style="color:var(--g-you);font-weight:500">${you.length} page${you.length > 1 ? "s" : ""}</b> wait for you${late.length ? `, <b style="color:var(--g-late);font-weight:500">${late.length} late</b>` : ""}.` : "Nothing waits for you ✓"}</div></div>
-      <div style="display:flex;justify-content:space-between;gap:6px;border-top:1px solid var(--g-bd2);padding-top:14px">${gauge(Math.round((u.five_hour || {}).used || 0), "Claude 5-hour", "u5")}${gauge(Math.round((u.seven_day || {}).used || 0), "Claude weekly", "u7")}${gauge(ram, "PC memory", "ram")}</div>
+      <div style="display:flex;justify-content:${u.five_hour ? "space-between" : "space-evenly"};gap:6px;border-top:1px solid var(--g-bd2);padding-top:14px">${u.five_hour ? gauge(Math.round(u.five_hour.used || 0), "Claude 5-hour", "u5") : ""}${gauge(Math.round((u.seven_day || {}).used || 0), "Claude weekly", "u7")}${gauge(ram, "PC memory", "ram")}</div>
      </section>
      ${claudeCard()}
      <section class="w gl"><div class="wh">Your turn<button class="go" onclick="go('post')">See all${ic("right", "width:13px;height:13px")}</button></div>
       <div class="split"><div onclick="go('post')" title="Claude fixed them - QA is waiting, post these first"><b style="color:var(--g-late)">${postRev}</b><span class="xs">revisions to post</span></div><div onclick="go('post')" title="New pages, first time to post"><b style="color:var(--g-you)">${postNew}</b><span class="xs">new pages to post</span></div></div>
       ${dealers.slice(0, 4).map(drow).join("") || `<div class="empty">${ic("check")}All clear</div>`}${dealers.length > 4 ? `<div class="xs" style="margin-top:6px">+ ${dealers.length - 4} more dealer${dealers.length - 4 > 1 ? "s" : ""}</div>` : ""}</section>
-     <section class="w gl"><div class="wh">QA revisions<button class="go" onclick="go('notstarted')">See all${ic("right", "width:13px;height:13px")}</button></div>
+     <section class="w gl"><div class="wh">QA revisions<button class="go" onclick="go('revision')">See all${ic("right", "width:13px;height:13px")}</button></div>
       <div class="mid" style="color:${revs.length ? "var(--g-late)" : "var(--g-ok)"}">${revs.length}</div><div class="xs" style="margin:6px 0 12px">${revs.length ? "waiting for Claude" : "none waiting for Claude"}${working.length ? ` · ${working.length} being fixed now` : ""}${postRev ? ` · ${postRev} fixed, to post` : ""}</div>
       ${revs.slice(0, 3).map(rrow).join("") || `<div class="empty">${ic("check")}No QA revisions</div>`}</section>
      <section class="w gl"><div class="wh">Blogs to post<button class="go" onclick="go('blogs')">See all${ic("right", "width:13px;height:13px")}</button></div>
@@ -290,7 +290,7 @@
     if (!confirm(`${ok.length} of ${its.length} pages passed the QA check.` + (bad.length ? `\n\nThese ${bad.length} stay on your turn (fix or mark them one by one):\n- ` + bad.slice(0, 10).join("\n- ") + (bad.length > 10 ? "\n- ..." : "") : "") + `\n\nMark the ${ok.length} that passed as posted?`)) return;
     const done = [];
     for (const i of ok) { try { const j = await (await fetch("/api/edit", { method: "POST", body: JSON.stringify({ sid: i.subitem_id, field: "posted", value: true }) })).json(); if (j.ok) done.push(i.subitem_id); } catch (e) { } }
-    if (done.length && typeof remind === "function") remind(done);
+    if (done.length && typeof remind === "function") { remind(done); setTimeout(load, 1500); return; }   // remind shows the monday check
     toast(`${done.length} page${done.length === 1 ? "" : "s"} marked as posted - now set them to Waiting for Review on monday`, 5000); setTimeout(load, 1500);
   };
   // 2 the Blogs tab opens on "Your turn" unless you picked another filter yourself

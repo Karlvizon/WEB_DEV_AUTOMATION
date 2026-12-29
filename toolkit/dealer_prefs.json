@@ -1,6 +1,8 @@
 {
   "_about": "Dealer preferences (user, 2026-12-21). Read by tools/qa/dealer_checks.js (part of qa_sweep.js) and by every build. When QA states a dealer preference, add or change it here ONCE, with a 'why' (page + date). Order: defaults < brand < dealer; 'marks' from brand and dealer are added together. Gaps = design px at 1920, box to box. 'price' = the exact words before the $ in the hero and trim cards; 'star' = where the * goes (price = right after the figure, label = right after MSRP). Leave a key out when QA has not stated it.",
-  "defaults": { "label_to_headline": 15, "headline_to_content": 30 },
+  "defaults": { "label_to_headline": 15, "headline_to_content": 30, "marks": ["Android Auto"], "why": "Android Auto(R) asked on Mercedes, Subaru, CDJR, then Honda and Nissan pages 2026-12-29" },
+  "hosted_fonts": { "Avenir Next": "https://assets.dealerinspire.com/public/fonts/avenir-next-regular.woff2 (+ -bold)" },
+  "bad_images": { "96d6722a0ff4e6ddc2f45edbfe0112f08f9eb821": "car icon faces the other way than the other Discover icons - flip it (QA Singing River Nissan 2026-12-29, 5 pages)" },
   "brands": {
     "Mercedes-Benz": { "match": ["mercedes"], "marks": ["4MATIC", "PRE-SAFE", "DISTRONIC", "ATTENTION ASSIST", "Apple CarPlay", "Android Auto", "Burmester", "Dolby Atmos"] },
     "Subaru": { "match": ["subaru"], "marks": ["Apple CarPlay", "Android Auto", "SUBARU BOXER", "EyeSight", "X-MODE", "StarTex", "DriverFocus"] },
@@ -9,7 +11,7 @@
   "dealers": {
     "Subaru of Bend": { "label_to_headline": 20, "price": "Starting MSRP at", "star": "price", "font": "Helvetica Neue", "why": "Crosstrek 2026-12-02; Ascent, Uncharted, Solterra 2026-12-03" },
     "Wray Ford": { "label_to_headline": 5, "headline_to_content": 30, "why": "Ranger, Maverick 2026-11-26" },
-    "Singing River Nissan": { "label_to_headline": 15, "headline_to_content": 15, "why": "Kicks, Murano 2026-12-08 (15 box to box = about 20 visible)" },
+    "Singing River Nissan": { "label_to_headline": 15, "headline_to_content": 15, "label_centered": true, "why": "Kicks, Murano 2026-12-08 (15 box to box = about 20 visible); label midway: Altima, Armada, Frontier, Pathfinder, Rogue 2026-12-29" },
     "Dalton Toyota": { "label_to_headline": 15, "headline_to_content": 30, "why": "Corolla 2026-12-02" },
     "Lithia Hyundai of Reno": { "label_to_headline": 30, "headline_to_content": 30, "why": "Santa Fe 2026-12-04" },
     "Mercedes-Benz of Fort Walton Beach": { "price": "Starting at MSRP", "star": "price", "why": "GLC SUV 2026-11-30" },

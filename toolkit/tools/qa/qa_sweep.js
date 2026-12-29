@@ -32,7 +32,9 @@ async function sweep(b, dir) {
       out.push(bad.length && real ? `FIX WordPress JS in both the HTML field (${bad.join(', ')}) and the JS field - keep it in one place` : 'OK  WordPress JS in one field only'); } }
   // Dealer Inspire inventory links must filter the model year (QA Singing River CDJR Ram 2500, 2026-12-17: "the current link
   // does not include the 2027 model year"). Year = the first 20xx in the <h1>.
-  { const inv = [...css.matchAll(/href="([^"]*\/new-vehicles\/\?[^"]*_dFR[^"]*)"/g)].map((m) => m[1]);
+  // Only links that filter a MODEL need the year (G-Class 2026-12-29: the brief's body-style lineup links - Coupes, SUVs ... -
+  // have no model facet and must keep every new model year).
+  { const inv = [...css.matchAll(/href="([^"]*\/new-vehicles\/\?[^"]*_dFR[^"]*)"/g)].map((m) => m[1]).filter((u) => /_dFR(%5B|\[)model(%5D|\])/.test(u));
     const yr = ((css.match(/<h1[^>]*>[\s\S]*?<\/h1>/i) || [''])[0].match(/20\d\d/) || [])[0];
     if (inv.length && yr) { const noy = inv.filter((u) => !new RegExp('_dFR(%5B|\\[)year(%5D|\\])(%5B|\\[)0(%5D|\\])=' + yr).test(u));
       out.push(noy.length ? `FIX ${noy.length} of ${inv.length} inventory link(s) without the ${yr} model year - add &_dFR%5Byear%5D%5B0%5D=${yr} (QA Ram 2500 2026-12-17)` : `OK  inventory links filter the ${yr} model year`); } }
@@ -176,7 +178,7 @@ async function sweep(b, dir) {
       // missing space in a heading (user 2026-11-13, Huston CDJR: H2 "Why Davenport Drivers ChooseHuston CDJR" -> "Choose Huston").
       // innerText (not textContent) so a <br> counts as a break. Brand camel-case words are allowed: anything followed by
       // (R)/TM, my* apps (myBuick, myChevrolet), and the list below (add a brand word here if it shows up as a false FIX).
-      const okCamel = /^(my[A-Z]\w*|CarPlay|PreRunner|TrailSport|HondaLink|SofTex|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|McAllen|DeSoto|LaGrange|DeKalb|SmartKey|ExpertSOLUTIONS|EyeSight|StarTex|DriverFocus|MySubaru|SubaruConnect|VinFast|ProPILOT|NissanConnect|TailorFit|FrontLoader)$/;
+      const okCamel = /^(my[A-Z]\w*|CarPlay|ConnectedDrive|PreRunner|TrailSport|HondaLink|SofTex|OnStar|SiriusXM|eTorque|MyLink|LaneSense|ParkSense|ParkView|IntelliBeam|QuietTuning|WildPeak|BlueCruise|SmartWay|AutoStick|TowMax|MultiPro|PowerShift|DuraMax|EcoBoost|SelecTerrain|ProGrade|SafetySense|SmartSense|HondaSense|MaxCare|iPhone|YouTube|WiFi|McKinney|McAllen|DeSoto|LaGrange|DeKalb|SmartKey|ExpertSOLUTIONS|EyeSight|StarTex|DriverFocus|MySubaru|SubaruConnect|VinFast|ProPILOT|NissanConnect|TailorFit|FrontLoader)$/;
       res.glued = []; res.caps = [];
       if (w === 1920) wrap.querySelectorAll('h1,h2,h3,h4').forEach((h) => {
         const t = h.innerText.replace(/\s+/g, ' ').trim();
@@ -193,7 +195,7 @@ async function sweep(b, dir) {
         if (bad.length) res.glued.push(`${h.tagName} "${src}" (${[...new Set(bad)].join(', ')})`);
         // ALL-CAPS heading text in the source (user 2026-11-14, Durango: "use normal text styling for headings, then just use
         // CSS to make it uppercase"). Reads textContent, so CSS text-transform does not hide it. Acronyms/brand caps allowed below.
-        const okCaps = /^(GR|HPD|NISMO|FLEX|PRO|SPORT|PHEV|NACS|RAV|ACTIV|HEMI|AWD|FWD|RWD|SRT|LED|SUV|SUVS|MSRP|CDJR|GMC|RAM|USB|GPS|EPA|MPG|BMW|AMG|SRX|XLT|LTZ|RST|ZR2|TRX|EV|AT4|HD|LB|CPO|VIN|APR|ADAS|RV|SXT|GTS|TPMS|NHTSA|IIHS|II|III|IV|VI|HP|DOHC|SOHC|CVT|GLC|GLE|GLS|GLA|GLB|CLA|CLE|EQS|EQE|EQB|MBUX|HVAC|SEL|XRT|SLE|SLT|DRW|SRW|CGI|CARE|TFT|HDMI|CMBS|RDM|ACC|LKAS|TSR|BSI|TRONIC|DISTRONIC|DYNAMIC|SELECT|ECO|STX|SYNC|BLIS|FX4|XL|AEB|FLEXBED|DIY|MODE|BOXER|SUBARU|BRZ|STI|DNA|WRX|ZC15|TORSEN|IONIQ|KONA|HTRAC|OTA|XSE|XLE|JBL|DRL|SOS|AESA|RAEB|ALCA|ESA|RTL|MOLLE|TRD|TNGA|AUX|FORCE|MAX|SR5|PCS|DRCC|LDA|LTA|RSA|AHB|PDA|BSM|RCTA|MTS|SDM|MTM|TSS|HUD|MMI|TFSI|TDI|OEM|ACE|PRO)$/;  // PRO 2026-12-28 (Nissan trim code PRO-4X / PRO-X, 2027 Nissan Frontier - trim codes keep caps); OEM added 2026-12-22 (North Knox OEM Recall Service: acronym, not shouting); ACE 2026-12-28 (Honda Advanced Compatibility Engineering, 2027 Honda Pilot)
+        const okCaps = /^(IQL|AKG|GR|HPD|NISMO|FLEX|PRO|SPORT|PHEV|NACS|RAV|ACTIV|HEMI|AWD|FWD|RWD|SRT|LED|SUV|SUVS|MSRP|CDJR|GMC|RAM|USB|GPS|EPA|MPG|BMW|AMG|SRX|XLT|LTZ|RST|ZR2|TRX|EV|AT4|HD|LB|CPO|VIN|APR|ADAS|RV|SXT|GTS|TPMS|NHTSA|IIHS|II|III|IV|VI|HP|DOHC|SOHC|CVT|GLC|GLE|GLS|GLA|GLB|CLA|CLE|EQS|EQE|EQB|MBUX|HVAC|SEL|XRT|SLE|SLT|DRW|SRW|CGI|CARE|TFT|HDMI|CMBS|RDM|ACC|LKAS|TSR|BSI|TRONIC|DISTRONIC|DYNAMIC|SELECT|ECO|STX|SYNC|BLIS|FX4|XL|AEB|FLEXBED|DIY|MODE|BOXER|SUBARU|BRZ|STI|DNA|WRX|ZC15|TORSEN|IONIQ|KONA|HTRAC|OTA|XSE|XLE|JBL|DRL|SOS|AESA|RAEB|ALCA|ESA|RTL|MOLLE|TRD|TNGA|AUX|FORCE|MAX|SR5|PCS|DRCC|LDA|LTA|RSA|AHB|PDA|BSM|RCTA|MTS|SDM|MTM|TSS|HUD|MMI|TFSI|TDI|OEM|ACE|PRO)$/;  // PRO 2026-12-28 (Nissan trim code PRO-4X / PRO-X, 2027 Nissan Frontier - trim codes keep caps); OEM added 2026-12-22 (North Knox OEM Recall Service: acronym, not shouting); ACE 2026-12-28 (Honda Advanced Compatibility Engineering, 2027 Honda Pilot)
         // "(FCA)" = an acronym in brackets after its full name keeps its caps (Santa Fe 2026-11-20); "(HDA 2)" with a version number too, IONIQ = Hyundai model spelling (Ioniq 5, 2026-11-26)
         const caps = (src.replace(/\([A-Z][A-Z0-9]{1,6}(?: \d)?\)/g, '').match(/\b[A-Z][A-Z'’]{2,}\b/g) || []).filter((x) => !okCaps.test(x.replace(/['’]/g, '')));
         if (caps.length) res.caps.push(`${h.tagName} "${src.slice(0, 60)}" (${caps.slice(0, 4).join(', ')})`); });

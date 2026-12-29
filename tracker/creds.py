@@ -33,7 +33,7 @@ INDEX = plat.app_dir() / "cms_logins_index.json"
 ENTROPY = b"MLP Tracker CMS logins v1"
 KEYCHAIN = "MLP Tracker CMS logins"
 EVERY_HOURS = 12
-ONLY = "backend"   # user, 2026-12-10: "just put the back end logins" - Compliance and other logins are not kept
+ONLY = ("backend", "cms login")   # "New CMS Login(s)" = the renamed backend login of the two Lexus dealers (2026-12-29); user, 2026-12-10: "just put the back end logins" - Compliance and other logins are not kept
 
 
 # ------------------------------------------------------------------ encryption
@@ -180,7 +180,7 @@ def sync(gql):
         items += d["items"]
     dealers = []
     for it in items:
-        logins = [x for x in (_login(s) for s in it.get("subitems") or [] if ONLY in (s.get("name") or "").lower() and "do not use" not in (s.get("name") or "").lower()) if x]
+        logins = [x for x in (_login(s) for s in it.get("subitems") or [] if any(o in (s.get("name") or "").lower() for o in ONLY) and "compliance" not in (s.get("name") or "").lower() and "do not use" not in (s.get("name") or "").lower()) if x]
         if logins:
             dealers.append({"item": str(it["id"]), "dealer": it["name"].strip(), "logins": logins})
     n = sum(len(x["logins"]) for x in dealers)

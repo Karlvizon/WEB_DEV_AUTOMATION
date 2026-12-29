@@ -1,7 +1,7 @@
 """Upscale the photos qa_sweep.js flags as blurry (2026-11-13, Final MLP automation).
 
 Input: the JSON printed by tools/qa/blurry_list.js ({"<webp name>": <displayed width at 1920>}).
-For each file in assets/webp/: the A3 Brands AIO upscaler x2 (Real-ESRGAN, user rule 2026-11-11), then resize to the
+For each file in assets/webp/: the A3 Brands AIO upscaler x2 (Real-ESRGAN, user rule 2026-11-11; on a QA revision local_upscale.py, 2026-12-29), then resize to the
 displayed width (longest edge capped at 1920, so displayed / file is about 1.0) and save as plain lossy WebP q85.
 One image at a time (PC rule). The old file is kept in tools/_work/pre-upscale/. Prints the names it replaced.
 
@@ -49,7 +49,8 @@ def main():
             print(f"SKIP {name}: already {w}px wide (needs {dw})"); continue
         print(f"{name}: {w}x{h} -> x2 -> {tw}px wide", flush=True)
         try:
-            up = remote_x2(im)
+            from local_upscale import is_revision, upscale   # QA revision = on this PC, new MLP = A3 upscaler (user, 2026-12-29)
+            up = upscale(im, 2) if is_revision(proj) else remote_x2(im)
         except Exception as e:  # service down: keep the old file, report it
             print(f"FAIL {name}: {e}"); continue
         out = up.resize((tw, round(h * tw / w)), Image.LANCZOS)

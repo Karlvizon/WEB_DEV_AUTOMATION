@@ -6,7 +6,7 @@ and save it with the frame's aspect, so the page shows it with object-fit:cover 
 
 Blurry rule (user, 2026-11-10): an image is blurry when it is shown larger than its file at 1920
 (frame px / file px > 0.9). Only those regions are upscaled x2, with the A3 Brands AIO tools
-upscaler (user, 2026-11-11), one at a time, then rendered at the frame's design size.
+upscaler (user, 2026-11-11; a QA revision uses local_upscale.py instead, user 2026-12-29), one at a time, then rendered at the frame's design size.
 Frames taller than 1080 at output are written as two stacked halves (<out>-a / <out>-b, the top
 one 1px taller).
 
@@ -51,6 +51,9 @@ def region(W, H, fw, fh, crop):
 def remote_x2(im):
     if os.environ.get("MLP_RUSH"):   # tracker Rush mode (user, 2026-12-16): use the Figma image as it is
         raise RuntimeError("SKIPPED - Rush mode, no upscaling")
+    from local_upscale import is_revision, upscale   # same folder; QA revision = upscaled on this PC, new MLP = A3 upscaler (user, 2026-12-29)
+    if is_revision(ROOT):
+        return upscale(im, 2)
     buf = io.BytesIO()
     im.save(buf, "PNG")
     mime = "image/png"

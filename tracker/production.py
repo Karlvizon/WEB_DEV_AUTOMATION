@@ -8,12 +8,13 @@
                                                          -> new project folder + brief.json from the monday brief (+ dealer base)
 Before/after images: node "<toolkit>/tools/qa/beforeafter.js" (see that file).
 """
+import hashlib
 import json
 import os
 import re
 import shutil
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -25,7 +26,7 @@ MLP_ROOT = Path(settings.get("mlp_root"))
 RULES = [  # (keywords, label) - QA points that came back before (qa_feedback.md); first match wins
     (("gradient",), "KNOWN: mobile photo fade into the panel, no edge strip (Gladiator/Durango fix)"),
     (("hero title", "hero"), "KNOWN: hero per Figma - sizes, gaps, rule reaching the end of the title"),
-    (("upscale", "blurry", "pixelated", "low quality", "low-quality"), "KNOWN: upscale the visible area with the A3 upscaler"),
+    (("upscale", "blurry", "pixelated", "low quality", "low-quality"), "KNOWN: image revision - upscale it on this PC with tools/local_upscale.py from the original file (never the A3 upscaler), new file name"),
     (("space above the mlp", "top margin", "left margin"), "KNOWN: MLP top margin = left margin"),
     (("title in the mlp", "missing title", "title of the mlp"), "KNOWN: MLP content title (h2, same size, bold)"),
     (("font style", "same font", "font size"), "KNOWN: disclaimer font/size = MLP content"),
@@ -171,6 +172,83 @@ def ddc_one_h1(html):
 CODE_LABEL = {".html": "HTML", ".css": "CSS", ".js": "JS"}
 
 
+def qa_asked_at(proj):
+    """Time (epoch) of QA's newest revision comment: the first line of revisions/<id>/revision.txt, monday's UTC time. 0 = unknown."""
+    out = [0.0]
+    for f in (Path(proj) / "revisions").glob("*/revision.txt"):
+        m = re.search(r"\bat (\d{4}-\d\d-\d\d \d\d:\d\d)", f.read_text(encoding="utf-8", errors="replace")[:300])
+        if m:
+            out.append(datetime.strptime(m.group(1), "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc).timestamp())
+    return max(out)
+
+
+def _sha(f):
+    return hashlib.sha1(Path(f).read_bytes()).hexdigest()
+
+
+def new_images(files, base):
+    """The images of this pack that are not in the CMS yet: a new name, or the same name with a changed picture."""
+    try:
+        old = json.loads((base / "_images.json").read_text(encoding="utf-8"))   # every page image of the pack QA reviewed
+        return [f for f in files if old.get(f.name) != _sha(f)]
+    except (OSError, ValueError):
+        pass
+    t = base / "_images.txt"      # packs before 2026-12-29: names only
+    if not t.exists():
+        return list(files)
+    known, at = set(t.read_text(encoding="utf-8").split("\n")), t.stat().st_mtime
+    return [f for f in files if f.name not in known or f.stat().st_mtime > at]
+
+
+def not_live_yet(files, urls):
+    """Of these new images that already have a CMS link: the ones whose live file is OLDER than the file here = the new picture was
+    never uploaded (2027 Honda Pilot, 2026-12-29: 9 upscaled trims kept their names, the pack said "no new images", QA: "you missed
+    to upscale"). No answer from the site = counted as not live, so nothing is hidden."""
+    import urllib.request
+    from concurrent.futures import ThreadPoolExecutor
+    from email.utils import parsedate_to_datetime
+
+    def old(f):
+        try:
+            q = urllib.request.Request(urls[f.name], method="HEAD", headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(q, timeout=8) as a:
+                return parsedate_to_datetime(a.headers["Last-Modified"]).timestamp() < f.stat().st_mtime
+        except Exception:   # noqa: BLE001
+            return True
+    with ThreadPoolExecutor(6) as x:
+        return [f for f, o in zip(files, x.map(old, files)) if o]
+
+
+REV_DIR = "images-for-revision-"
+
+
+def revision_folder(proj, base, files):
+    """Image revision = one NEW folder with only the images to upload (user, 2026-12-29: "for the image revision always create a new
+    folder for the image that needs to post in the cms so that I dont need to look for it"). Each QA round gets its own folder; packing
+    the same round again refreshes that folder. The page's own copies stay in assets/. Returns the copies."""
+    mark = base / "_image_folder.txt"
+    name = mark.read_text(encoding="utf-8").strip() if mark.exists() else ""
+    if not name.startswith(REV_DIR):
+        if not files:
+            return []
+        stamp = REV_DIR + datetime.now().strftime("%Y-%m-%d")
+        name, n = stamp, 2
+        while (proj / name).exists():
+            name, n = f"{stamp}-{n}", n + 1
+        mark.write_text(name, encoding="utf-8")
+    d = proj / name
+    if d.is_dir():
+        for f in d.iterdir():         # images of an earlier pack of this same round
+            if f.is_file() and f.name not in {x.name for x in files}:
+                f.unlink()
+        if not files:
+            if not any(d.iterdir()):
+                d.rmdir()
+            return []
+    d.mkdir(exist_ok=True)
+    return [Path(shutil.copy2(f, d / f.name)) for f in files]
+
+
 def _keep_baseline(proj, last):
     """What is in the CMS now = the paste files of the pack QA reviewed. When a new revision folder appears, the last
     pack's paste files (qa/last-pack, or an old to-post/2-paste-into-cms) are kept in qa/cms-baseline/ (tagged with that
@@ -180,7 +258,9 @@ def _keep_baseline(proj, last):
         return None
     base = proj / "qa" / "cms-baseline"
     tag = base / "_revision.txt"
-    if tag.exists() and tag.read_text(encoding="utf-8").strip() == revs[-1]:
+    # a second round on the same day keeps the same folder name (2027 Honda Pilot, 2026-12-29): QA's comment is newer than the tag
+    newer = tag.exists() and qa_asked_at(proj) > tag.stat().st_mtime
+    if tag.exists() and tag.read_text(encoding="utf-8").strip() == revs[-1] and not newer:
         return base
     if not last or not last.is_dir():
         return base if base.is_dir() else None   # older baseline is the best guess left
@@ -191,12 +271,12 @@ def _keep_baseline(proj, last):
     return base
 
 
-def cms_changes(paste, base, images):
+def cms_changes(paste, base, images, checked=False):
     """Per CMS field: changed (+ lines) / no change / new, for the revision note (user, 2026-11-25: "put a description in
     the revision what to put in the CMS ... if you change the HTML indicate it")."""
     import difflib
     rows = []
-    known = set((base / "_images.txt").read_text(encoding="utf-8").split("\n")) if base and (base / "_images.txt").exists() else None
+    known = set() if checked else set((base / "_images.txt").read_text(encoding="utf-8").split("\n")) if base and (base / "_images.txt").exists() else None
     n_images = len([n for n in images if n not in known]) if known is not None else len(images)
     for f in sorted(paste.glob("*.*"), key=lambda f: ({".html": 0, ".css": 1, ".js": 2}.get(f.suffix.lower(), 3), f.name)):
         lab = CODE_LABEL.get(f.suffix.lower()) or f.stem.replace("-", " ").capitalize().replace("url", "URL")
@@ -309,7 +389,7 @@ def pack(project):
                 f.write_text(w, encoding="utf-8")
     # DDC image links (2026-12-10, ddc_links.py): project.json cdn_urls = file -> the link DDC gave it. Put them into the
     # paste files on every pack (a re-export never loses them); images already on DDC drop out of the upload steps.
-    ddc_left, ddc_on = [], False
+    ddc_left, ddc_on, same_name = [], False, []
     import ddc_links
     try:   # project.json, or image-links.json in an older project without one
         pjd = json.load(open(ddc_links.store(proj), encoding="utf-8"))
@@ -318,16 +398,23 @@ def pack(project):
     if pjd.get("cdn_urls"):
         ddc_on = True
         ddc_left = ddc_links.apply(proj)
-        upload = [f for f in upload if f.name not in pjd["cdn_urls"] or f.name in ddc_left]
+        linked = [f for f in upload if f.name in pjd["cdn_urls"] and f.name not in ddc_left]
+        same_name = not_live_yet(linked, pjd["cdn_urls"]) if base and listed else []   # revision: the names Claude listed as new
+        upload = [f for f in upload if f not in linked or f in same_name]
+    page_images = sorted((proj / "assets" / ("jpg" if apollo else "webp")).glob("*.*"))
+    if base:   # QA revision: only the new images, in their own folder
+        keep = {f.name for f in new_images(upload, base)} | {f.name for f in same_name}
+        upload = revision_folder(proj, base, [f for f in upload if f.name in keep])
     note = proj / "ready-for-review.txt"
     ba = proj / "before-after"
     code = [f for f in fields if f.suffix in (".html", ".css", ".js")]   # page-url.txt etc. are not CMS fields
     one_file = len(code) == 1
     rel = lambda p: p.relative_to(proj).as_posix()
     batches = [[rel(f) for f in upload[k:k + 8]] for k in range(0, len(upload), 8)]
-    img_dir = "assets/jpg" if apollo else "assets/webp"
+    img_dir = ("assets/jpg" if apollo else "assets/webp") if not (base and upload) else upload[0].parent.name
     steps = [f"UPLOAD STEPS - {proj.name}  ({datetime.now():%Y-%m-%d %H:%M})",
-             "Everything is in this project folder - there is no separate upload folder.", ""]
+             f"The images to upload are in the folder {img_dir} - everything in it, nothing else. The rest is in this project folder." if base and upload
+             else "Everything is in this project folder - there is no separate upload folder.", ""]
     if upload:
         steps.append(f"1. Upload {len(upload)} image{'s' if len(upload) != 1 else ''} from {img_dir}"
                      + (f", up to 8 at a time ({len(batches)} batches):" if len(batches) > 1 else ":"))
@@ -336,6 +423,11 @@ def pack(project):
         steps.append("   If one fails: delete the half-made entry in the media library first, upload it alone, then tell Claude.")
     else:
         steps.append("1. No new images to upload." + (" The images are already on the CMS - their links are in the code." if ddc_on else ""))
+    if same_name:
+        w = (f"{len(same_name)} new image(s) have the same name as an older picture that is still live: " + ", ".join(f.name for f in same_name[:12])
+             + ". The page would keep showing the old ones - save them under NEW file names, use those in the page and in to-upload.txt, then pack again.")
+        steps.append("   CHECK: " + w)
+        print("WARNING", w)
     if ddc_on and ddc_left:
         steps.append(f"   {len(ddc_left)} image(s) still have no CMS link: {', '.join(ddc_left[:12])} - upload them, then use"
                      " Image links in the tracker so they go into the code.")
@@ -370,7 +462,7 @@ def pack(project):
     if ddc:
         steps.insert(1, "DDC: the code hides the template's own page-title H1, so the live page has only our H1"
                         + (" - NOT added: " + "; ".join(h1_warn) + ". Fix the H1s and pack again before posting." if h1_warn else "."))
-    ch = cms_changes(cms, base, [Path(x).name for b in batches for x in b])
+    ch = cms_changes(cms, base, [Path(x).name for b in batches for x in b], checked=bool(base))
     if ch["line"]:
         steps[1:1] = ["", "WHAT TO CHANGE IN THE CMS (this revision vs the version QA reviewed):", "  " + ch["line"], ""]
         print(ch["line"])
@@ -386,7 +478,9 @@ def pack(project):
     last.mkdir(parents=True)
     for f in fields:
         shutil.copy2(f, last / f.name)
-    (last / "_images.txt").write_text("\n".join(Path(x).name for b in batches for x in b), encoding="utf-8")
+    was = (base / "_images.txt").read_text(encoding="utf-8").split("\n") if base and (base / "_images.txt").exists() else []
+    (last / "_images.txt").write_text("\n".join(dict.fromkeys([n for n in was if n] + [Path(x).name for b in batches for x in b])), encoding="utf-8")
+    (last / "_images.json").write_text(json.dumps({f.name: _sha(f) for f in page_images}, indent=0), encoding="utf-8")
     if old_topost.is_dir():   # the old separate upload folder is not used any more
         shutil.rmtree(old_topost, ignore_errors=True)
     return proj, len(upload), one_file

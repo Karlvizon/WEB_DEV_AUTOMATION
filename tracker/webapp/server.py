@@ -534,6 +534,13 @@ def fmc_cmd():
 DONE_RULE = (" 'Claude is done' is refused while the QA sweep or the Final mobile check has a FIX line (donegate.py): fix every one - never keep one 'on purpose' or 'as in the Figma' - pack again and set it again.")   # user, 2026-12-22: "make sure that when it is done it is good to post"
 
 
+IMAGE_RULE = (" IMAGE REVISIONS (user, 2026-12-29): never use the A3 Brands upscaler for a revision - upscale it yourself on this PC: "
+              f"python \"{Path(settings.get('toolkit_root')).as_posix()}/tools/local_upscale.py\" <original file> <new .webp> --width <px> [--crop x,y,w,h], one at a time, "
+              "from the ORIGINAL file (figma/ or tools/_work/source), not from an already upscaled one. If the point names a section, do EVERY photo in it. Look at each "
+              "result next to the old one before using it. Save it under a NEW file name, put that name in to-upload.txt and in the page. production.py pack "
+              "then makes the folder images-for-revision-<date> with only the images to upload - name that folder in the note.")
+
+
 def fix_prompt(sid):
     it = next((i for i in read_json(STATE, {}).get("items", []) if str(i["subitem_id"]) == str(sid)), None)
     if not it:
@@ -561,7 +568,7 @@ def fix_prompt(sid):
            f"write 'Dealer lessons checked' in the note): {lessons} " if lessons else "") +
         "monday is READ-ONLY. If a monday connector call fails run python monday_health.py connector error '<short error>'. "
         "Do not start any other page. Report progress at every step with: python progress.py "
-        f"'{name}' '<step>' '1/1'. Finish with a short plain report." + DONE_RULE + splitpages.prompt_rule(it))
+        f"'{name}' '<step>' '1/1'. Finish with a short plain report." + DONE_RULE + IMAGE_RULE + splitpages.prompt_rule(it))
 
 
 RUSH_RULE = (
@@ -644,7 +651,7 @@ def _finish_prompt(sid):
         "'Decided: ...', and mark it 'Claude is done'. No questions to the user - decide by the QA rules, then the "
         "Figma. Do not start any other page. monday is READ-ONLY. If a monday connector call fails run python "
         "monday_health.py connector error '<short error>'. Report progress at every step with: python progress.py "
-        f"'{name}' '<step>' '1/1'. Finish with a short plain report." + DONE_RULE + splitpages.prompt_rule(it))
+        f"'{name}' '<step>' '1/1'. Finish with a short plain report." + DONE_RULE + (IMAGE_RULE if it.get("revisions") else "") + splitpages.prompt_rule(it))
 
 
 def finish_prompt(sid):   # + Rush mode (2026-12-16)
@@ -1438,7 +1445,11 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True, "msg": "A monday refresh is already running"})
             return self.send(200, {"ok": True, "msg": "Refreshing everything from monday - takes about a minute" if full
                                    else "Checking monday now - the tracker updates if anything changed"})
+        if u.path == "/api/review-check":   # after Mark as posted: is it Waiting for Review on monday? (2026-12-29)
+            return self.send(200, features.review_check(body.get("pages")))
         if u.path == "/api/edit":
+            if body.get("field") == "posted" and not body.get("value"):
+                features.review_drop(body.get("sid"))
             return self.send(200, edit_state(body.get("sid"), body.get("field"), body.get("value")))
         if u.path == "/api/blog-check":   # Blogs tab: check cms.html before posting
             return self.send(200, blogs.check_blog(body.get("name")))

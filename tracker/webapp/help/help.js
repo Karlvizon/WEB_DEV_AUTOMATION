@@ -2,7 +2,7 @@
 // everything that they want to know is there"). Written for the whole team. One entry per topic:
 //   [id, group, title, html]. Pictures live in webapp/help/img (served at /help/img/...); your name/email are masked in them.
 // When a tracker feature changes, change its topic here too. This is the only guide (Settings > How to use was removed 2026-12-11).
-window.HELP_UPDATED="2026-12-28";
+window.HELP_UPDATED="2026-12-29";
 window.HELP=[
 
 // ───────────────────────── GETTING STARTED ─────────────────────────
@@ -52,7 +52,7 @@ window.HELP=[
 <figure><img src="/help/img/newdock.webp"><figcaption>The top bar.</figcaption></figure>
 <table><tr><th>Group</th><th>Opens</th></tr>
 <tr><td><b>Home</b></td><td>The Home screen (below).</td></tr>
-<tr><td><b>Pages</b> (number = your turn)</td><td>The work lists: All, Your turn · post, Claude's turn, With QA, Revisions, On hold. Pick one from the pills under the top bar.</td></tr>
+<tr><td><b>Pages</b> (number = your turn)</td><td>The work lists: All, New pages, Revisions, Your turn · post, Claude's turn, With QA, On hold. Pick one from the pills under the top bar.</td></tr>
 <tr><td><b>Pipeline</b> (number = assigned)</td><td>Assigned, Approved, Go live, Team revisions.</td></tr>
 <tr><td><b>Blogs</b> (number = your turn)</td><td>Blogs and SEO review.</td></tr>
 <tr><td><b>More</b></td><td>SEO audits, QA report, Calendar, Activity, Help, Settings.</td></tr></table>
@@ -63,7 +63,7 @@ window.HELP=[
 <h4>The Home screen</h4>
 <figure><img src="/help/img/newhome.webp"><figcaption>Home.</figcaption></figure>
 <table><tr><th>Card</th><th>What it shows</th></tr>
-<tr><td><b>Clock</b></td><td>Time, greeting, how many pages wait for you and how many are late, and three <b>live</b> rings (they update every 5 seconds while Home is open): Claude 5-hour limit, Claude weekly limit, PC memory. Memory is read live; the two Claude numbers change when Claude Code saves them, which it does while it works - point at a ring to see when they were last saved.</td></tr>
+<tr><td><b>Clock</b></td><td>Time, greeting, how many pages wait for you and how many are late, and the <b>live</b> rings (they update every 5 seconds while Home is open): Claude weekly limit and PC memory, plus the Claude 5-hour limit if your plan has one. Memory is read live; the Claude numbers change when Claude Code saves them, which it does while it works - point at a ring to see when they were last saved.</td></tr>
 <tr><td><b>Claude</b> (wide card)</td><td>While Claude works: the page, the <b>%</b> ring, the step it is on, and a pill for every extra page building at the same time (⏸ = paused because the PC memory is high). When Claude rests: <b>Start the queue</b> and <b>⭐ Build first</b>. On the right, <b>Next up</b>: the queue in Claude's order, with the ⭐ Build first dealers on top.</td></tr>
 <tr><td><b>Your turn</b></td><td>Revisions to post and new pages to post (revisions first - QA is waiting on those), then one line per <b>dealer</b> with how many city pages / MLPs and how late. Click a dealer to see its pages.</td></tr>
 <tr><td><b>QA revisions</b></td><td>QA revisions waiting for Claude (and the ones Claude is fixing). Click one to open the page.</td></tr>
@@ -86,16 +86,16 @@ window.HELP=[
 <tr><td><b>?</b></td><td>The 5 "Start here" cards.</td></tr>
 <tr><td><b>⋯</b></td><td>More: monday check, last Claude run (click for the log), Claude usage, <b>Refresh from monday</b>. An orange dot = something there needs a look.</td></tr>
 <tr><td><b>Refreshing from monday…</b> pill</td><td>Shows under the top bar while a Refresh you started is reading monday (about a minute), then "Up to date with monday ✓". You can keep working meanwhile.</td></tr>
-<tr><td>Thin blue line at the very top</td><td>The tracker is busy: loading, saving, or a monday check (the automatic checks show only this line, no pill).</td></tr>
+<tr><td>Thin blue line at the very top</td><td>The tracker is working on something you did: opening, loading, saving, or a Refresh you pressed. Automatic background updates don't show it.</td></tr>
 <tr><td><b>Ask Claude</b></td><td>The tracker-wide chat (see <a href="#" data-h="chat">Chat with Claude</a>).</td></tr>
 <tr><td><b>Start</b></td><td>Claude works your whole queue (greyed out while a run is going).</td></tr>
 <tr><td><b>Stop</b></td><td>Stops any Claude run right away.</td></tr>
 <tr><td><b>New version</b> (yellow, only sometimes)</td><td>A newer tracker exists - see <a href="#" data-h="update">Updating</a>.</td></tr></table>
 <figure><img src="/help/img/moremenu.webp" style="max-width:260px"><figcaption>The ⋯ menu.</figcaption></figure>
-<p><b>Claude usage</b> shows how much of your Claude limits is used: the 5-hour window and the week. Orange from 70%, red from 90%. Hover for when each resets.</p>`],
+<p><b>Claude usage</b> shows how much of your Claude limits is used: the week, and the 5-hour window if your plan has one. Orange from 70%, red from 90%. Hover for when each resets.</p>`],
 
 ["menu","The screen","The menu and search",`
-<p>The menu is the row of groups in the top bar: <b>Home</b>, <b>Pages</b> (All, Your turn · post, Claude's turn, With QA, Revisions, On hold), <b>Pipeline</b> (Assigned, Approved, Go live, Team revisions), <b>Blogs</b> (Blogs, SEO review) and <b>More</b> (SEO audits, QA report, Calendar, Activity, Help, Settings). The pills under the top bar switch between the lists of a group; the numbers are counts. Lists with nothing in them fold away.</p>
+<p>The menu is the row of groups in the top bar: <b>Home</b>, <b>Pages</b> (All, New pages, Revisions, Your turn · post, Claude's turn, With QA, On hold), <b>Pipeline</b> (Assigned, Approved, Go live, Team revisions), <b>Blogs</b> (Blogs, SEO review) and <b>More</b> (SEO audits, QA report, Calendar, Activity, Help, Settings). The pills under the top bar switch between the lists of a group; the numbers are counts. Lists with nothing in them fold away.</p>
 <p><b>Search</b> (right of the pills): finds a dealer, page or note. Typing jumps to the <b>All</b> list.</p>
 <p>On a narrow window the top bar tidies itself up so it always fits - see <a href="#" data-h="newlook">The look</a>.</p>`],
 
@@ -152,7 +152,7 @@ window.HELP=[
 
 ["review","Every tab","With QA, Revisions and On hold",`
 <p><b>With QA</b>: pages that are <i>Waiting for Review</i> on monday. Nothing to do; a new QA comment moves a page out of here by itself.</p>
-<p><b>Revisions · Final MLP</b> and <b>Revisions · Mobile</b>: pages QA sent back on the Final MLP subitem or on the Final Mobile Check subitem. They show only when something is in them. See <a href="#" data-h="revisions">Revisions from QA</a>.</p>
+<p><b>New pages</b>: pages with no open revision that are not with QA or on hold yet.</p><p><b>Revisions</b>: everything QA sent back. A label says what the revision is for: <b>Final MLP</b>, <b>Metatags</b>, <b>Mobile</b> or <b>City page</b> (a page can have more than one); the buttons on top show one kind only. When only the metatags came back and the page itself is approved, it is listed first under <i>Metatags only</i> with QA's comment, and Copy buttons when the new meta title / description is written on monday. A Metatags revision on an already approved page can take up to 30 minutes to show. See <a href="#" data-h="revisions">Revisions from QA</a>.</p>
 <p><b>On hold</b>: pages that are <i>On-Hold</i> on monday.</p>
 <p><b>On Sitemap, Sitemap Only, Site Live, Live</b> (Sitemap Only since 2026-12-28): a city page with one of these statuses on monday is finished, like Approved. It leaves the work lists and shows on the <b>Approved</b> list with <i>✓ On Sitemap</i> (or the status) next to its name. If QA sends it back, it comes back to the work lists by itself.</p>
 <p><b>Clean-up of approved pages</b>: after each monday check, an approved page's folder keeps only what matters (preview.html, cms-fields, assets/webp and assets/jpg, brief, project.json, image-links.json, ready-for-review.txt). QA, Figma, tools and revision downloads are deleted. A page is skipped if it uses an image from a local file that cannot be found. Since 2026-12-28, images the page loads from a web address (pictures.dealer.com, the dealer's uploads host) are already online and no longer cause a skip. Before that, every approved page was skipped and nothing was freed.</p>`],
@@ -229,7 +229,7 @@ window.HELP=[
 
 ["activity","Every tab","Activity and the shift summary",`
 <figure><img src="/help/img/activity.webp"></figure>
-<ul><li><b>Shift summary</b>: <b>This shift</b> or pick a date and <b>Show that shift</b>. Same list as the "summary" command. When a shift ends it is saved, copied and a pop-up tells you. Saved reports are linked by date.</li>
+<ul><li><b>Shift summary</b>: <b>This shift</b> or pick a date and <b>Show that shift</b>. Same list as the "summary" command. When a shift ends it is saved, copied and a pop-up tells you. Saved reports are linked by date. It shows in under a second while the blog watcher is running. Otherwise it takes about 20 seconds, because it first reads the blog boards on monday to find blogs published this shift (since 2026-12-29 - before, it could take over a minute and fail).</li>
 <li><b>Needs you</b>: anything waiting only on you.</li>
 <li><b>Work per week</b>: MLP builds, revisions, city pages, approved, other work.</li>
 <li><b>Finished by shift</b>: every event with its time. Tick <i>show monday refresh lines</i> to see the background checks too.</li></ul>
@@ -243,13 +243,13 @@ window.HELP=[
 ["posting","Doing the work","Posting a page, step by step",`
 <figure><img src="/help/img/postrow.webp"><figcaption>One page ready to post.</figcaption></figure>
 <ol><li><b>Preview</b> - open the page as built and look at desktop and phone. <b>✓ Good to post</b> = Claude's automatic check passed on this exact page file with the current rules (QA can still find things - use your eyes). <b>QA: re-check</b> = the page changed since the check; it runs again by itself.</li>
-<li><b>Upload pack</b> - opens the project folder. Upload the images from <code>assets</code> (up to 8 at a time). If an image fails, delete the half-made entry first, then upload it alone. <i>Images · More files</i> (under the buttons) lists them, and you can tick each image batch as you upload it.</li>
+<li><b>Upload pack</b> - opens the project folder. New page: upload the images from <code>assets</code>. Revision: upload everything in <code>images-for-revision-(date)</code> - Claude makes that folder with only the new images (up to 8 at a time). If an image fails, delete the half-made entry first, then upload it alone. <i>Images · More files</i> (under the buttons) lists them, and you can tick each image batch as you upload it.</li>
 <li><b>Image links</b> - after uploading, puts the CMS links into the code and checks every image loads. See <a href="#" data-h="imagelinks">Image links</a>.</li>
 <li><b>Copy HTML</b> (and CSS / JS when the CMS has separate fields) - paste each into the CMS field with the same name. On a revision, changed fields have a <b>•</b>; faded ones didn't change - no need to paste them. The row says e.g. "paste HTML (Meta description, Meta title no change)".</li>
 <li><b>View code</b> - read the code with line numbers and <i>Find in code</i>. On a revision it opens on <b>Changes only</b> (green added, red removed since QA's last review).</li>
 <li><b>Login</b> / <b>CMS</b> - the dealer's backend and login.</li>
 <li>Post the monday note (<code>ready-for-review.txt</code>, or the copy button) on the subitem the row names.</li>
-<li>Press <b>Mark as posted</b>, then set the status to <b>Waiting for Review</b> on monday. (<b>Undo posted</b> if you clicked by mistake.) A post counts for that round only: when QA sends a revision and Claude fixes it, the page comes back to <b>Your turn · post</b> by itself.</li></ol>
+<li>Set the status to <b>Waiting for Review</b> on monday and press <b>Mark as posted</b>. The tracker then checks monday right away and tells you if the page is really in Waiting for Review; if not, it checks again every minute for 15 minutes, then reminds you with a pop-up. (<b>Undo posted</b> if you clicked by mistake.) A post counts for that round only: when QA sends a revision and Claude fixes it, the page comes back to <b>Your turn · post</b> by itself.</li></ol>
 <p><b>Re-upload</b> (since 2026-12-22): a page that is already in Waiting for Review (or later) has a <b>Re-upload</b> link in its details. It puts the page back in Ready to post with a <b>RE-UPLOAD</b> tag, e.g. after Claude changed its code (the DDC one-H1 fix). Its card has <b>Copy HTML</b> (the whole updated page, never greyed) - paste it in the CMS, then <b>Mark as posted</b> - it leaves Ready to post. <b>Cancel re-upload</b> takes it out without posting.</p>
 <p><b>The QA check must really run</b> (since 2026-12-28): if the check could not run (Edge or node failed, 0 checks), <i>Mark as posted</i> and <i>Check &amp; mark all</i> say so and never count it as passed. A finished page whose file was changed after its last QA check says <i>QA has not run on the current page file yet</i> - run the QA check before posting.</p><div class="hwarn"><b>Mark as posted</b> is only a tick in the tracker. Always post your "ready for review" update on monday - a QA comment after your update is how the tracker knows it's a new revision.</div>
 <p>A copy button for a file with no change (greyed, e.g. Meta tags) sits under <i>More files</i>. The CMS login is the <b>Login</b> button next to the dealer name. View code, Image links, Chat and Login open one side panel with tabs - click another tab to switch. Esc closes it.</p>`],
@@ -296,7 +296,7 @@ window.HELP=[
 <p>Reads the brief, Figma and content doc → builds the page from your build memory and the dealer's last page (fonts, links, colours) → SEO auto-fix → <b>QA check</b> (the known QA points) → <b>Final mobile check</b> on phones 390/375/430 (sideways scroll, cut-off text, images, tiny text, tap targets) → before/after images → <b>upload pack</b> → note in Claude's notes.</p>`],
 
 ["revisions","Doing the work","Revisions from QA",`
-<ul><li>A new QA comment on monday (after your last update) gives a pop-up and puts the page in <b>Revisions · Final MLP</b> or <b>Revisions · Mobile</b>, depending on the subitem.</li>
+<ul><li>A new QA comment on monday (after your last update) gives a pop-up and puts the page in <b>Revisions</b>, labelled <b>Final MLP</b>, <b>Metatags</b> or <b>Mobile</b>, depending on the subitem.</li>
 <li>QA comments that tag someone else (SEO, content team) are not revisions - the tracker skips them.</li>
 <li><b>Comments on other subitems count too.</b> When a page is sent back (Needs Revision), the tracker also reads Compliance Approval, SEO Review, Metatags &amp; Metadata, Page Design and the rest, whoever they are assigned to. The page then shows <b>QA comment on Compliance Approval ↗</b> (click it to open that subitem), and the post card says to post there too. Short notes like an application number are ignored.</li>
 <li><b>📍 Your step: put on site map</b>: when a QA comment asks only for the site map (for example <i>"please put this on site map"</i> on a live city page) and nothing on the page itself, it is <b>your CMS step</b>, not a revision. Claude does not run for it. The page shows <i>📍 Your step: put on site map</i> with the live link; add the page to the dealer's site map in the CMS, then set monday (for example <i>On Sitemap</i>). The line goes away by itself when monday moves on. A comment that also asks for a change on the page (fix, change, H2, image...) is still a normal revision.</li>
@@ -336,7 +336,7 @@ window.HELP=[
 ["s-creds","Settings","CMS logins backup",`<p>An encrypted copy of the dealer logins from monday's Dealer Login and Setup board, kept on your PC (outside the tracker folder, never in plain text). It powers every <b>Login</b> button, so logins work even when monday is down. <b>No login</b> = that dealer has none on the board.</p>
 <p>On a Mac it is kept in the login Keychain (items <i>MLP Tracker CMS logins</i>, <i>#1</i>, <i>#2</i>…). Since 2026-12-28 the passwords are handed to the Keychain privately, never on a command line where other programs on the Mac could read them.</p>`],
 ["s-figma","Settings","Figma connection",`<p>Your own Figma key (Figma: profile picture › Settings › Security › Personal access tokens, read-only). With it the QA check compares each page's spacing with its Figma design, without Claude tokens. Keys expire: put the date under <b>Key expires on</b> (<b>Save date</b>). From 7 days before, an amber line shows, with pop-ups at 7 days and 1 day left; a red line if Figma refuses the key. Make a new key and <b>Save key</b>.</p>`],
-["s-popups","Settings","Auto-update and pop-ups",`<p>During your shift the tracker checks monday every few minutes; outside it, every 30 minutes (while the PC is on). Turn each pop-up on or off: QA revisions, new pages, approvals, due dates, not posted after a day, Claude run finished, <b>Fix it now</b> on revision pop-ups. <i>Only send pop-ups while the tracker is open</i> (ticked by default). <b>Send a test pop-up</b> to try it.</p>`],
+["s-popups","Settings","Auto-update and pop-ups",`<p>During your shift the tracker checks monday every few minutes; outside it, every 30 minutes (while the PC is on). When something changed on your pages, only those pages are read again (a few seconds). Everything is still read in full every 30 minutes. Turn each pop-up on or off: QA revisions, new pages, approvals, due dates, not posted after a day, Claude run finished, <b>Fix it now</b> on revision pop-ups. <i>Only send pop-ups while the tracker is open</i> (ticked by default). <b>Send a test pop-up</b> to try it.</p>`],
 ["s-boards","Settings","You and your boards",`<p>Whose MLPs and city pages the tracker follows (your monday name, person ID and workspace ID - filled from your token) and which monday boards it skips: any board whose name contains one of the listed words (Admin, Content, SEO, Dealer Login…), separated with commas.</p>`],
 ["s-shift","Settings","Your shift",`<p>Your start hour and length. Auto-update, pop-ups and the shift report follow it, and the weekly QA report is made after the shift on the day you choose.</p>`],
 ["s-memory","Settings","My build memory",`<p>This folder doesn't tell Claude <i>how</i> to build a page - it uses YOUR build memory. <b>Find my Claude memory</b> › pick it › <b>Save my choice</b> (or <b>Save pasted memory</b>). <b>Check what Claude will follow</b> sums up the rules (about a minute, a little Claude usage). Details: <code>my build rules\\HOW TO ADD YOUR BUILD MEMORY.md</code>.</p>`],
@@ -380,7 +380,8 @@ window.HELP=[
 <table><tr><th>In the project folder</th><th>What it is</th></tr>
 <tr><td><code>preview.html</code></td><td>The page as built - what Preview opens.</td></tr>
 <tr><td><code>cms-fields\\</code></td><td>The paste files for the CMS (one per field).</td></tr>
-<tr><td><code>assets\\webp\\</code></td><td>The images to upload.</td></tr>
+<tr><td><code>assets\\webp\\</code></td><td>All images of the page (new page: upload these).</td></tr>
+<tr><td><code>images-for-revision-(date)\\</code></td><td>Revision: only the new images to upload. Every QA round gets its own folder.</td></tr>
 <tr><td><code>to-upload.txt</code></td><td>Only the NEW image file names to upload this time.</td></tr>
 <tr><td><code>ready-for-review.txt</code></td><td>The monday note to post.</td></tr>
 <tr><td><code>qa\\upload-pack.txt</code></td><td>The upload steps; <code>qa\\final-mobile\\</code> phone screenshots; <code>qa\\cms-baseline\\</code> what QA last reviewed.</td></tr>
@@ -421,7 +422,7 @@ window.HELP=[
 <tr><td><b>Fix it now</b></td><td>Claude fixes one revision.</td></tr>
 <tr><td><b>Image ID</b></td><td>Apollo's number for an uploaded image; links must use it.</td></tr>
 <tr><td><b>MLP</b></td><td>Model landing page - a vehicle or service page for a dealer.</td></tr>
-<tr><td><b>Mark as posted</b></td><td>A tick in the tracker that you pasted the page; not a monday change.</td></tr>
+<tr><td><b>Mark as posted</b></td><td>A tick in the tracker that you pasted the page. The tracker then checks if monday says Waiting for Review; it never changes monday.</td></tr>
 <tr><td><b>QA check / QA sweep</b></td><td>Claude's automatic check for the points QA keeps sending back.</td></tr>
 <tr><td><b>QA rules</b></td><td>qa_feedback.md - every QA lesson, read before every build.</td></tr>
 <tr><td><b>Queue</b></td><td>Claude's work order: revisions first, then new pages by due date.</td></tr>

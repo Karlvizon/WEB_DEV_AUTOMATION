@@ -67,7 +67,7 @@ def wrap_html(text, P):
 
 def rule_body(r1):
     base = "display:inline !important;font-family:inherit !important;font-weight:inherit !important;color:inherit !important;letter-spacing:inherit !important;"
-    if r1 is None or r1 <= 0.6:   # the font draws a small raised (R) itself (MB Corpo: 0.47-0.50) -> same size as the text
+    if r1 is None or r1 <= 0.58:  # (0.58 = qa_sweep.js limit, 2026-12-29 Avenir Next 0.60) the font draws a small raised (R) itself (MB Corpo: 0.47-0.50) -> same size as the text
         return base + "font-size:1em !important;line-height:inherit !important;vertical-align:baseline !important;"
     em = round(0.5 / r1, 2)       # big (R) glyph -> shrink to half the text width and raise it
     return base + f"font-size:{em}em !important;line-height:0 !important;vertical-align:super !important;"
@@ -178,7 +178,7 @@ def main():
         if t2 != t0:
             changed[f] = t2
     head = (f"{proj.name}: prefix {P}, {m.get('n')} (R) measured, font (R) at 1em = {r1} -> "
-            + (f"font-size {round(0.5 / r1, 2)}em + super" if r1 and r1 > 0.6 else "same font + size as the text (GLS)"))
+            + (f"font-size {round(0.5 / r1, 2)}em + super" if r1 and r1 > 0.58 else "same font + size as the text (GLS)"))
     if not changed:
         print(f"OK  {head} - already right, nothing changed (no backup)")
         return

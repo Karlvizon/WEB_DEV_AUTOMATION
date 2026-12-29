@@ -1001,24 +1001,40 @@ function mobileRev(i){            // {state:"open"|"post", lines} or null
  return null}
 // "Needs Revision" split by where QA asked (user, 2026-11-16: "What if we just remove the need revision and put Final MLP
 // revision and Mobile revision?"): which subitems the current revision round came from.
+// 2026-12-29 ("put if the revision is for metatags or for MLP"): monday's own status of each step decides (Final MLP, Final Mobile
+// Check, Metatags & Metadata on Needs Revision); the comments are only used when no step says so.
+const stepsOf=i=>{const p=((ASG&&ASG.projects)||[]).find(p=>p.item_id===i.item_id);return Object.fromEntries(((p&&p.subitems)||[]).map(s=>[s.name.toLowerCase(),s]))};
+const isNR=s=>!!s&&String(s.status||"").trim().toLowerCase()==="needs revision";
 function revLabels(i){
- if((i.rev_where||[]).length&&!i.mobile_only)return ["Final MLP revision"];   // this round came from another subitem (2026-12-17)
- const ls=revLines(i),fin=String(i.finished||"").slice(0,16);
- const lastDay=a=>{const d=a.map(x=>x.at.slice(0,10)).sort().pop();return a.filter(x=>x.at.startsWith(d))};
- let round=[];
- if(revOpen(i)||i.status==="Needs Revision"&&i.claude!=="Claude is done"){const after=fin?ls.filter(x=>x.at>fin):[];round=after.length?after:lastDay(ls)}
- else if(i.status==="Needs Revision")round=lastDay(ls.filter(x=>!fin||x.at<=fin));   // fixed by Claude, not posted yet
- const src=new Set(round.map(x=>x.src));
- const out=[];
- if(src.has("Final MLP")||[...src].some(x=>!["City Page","Final Mobile Check"].includes(x)))out.push("Final MLP revision");
- if(src.has("City Page"))out.push("City page revision");
- if(src.has("Final Mobile Check"))out.push("Mobile revision");
- if(!out.length&&i.status==="Needs Revision")out.push(i.mobile_only?"Mobile revision":i.type==="City Page"?"City page revision":"Final MLP revision");
- return i.mobile_only?out.filter(l=>l==="Mobile revision"):out}   // Final MLP approved, only the Final Mobile Check is open
-const isMlpRev=i=>revLabels(i).includes("Final MLP revision"),   // city page revisions live in City Pages (2026-11-20: Orlando showed here)
- isMobRev=i=>revLabels(i).includes("Mobile revision");
-function revChips(i){const done=i.claude==="Claude is done";
- return revLabels(i).map(l=>`<span class="mst${l==="Mobile revision"?" mob":""}" style="--mc:${MC["Needs Revision"]}" title="${done?"Claude fixed it - post the update on the "+(l==="Mobile revision"?"Final Mobile Check":"Final MLP")+" subitem":"QA asked for changes on the "+(l==="Mobile revision"?"Final Mobile Check (phone view)":l==="City page revision"?"city page":"Final MLP")}">${l==="Mobile revision"?PHONE:""}${l}</span>`).join(" ")}
+ if(i.type==="City Page")return i.status==="Needs Revision"||i.claude==="Revision needed"?["City page revision"]:[];
+ const st=stepsOf(i),out=[],own=i.status==="Needs Revision";
+ if(own&&!i.mobile_only)out.push("Final MLP revision");
+ if(i.mobile_only?own:isNR(st["final mobile check"]))out.push("Mobile revision");
+ if(isNR(st["metatags & metadata"])||!ASG&&(i.rev_where||[]).some(w=>w.name==="Metatags & Metadata"))out.push("Metatags revision");
+ if(out.length||i.claude!=="Revision needed")return out;
+ const src=new Set(revLines(i).filter(x=>!i.finished||x.at>String(i.finished).slice(0,16)).map(x=>x.src));   // QA only commented, the status was not changed
+ if(src.has("Final Mobile Check"))out.push("Mobile revision");if(src.has("Metatags & Metadata"))out.push("Metatags revision");
+ if(!out.length||src.has("Final MLP"))out.unshift(i.mobile_only?"Mobile revision":"Final MLP revision");
+ return [...new Set(out)]}
+// Every page is in one place (user, 2026-12-29: "create a tab for new pages and revision tab so that it will not confusing"):
+// Revisions = something on it is on Needs Revision; New pages = no open revision, not with QA, not on hold.
+const isRevPage=i=>revLabels(i).length>0,isNewPage=i=>!isRevPage(i)&&!isRepost(i)&&!["qa","hold"].includes(turnOf(i));
+// Metatags & Metadata on Needs Revision while the page itself is approved (not in the page list): shown on the Revisions tab too
+function metaOnly(){const ids=new Set(((D&&D.state&&D.state.items)||[]).map(i=>i.item_id)),o=[];
+ for(const p of (ASG&&ASG.projects)||[])if(!ids.has(p.item_id))for(const s of p.subitems)if(s.name.toLowerCase()==="metatags & metadata"&&isNR(s))o.push({...s,dealer:p.dealer,project:p.project,board_id:p.board_id,item_id:p.item_id});
+ return o.sort((a,b)=>String(a.due||"9").localeCompare(String(b.due||"9"))||a.dealer.localeCompare(b.dealer))}
+const tabCount=k=>{const t=TABS.find(x=>x[0]===k);return t&&t[2]?((D&&D.state&&D.state.items)||[]).filter(t[2]).length+(k==="revision"?metaOnly().length:0):0};
+let REVF="";   // Revisions tab filter: "" = all, else one label
+const REVKIND={"Final MLP revision":["Final MLP"],"Metatags revision":["Metatags & Metadata"],"Mobile revision":["Final Mobile Check (phone view)"],"City page revision":["city page"]};
+function metaCards(list){if(!list.length)return "";
+ return `<div style="margin:0 0 18px"><h3 class="nshead" style="cursor:default;margin:4px 0 10px">👤 Your turn · Metatags only <span class="ct">${list.length}</span> <span class="small grey" style="font-weight:400">the page itself is approved - paste the meta text in the CMS SEO fields, then answer on monday</span></h3><div style="display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(440px,100%),1fr))">${list.map(x=>{
+  const c=x.comment,late=x.due&&x.due<ymd(new Date()),cp=(k,l)=>x[k]?`<div class="small" style="margin-top:4px"><b>${l}:</b> ${esc(x[k])} <button class="ghost" onclick="copyMeta(${x.subitem_id},'${k}')">Copy</button></div>`:"";
+  return `<div class="bcard" style="overflow-wrap:anywhere"><h3><span class="dlink" onclick="openDealer(${esc(JSON.stringify(x.dealer))})">${esc(x.dealer)}</span>${dlinks(x.dealer)}</h3><div class="arow" style="white-space:normal"><div class="atl"><b>${esc(x.project)}</b><a class="mlink" href="https://a3-brands.monday.com/boards/${x.board_id}/pulses/${x.item_id}" target="_blank" rel="noopener">monday ↗</a></div>
+  <div class="achips">${revChip("Metatags revision",false)} <span class="small${late?" late":""}">${x.due?(late?"late · ":"due ")+esc(fmtDate(x.due)):"no due date"}</span></div>
+  ${c?`<div class="small"><b>${esc(c.by)}:</b> ${esc(c.text.replace(/\s*\bcc\b[\s\S]*$/i,"").replace(/\s+/g," "))}</div>`:""}${cp("meta_title","Meta title")}${cp("meta_desc","Meta description")}</div></div>`}).join("")}</div></div>`}
+async function copyMeta(sid,k){const x=metaOnly().find(m=>m.subitem_id===sid);if(!x)return;try{await navigator.clipboard.writeText(x[k]);toast("Copied")}catch(e){toast("Could not copy: "+e.message,4000)}}
+const revChip=(l,done)=>`<span class="mst${l==="Mobile revision"?" mob":""}" style="--mc:${l==="Metatags revision"?"#0E9384":MC["Needs Revision"]}" title="${done?"Claude fixed it - post the update on: ":"QA asked for changes on: "}${esc((REVKIND[l]||[l])[0])}">${l==="Mobile revision"?PHONE:""}${l}</span>`;
+const revChips=i=>revLabels(i).map(l=>revChip(l,i.claude==="Claude is done")).join(" ");
 const PHONE='<svg width="9" height="12" viewBox="0 0 9 12" style="vertical-align:-1px;margin-right:4px"><rect x=".75" y=".75" width="7.5" height="10.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="4.5" cy="9.2" r=".8" fill="currentColor"/></svg>';
 function mobileChip(i){const r=mobileRev(i);if(!r)return "";
  const tip=r.lines.map(x=>`${x.at} ${x.by}: ${x.text}`).join("\n");
@@ -1035,8 +1051,15 @@ async function markPosted(sid,on){
  let j;try{j=await (await fetch("/api/edit",{method:"POST",body:JSON.stringify({sid,field:"posted",value:on})})).json()}catch(e){j={error:"Marking failed - the request did not go through ("+e.message+")"}}if(j.ok&&on)remind([sid]);else toast(j.ok?"Posted mark removed":j.error);setTimeout(load,1500);return !!j.ok}
 async function markRepost(sid,on){const r=await fetch("/api/edit",{method:"POST",body:JSON.stringify({sid,field:"repost",value:on})});const j=await r.json();
  toast(j.ok?(on?"Back in Ready to post - paste it again, then Mark as posted":"Re-upload cancelled"):j.error);setTimeout(load,1200)}
-function remind(sids){const n=sids.length;
- toast(`Marked ${n>1?n+" pages":"as"} posted ✓ — now set ${n>1?"them":"it"} to Waiting for Review on monday`,7000)}
+// Mark as posted -> the tracker asks monday if the page is in Waiting for Review (user, 2026-12-29); features.review_check
+async function remind(sids){const n=sids.length,mk=`Marked ${n>1?n+" pages":"as"} posted ✓`;
+ const pages=sids.map(s=>{const i=(D.state.items||[]).find(x=>x.subitem_id===s);return {sid:s,where:i?postOn(i).split(" + "):[]}});
+ toast(`${mk} — checking monday…`,60000);
+ let j;try{j=await (await fetch("/api/review-check",{method:"POST",body:JSON.stringify({pages})})).json()}catch(e){j={error:e.message}}
+ if(!j.ok){toast(`${mk} — but monday could not be checked${j.error?" ("+j.error+")":""}. Make sure ${n>1?"they are":"it is"} in Waiting for Review`,10000);return}
+ const no=j.pages.filter(p=>!p.ok);
+ if(!no.length){toast(`${mk} — monday already says ${n>1?"Waiting for Review on all of them":j.pages[0].status} ✓`,7000);setTimeout(load,5000);return}
+ toast(`${mk} — but on monday ${no.slice(0,4).map(p=>`${p.name}${p.left.length?" ("+p.left.join(" + ")+")":""} ${p.error?"was "+p.error:`is still "${p.status||"blank"}"`}`).join("; ")}${no.length>4?` and ${no.length-4} more`:""}. Set ${no.length>1?"them":"it"} to Waiting for Review - I check again every minute for ${j.minutes} minutes`,14000)}
 async function vsc(dealer,type){const j=await (await fetch("/api/vscode",{method:"POST",body:JSON.stringify({dealer,type})})).json();toast(j.ok?j.msg:j.error)}
 // CMS + Credentials (2026-11-20): links only, from monday "Dealer Login and Setup" - logins stay on monday
 // CMS links are checked before they are shown (user, 2026-12-10: "ron carter cms link is not working. can you try them
@@ -1061,7 +1084,7 @@ const vsBtn=(d,t)=>`<button class="vs" title="Open this dealer's folder in VS Co
 const nsPage=i=>i.claude==="Not started"||i.claude==="Revision needed";
 function nsBlogs(){const o=[];if(BLOGS&&BLOGS.dealers)for(const d of BLOGS.dealers)for(const x of d.upcoming||[])if(x.turn)o.push({...x,dealer:d.name});return o}
 function nsOther(){if(!ASG||!ASG.projects)return[];const ids=new Set(((D&&D.state&&D.state.items)||[]).map(i=>i.subitem_id)),o=[];
- for(const p of ASG.projects)for(const s of p.subitems)if(!ids.has(s.subitem_id)&&["Assigned","Working on it","Stuck","Needs Revision","On-Hold"].includes(s.status))o.push({...s,dealer:p.dealer,project:p.project,board_id:p.board_id,item_id:p.item_id});
+ for(const p of ASG.projects)for(const s of p.subitems)if(!ids.has(s.subitem_id)&&["Assigned","Working on it","Stuck","Needs Revision","On-Hold"].includes(s.status)&&!(isNR(s)&&s.name.toLowerCase()==="metatags & metadata"))o.push({...s,dealer:p.dealer,project:p.project,board_id:p.board_id,item_id:p.item_id});
  return o}
 let NS_SHUT={};try{NS_SHUT=JSON.parse(localStorage.getItem("ns_shut")||"{}")}catch(e){}
 function toggleNs(k,shut){NS_SHUT[k]=shut;try{localStorage.setItem("ns_shut",JSON.stringify(NS_SHUT))}catch(e){}renderView()}
@@ -1114,17 +1137,21 @@ function notStartedView(){
  $("#view").innerHTML=h}
 // Work tabs by whose turn (2026-11-23). "Not started" -> "Claude's turn" (it counted 14 blogs that the Blogs tab counts
 // too); City Pages tab -> "City pages only" filter on every list; revision tabs say where QA asked (each row says whose turn).
-const TABS=[["dash","Dashboard",null],["all","All",i=>true],["post","👤 Your turn · post",i=>doneNotPosted(i)],["notstarted","🤖 Claude's turn",claudeTurn],
- ["review","🔍 With QA",i=>i.status==="Waiting for Review"],["revision","Revisions · Final MLP",isMlpRev],["mobile","Revisions · Mobile",isMobRev],["hold","⏸ On hold",i=>turnOf(i)==="hold"],
+const TABS=[["dash","Dashboard",null],["all","All",i=>true],["newpages","🆕 New pages",isNewPage],["revision","🔁 Revisions",isRevPage],["post","👤 Your turn · post",i=>doneNotPosted(i)],["notstarted","🤖 Claude's turn",claudeTurn],
+ ["review","🔍 With QA",i=>i.status==="Waiting for Review"],["hold","⏸ On hold",i=>turnOf(i)==="hold"],
  ["approved","Approved",null],["assigned","Assigned",null],["golive","Go live",null],["blogs","Blogs",null],["seo","SEO review",null],["seoaudit","SEO audits",null],["teamrev","Team revisions",null],["qareport","QA report",null],["calendar","Calendar",null],["activity","Activity",null],["help","Help",null],["settings","Settings",null]];
 // Loading indicators (2026-12-14). Every request the page makes lights the thin top bar after 250 ms, except the
 // 4-second /api/version poll, so quick clicks don't flicker. The opening screen (#boot) goes once the first load() lands.
-let ACT_N=0,ACT_MON=false;
+// 2026-12-29 (user): only for things you do yourself - a request counts while the tracker opens or within 3 s of a click /
+// key press. Background updates (live rings, Blogs reload, automatic monday checks) never light it.
+let ACT_N=0,ACT_MON=false,ACT_BOOT=true,ACT_AT=0;
+["pointerdown","click","keydown","change","drop","paste"].forEach(n=>window.addEventListener(n,e=>{if(e.isTrusted)ACT_AT=Date.now()},true));
+const actMine=url=>!/\/api\/(version|live)\b/.test(url)&&(ACT_BOOT||Date.now()-ACT_AT<3000);
 function actSync(){const e=document.getElementById("actbar");if(e)e.classList.toggle("on",ACT_N>0||ACT_MON)}
 const _fetch=window.fetch.bind(window);
-window.fetch=function(u,o){const url=String((u&&u.url)||u);if(/\/api\/version/.test(url))return _fetch(u,o);
+window.fetch=function(u,o){const url=String((u&&u.url)||u);if(!actMine(url))return _fetch(u,o);
  ACT_N++;const t=setTimeout(actSync,250);return _fetch(u,o).finally(()=>{ACT_N--;clearTimeout(t);actSync()})};
-function bootDone(){const b=document.getElementById("boot");if(b&&!b.classList.contains("gone")){b.classList.add("gone");setTimeout(()=>b.remove(),300)}}
+function bootDone(){ACT_BOOT=false;const b=document.getElementById("boot");if(b&&!b.classList.contains("gone")){b.classList.add("gone");setTimeout(()=>b.remove(),300)}}
 function bootFail(){const t=document.getElementById("boottxt"),s=document.querySelector("#boot .bootspin");if(s)s.style.display="none";
  if(t)t.innerHTML='Can\'t reach the tracker.<br>Make sure the <b>MLP Tracker server</b> is running (start_tracker.cmd), then <a href="#" onclick="location.reload();return false">try again</a>.<br><span style="font-size:12px">This page reconnects by itself when the server is back.</span>'}
 let LOADP=null,LOADQ=false,POLLP=false;   // one /api/state load at a time; a load asked for meanwhile runs once after it (2026-12-28)
@@ -1204,7 +1231,7 @@ function refBtn(w){if(w)LASTW=w;const cur=w||LASTW;
  if(REF_USER&&Date.now()-REF_WAIT>180000)REF_USER=false;   // safety: never spin for more than 3 minutes
  const on=!!((cur&&cur.busy)||REF_USER);
  const b=$("#bRefresh");if(b){b.classList.toggle("busy",on);b.disabled=on}
- const p=$("#refpill");if(p)p.classList.toggle("on",REF_USER);ACT_MON=on;actSync()}
+ const p=$("#refpill");if(p)p.classList.toggle("on",REF_USER);ACT_MON=REF_USER;actSync()}
 // orange dot on the ⋯ menu when monday or Claude usage needs a look (both live in the menu since 2026-11-23)
 const HALERT={h:false,u:false};
 function moreDot(){const b=$("#bMore");if(!b)return;const on=HALERT.h||HALERT.u;b.classList.toggle("alert",on);
@@ -1346,7 +1373,8 @@ function updNotice(){const u=D&&D.update;let e=$("#updchip");if(!u){if(e)e.remov
   const c=document.querySelector(".ctl");if(!c)return;c.insertBefore(e,$("#hmore"))}
  e.textContent=(u.src==="github"&&u.git?"Update to ":"New version ")+u.version;e.title="You have "+u.mine+". "+(u.src==="github"?(u.git?"Click to update from GitHub - your settings, pages and QA lessons are kept.":"Click to open GitHub: Code > Download ZIP, unzip, double-click SETUP - your data is kept."):"Click to open the updates folder, unzip the new version and double-click SETUP - your data is kept.")}
 // "Claude usage" chip (2026-11-19, user: "how many percent is claude code before we reach the limit"): the 5-hour and
-// weekly plan limits, from Claude Code's status line (claude_usage_statusline.py). Orange from 70%, red from 90%.
+// weekly plan limits, from Claude Code's status line (claude_usage_statusline.py). Orange from 70%, red from 90%. 2026-12-29: the 5-hour
+// limit shows only when Claude reports one (the lead's plan has only a weekly limit now).
 function usageChip(){const a=(D&&D.claude_account)||{},ae=$("#useacct");   // signed-in Claude account (2026-12-09)
  if(ae)ae.innerHTML=a.name||a.email?`Account: <b>${esc(a.name||"")}</b>${a.name&&a.email?"<br>":""}${esc(a.email||"")}`:"Account: not signed in";
  const u=D&&D.claude_usage;let e=$("#usechip");
@@ -1354,12 +1382,12 @@ function usageChip(){const a=(D&&D.claude_account)||{},ae=$("#useacct");   // si
  if(!u){e.textContent="Claude usage: -";e.className="usechip";e.title="Shows after Claude Code reports its usage once (open a Claude Code chat).";return}
  const pct=w=>w?Math.round(w.used)+"%":"-",hi=Math.max(u.five_hour?u.five_hour.used:0,u.seven_day?u.seven_day.used:0);
  const when=t=>t?new Date(t*1000).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"}):"-";
- e.textContent=`Claude ${pct(u.five_hour)} · week ${pct(u.seven_day)}`;
+ e.textContent=u.five_hour?`Claude ${pct(u.five_hour)} · week ${pct(u.seven_day)}`:`Claude week ${pct(u.seven_day)}`;
  e.className="usechip"+(hi>=90?" red":hi>=70?" amber":"")+(u.age_min>360?" old":"");HALERT.u=hi>=70;moreDot();
- e.title=`Claude Code plan usage (same numbers as /usage)${a.email?" - "+a.email:""}\n5-hour limit: ${pct(u.five_hour)} used - resets ${when(u.five_hour&&u.five_hour.resets_at)}\nWeekly limit: ${pct(u.seven_day)} used - resets ${when(u.seven_day&&u.seven_day.resets_at)}\nUpdated ${u.age_min<1?"just now":u.age_min+" min ago"} (updates while a Claude Code session is open)`}
+ e.title=`Claude Code plan usage (same numbers as /usage)${a.email?" - "+a.email:""}${u.five_hour?`\n5-hour limit: ${pct(u.five_hour)} used - resets ${when(u.five_hour.resets_at)}`:""}\nWeekly limit: ${pct(u.seven_day)} used - resets ${when(u.seven_day&&u.seven_day.resets_at)}\nUpdated ${u.age_min<1?"just now":u.age_min+" min ago"} (updates while a Claude Code session is open)`}
 function usageOk(what){const u=D&&D.claude_usage;const f=u&&u.five_hour&&u.five_hour.used,w=u&&u.seven_day&&u.seven_day.used;   // asks before a long run near the limit
  const s=(u&&u.stop_at)||80;if((f||0)<s&&(w||0)<s)return true;
- return confirm(`Claude is near its limit: 5-hour ${Math.round(f||0)}%, week ${Math.round(w||0)}%.\n\nThe automation stops itself at ${s}% (Settings). ${what} may stop halfway. Start anyway?`)}
+ return confirm(`Claude is near its limit: ${u.five_hour?`5-hour ${Math.round(f||0)}%, `:""}week ${Math.round(w||0)}%.\n\nThe automation stops itself at ${s}% (Settings). ${what} may stop halfway. Start anyway?`)}
 // "My build memory" (2026-11-19 #6): link the person's own Claude memory files into the automation
 let MEM=null;
 async function memScan(){$("#memstat").textContent="Looking...";MEM=await (await fetch("/api/memory/scan")).json();
@@ -1534,14 +1562,14 @@ function render(){
  showUnplaced();
  const side=["approved","assigned","golive","blogs","seo","seoaudit","teamrev","qareport","calendar","activity","help","settings"];
  // to-do tabs fold away when empty, with one "nothing to post or fix" note; a tab that comes back gets NEW (user, 2026-11-17)
- const cnt=k=>{const t=TABS.find(x=>x[0]===k);return t&&t[2]?items.filter(t[2]).length:0};
- if(!TSEEN){TSEEN={};try{TSEEN=JSON.parse(localStorage.tseen||"null")}catch(e){}if(!TSEEN){TSEEN={};FOLD.forEach(k=>TSEEN[k]=cnt(k));saveSeen()}}
- const isNew=k=>FOLD.includes(k)&&cnt(k)>(TSEEN[k]||0)&&tab!==k;
- const tb=([k,l,f])=>{const n=k==="notstarted"?nsCount():f?items.filter(f).length:(k==="approved"?(st.approved||[]).length:"");return `<button class="${tab===k?"on":""}${n===0&&tab!==k?" zero":""}${isNew(k)?" tnew":""}" title="${n===0?"Nothing here right now - it fills by itself from monday":isNew(k)?"New since you last looked":""}" onclick="go('${k}')">${l}${n!==""?`<span class="ct">${n}</span>`:""}${isNew(k)?'<span class="newtag">NEW</span>':""}</button>`};
- FOLD.forEach(k=>{if(!cnt(k)&&TSEEN[k]){TSEEN[k]=0;saveSeen()}});
+ const cnt=tabCount;
+ if(!TSEEN){TSEEN={};try{TSEEN=JSON.parse(localStorage.tseen||"null")}catch(e){}if(!TSEEN){TSEEN={};SEENT.forEach(k=>TSEEN[k]=cnt(k));saveSeen()}}
+ const isNew=k=>SEENT.includes(k)&&cnt(k)>(TSEEN[k]||0)&&tab!==k;
+ const tb=([k,l,f])=>{const n=k==="notstarted"?nsCount():f?cnt(k):(k==="approved"?(st.approved||[]).length:"");return `<button class="${tab===k?"on":""}${n===0&&tab!==k?" zero":""}${isNew(k)?" tnew":""}" title="${n===0?"Nothing here right now - it fills by itself from monday":isNew(k)?"New since you last looked":""}" onclick="go('${k}')">${l}${n!==""?`<span class="ct">${n}</span>`:""}${isNew(k)?'<span class="newtag">NEW</span>':""}</button>`};
+ SEENT.forEach(k=>{if(!cnt(k)&&TSEEN[k]){TSEEN[k]=0;saveSeen()}});
  const empty=FOLD.filter(k=>!cnt(k)&&tab!==k),names=empty.map(k=>TABS.find(x=>x[0]===k)[1]);
  const shown=TABS.filter(t=>t[0]!=="dash"&&!side.includes(t[0])&&(SHOWEMPTY||!empty.includes(t[0])));
- const note=empty.length?`<button class="foldnote" onclick="SHOWEMPTY=!SHOWEMPTY;render()" title="${SHOWEMPTY?"Hide the empty tabs again":"Empty right now: "+esc(names.join(", "))+" - click to show them"}">${SHOWEMPTY?"hide empty tabs":empty.length===FOLD.length?"nothing to post or fix ✓":"nothing else to post or fix ✓"}</button>`:"";
+ const note=empty.length?`<button class="foldnote" onclick="SHOWEMPTY=!SHOWEMPTY;render()" title="${SHOWEMPTY?"Hide the empty tabs again":"Empty right now: "+esc(names.join(", "))+" - click to show them"}">${SHOWEMPTY?"hide empty tabs":empty.includes("post")?"nothing to post ✓":"show empty tabs"}</button>`:"";
  const ib=([k,l])=>{const on=tab===k||(k==="assigned"&&tab==="approved");const n=k==="approved"?(st.approved||[]).length:k==="assigned"&&ASG?asgCount():k==="golive"&&ASG?(liveCount()||""):k==="blogs"&&BLOGS&&BLOGS.your_turn?BLOGS.your_turn:k==="seo"&&SEO&&SEO.to_review?SEO.to_review:k==="teamrev"?(TREV?trevOpen().length:0)+teamOpen().length||"":"";return `<button class="ib ${on?"on":""}${n!==""?" lab":""}" title="${l}${n!==""?" ("+n+")":""}" onclick="go('${k}')">${ICON[k]}<span class="ibl">${l}</span>${n!==""?`<span class="ct">${n}</span>`:""}</button>`};
  const grp=t=>`<span class="ngl">${t}</span>`,sb=ks=>TABS.filter(t=>ks.includes(t[0])).map(ib).join("");   // group labels show in the wide-screen sidebar (2026-11-20)
  // 2026-12-07: Approved lives in Assigned (its Done fold links to it); QA report + Calendar = one "Reports" item
@@ -1552,10 +1580,11 @@ function render(){
 }
 function go(k){if(tab==="settings"&&k!=="settings"&&SDIRTY&&!confirm("You have unsaved settings. Leave without saving?"))return;
  if(k==="city"){CITY=true;k="all"}   // old City Pages links -> All with the city filter on
+ if(k==="mobile")k="revision";   // the two revision tabs are one now (2026-12-29)
  if(!TABS.some(t=>t[0]===k))k="dash";tab=k;SDIRTY=false;
- if(FOLD.includes(k)&&D){const t=TABS.find(x=>x[0]===k);TSEEN[k]=((D.state||{}).items||[]).filter(t[2]).length;saveSeen()}render()}
-// tabs that hide when empty (Ready to post, Final MLP revision, Mobile revision); TSEEN = count when you last opened each
-const FOLD=["post","revision","mobile","hold"];let TSEEN=null,SHOWEMPTY=false;
+ if(SEENT.includes(k)&&D){TSEEN[k]=tabCount(k);saveSeen()}render()}
+// tabs that hide when empty (Ready to post, On hold); SEENT = tabs that get the NEW tag; TSEEN = count when you last opened each
+const FOLD=["post","hold"],SEENT=["post","newpages","revision","hold"];let TSEEN=null,SHOWEMPTY=false;
 function saveSeen(){try{localStorage.tseen=JSON.stringify(TSEEN)}catch(e){}}
 function renderView(){
  const st=D.state||{};showNowNext();
@@ -1574,14 +1603,19 @@ function renderView(){
  if(tab==="teamrev")return teamRevView();
  if(tab==="notstarted")return notStartedView();
  const f=TABS.find(t=>t[0]===tab)[2],ql=q.toLowerCase();
- const inTab=(st.items||[]).filter(f),nCity=inTab.filter(i=>i.type==="City Page").length;
- let rows=inTab.filter(i=>!CITY||i.type==="City Page").filter(i=>!ql||JSON.stringify([i.dealer,i.mlp,i.notes,i.cnotes,i.next_step]).toLowerCase().includes(ql));
+ const isR=tab==="revision",mo=isR?metaOnly():[],rAll=isR?(st.items||[]).filter(f):[];
+ if(!isR||REVF&&!rAll.some(i=>revLabels(i).includes(REVF))&&!(REVF==="Metatags revision"&&mo.length))REVF="";
+ const inTab=(st.items||[]).filter(f).filter(i=>!REVF||revLabels(i).includes(REVF)),nCity=inTab.filter(i=>i.type==="City Page").length;
+ let rows=inTab.filter(i=>isR||!CITY||i.type==="City Page").filter(i=>!ql||JSON.stringify([i.dealer,i.mlp,i.notes,i.cnotes,i.next_step]).toLowerCase().includes(ql));
  rows.sort((a,b)=>a.dealer.localeCompare(b.dealer)||String(a.due||"9").localeCompare(String(b.due||"9"))||byPage(a,b));
  const cityBtn=nCity&&nCity<inTab.length||CITY?`<div class="tabtools"><button class="cityf${CITY?" on":""}" onclick="CITY=!CITY;renderView()" title="Show only city pages (was the City Pages tab)">${CITY?"✓ ":""}City pages only <span class="ct">${nCity}</span></button></div>`:"";
- let h=statusKey()+cityBtn
+ const rBtn=(l,t)=>{const n=l?rAll.filter(i=>revLabels(i).includes(l)).length+(l==="Metatags revision"?mo.length:0):rAll.length+mo.length;return n||!l?`<button class="cityf${REVF===l?" on":""}" onclick="REVF='${l}';renderView()">${t} <span class="ct">${n}</span></button>`:""};
+ const rBar=isR?`<div class="tabtools">${rBtn("","All")}${rBtn("Final MLP revision","Final MLP")}${rBtn("Metatags revision","Metatags")}${rBtn("Mobile revision","Mobile")}${rBtn("City page revision","City pages")}</div>`
+  +(REVF&&REVF!=="Metatags revision"?"":metaCards(mo.filter(x=>!ql||(x.dealer+" "+x.project).toLowerCase().includes(ql)))):"";
+ let h=statusKey()+rBar+(isR?"":cityBtn)
   +`<table class="list"><tr><th>MLP / page</th><th>Whose turn</th><th>Your next step</th><th>Due</th><th>Claude's notes</th></tr>`;
  for(const sg of STAGES){
-  const part=rows.filter(i=>stageOf(i)===sg.k);if(!part.length)continue;
+  const part=rows.filter(i=>(stageOf(i)==="claude"&&!isRevPage(i)?"build":stageOf(i))===sg.k);if(!part.length)continue;
   if(sg.k.startsWith("post")){const dmin={};part.forEach(i=>{const d=String(i.due||"9999");if(!(i.dealer in dmin)||d<dmin[i.dealer])dmin[i.dealer]=d});   // soonest due first (2026-11-16)
    part.sort((a,b)=>dmin[a.dealer].localeCompare(dmin[b.dealer])||a.dealer.localeCompare(b.dealer)||String(a.due||"9").localeCompare(String(b.due||"9"))||byPage(a,b))}
   const shut=STG_SHUT[sg.k]===undefined?(tab==="all"&&sg.shut):STG_SHUT[sg.k];   // own tab (e.g. On hold) opens unfolded
@@ -1593,7 +1627,7 @@ function renderView(){
     last=i.dealer;gshut=false;h+=withDealer(sg.compact?rowCompact(i):rowFull(i),i);continue}
    if(i.dealer!==last){const g=part.filter(r=>r.dealer===i.dealer),n=g.length;
     // big batches (e.g. 11 city pages) start folded in the ready sections so the list stays short
-    const gk=sg.k+"|"+i.dealer;gshut=sg.k.startsWith("post")&&n>4&&(GRP_OPEN[gk]===undefined?true:!GRP_OPEN[gk]);h+=`<tr class="dealer"><td colspan="5"><span class="dlink" onclick="openDealer(${esc(JSON.stringify(i.dealer))})" title="Dealer card: fonts, links, colours, pages">${esc(i.dealer)}</span>${dlinks(i.dealer)}<span class="cnt">${n} page${n>1?"s":""}</span>${batchBtns(i.dealer)}${sg.k.startsWith("post")&&n>4?`<button class="grp-tg" onclick="toggleGrp(${esc(JSON.stringify(gk))},${gshut})">${gshut?"Show "+n+" pages ▸":"Fold ▾"}</button>`:""}</td></tr>`;last=i.dealer}
+    const gk=sg.k+"|"+i.dealer;gshut=sg.k.startsWith("post")&&n>4&&(GRP_OPEN[gk]===undefined?tab!=="revision":!GRP_OPEN[gk]);h+=`<tr class="dealer"><td colspan="5"><span class="dlink" onclick="openDealer(${esc(JSON.stringify(i.dealer))})" title="Dealer card: fonts, links, colours, pages">${esc(i.dealer)}</span>${dlinks(i.dealer)}<span class="cnt">${n} page${n>1?"s":""}</span>${batchBtns(i.dealer)}${sg.k.startsWith("post")&&n>4?`<button class="grp-tg" onclick="toggleGrp(${esc(JSON.stringify(gk))},${gshut})">${gshut?"Show "+n+" pages ▸":"Fold ▾"}</button>`:""}</td></tr>`;last=i.dealer}
    if(gshut)continue;
    const spl=i.split&&part.filter(r=>r.split&&r.split.sid===i.split.sid).length>1;   // 2+ pages of one monday update here
    if(spl&&lastSp!==i.split.sid)h+=splitHead(i);
@@ -1618,6 +1652,7 @@ const STAGES=[
  {k:"postrev",t:"👤 Your turn · post fixed revisions",h:"Claude fixed them, QA is waiting - post these first"},
  {k:"post",t:"👤 Your turn · post new pages",h:"upload, paste in the CMS, then Waiting for Review on monday"},
  {k:"claude",t:"🤖 Claude's turn · QA revisions",h:"press Start (top right) and Claude fixes them - or Start now on one page"},
+ {k:"build",t:"🤖 Claude's turn · building new pages",h:"Claude is on these new pages - Finish it if a run stopped"},
  {k:"you",t:"👤 Your turn · needs you",h:"something only you can give (a link, images, an answer)"},
  {k:"todo",t:"🤖 Claude's turn · not started",h:"press Start (top right) and Claude builds them - or Start now on one page"},
  {k:"qa",t:"🔍 With QA",h:"Waiting for Review on monday - nothing to do",compact:true},
@@ -1630,11 +1665,10 @@ function revNo(i){   // revision number of the round Claude just finished, 0 = n
  const fin=String(i.finished||"").slice(0,16);return revLines(i).some(x=>!fin||x.at<=fin)?1:0}
 function postOn(i){  // which monday subitem(s) to post the update on
  if(i.type==="City Page")return "the city page";
- if((i.rev_where||[]).length)return i.rev_where.map(w=>w.name).join(" + ");   // answer where QA wrote (2026-12-17)
- const l=revNo(i)?revLabels(i):[];const on=[];
- if(!i.mobile_only&&(!l.length||l.includes("Final MLP revision")))on.push("Final MLP");
- if(l.includes("Mobile revision"))on.push("Final Mobile Check");
- (i.rev_where||[]).forEach(w=>{if(!on.includes(w.name))on.push(w.name)});   // e.g. Compliance Approval (user, 2026-12-17)
+ const l=revLabels(i),on=[],oth=(i.rev_where||[]).filter(w=>w.name!=="Metatags & Metadata").map(w=>w.name);   // answer where QA wrote, e.g. Compliance Approval (2026-12-17)
+ if(!i.mobile_only&&(!l.length||l.includes("Final MLP revision")))on.push(...(oth.length?oth:["Final MLP"]));
+ if(l.includes("Mobile revision")||!l.length&&i.mobile_only)on.push("Final Mobile Check");
+ if(l.includes("Metatags revision"))on.push("Metatags & Metadata");
  return on.join(" + ")}
 // Where the revision was written when it is not the page's own subitem, and "sent back with no comment" (user, 2026-12-17)
 function revWhere(i){return (i.rev_where||[]).map(w=>`<div class="small" style="margin-top:3px">QA comment on <a href="${esc(w.url||i.monday_url||"#")}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open the ${esc(w.name)} subitem on monday - answer there">${esc(w.name)} ↗</a> · ${esc(w.by)}</div>`).join("")}
@@ -1656,7 +1690,7 @@ function toggleStage(k,shut){STG_SHUT[k]=shut;try{localStorage.setItem("stg_shut
 function dueHtml(i){const dl=i.days_left,dc=overdueUs(i)?"late":dl<0?"wait":dl!=null&&dl<=1?"soon":"";
  return i.due?`<b style="font-weight:600">${fmtDate(i.due)}</b><br>${dl==null?"":`<span class="due ${dc}">${dl<0?Math.abs(dl)+" day"+(dl===-1?"":"s")+" late":dl===0?"today":dl===1?"tomorrow":dl+" days left"}</span>`}`:""}
 function turnCell(i,compact){   // whose turn + (small) where QA asked / Final MLP approved; monday + Claude status on hover
- const rl=turnOf(i)==="claude"?revChips(i):"";   // fixed revisions: "Your next step" already says where to post
+ const rl=turnOf(i)==="claude"||tab==="revision"?revChips(i):"";   // fixed revisions: "Your next step" already says where to post
  return `<td data-label="Whose turn" onclick="event.stopPropagation()">${turnChip(i)}${!compact?qaBadge(i):""}${rl?`<div class="tsub">${rl}</div>`:""}${i.mobile_only?'<div class="small grey" style="margin-top:3px" title="The Final MLP is approved on monday; the page stays here until the Final Mobile Check is approved">Final MLP approved</div>':""}</td>`}
 function mondayCell(i){   // monday status, read-only (tracker override removed - user, 2026-11-16)
  const rl=revChips(i);
@@ -2992,7 +3026,7 @@ function gRender(){const [ic,t,b]=GUIDE[GSTEP],last=GSTEP===GUIDE.length-1;
  ${GSTEP?`<button class="sbtn alt" onclick="GSTEP--;gRender()">← Back</button>`:""}<button class="sbtn" onclick="${last?"closeGuide()":"GSTEP++;gRender()"}">${last?"Got it - open the tracker":"Next →"}</button></div>`}
 
 applyTheme();setupGate();
-if(TABS.some(t=>t[0]===location.hash.slice(1)))tab=location.hash.slice(1);   // e.g. /#settings opens that tab
+if(TABS.some(t=>t[0]===location.hash.slice(1)))tab=location.hash.slice(1);if(location.hash==="#mobile")tab="revision";   // e.g. /#settings opens that tab
 load().then(()=>{const h=decodeURIComponent(location.hash.slice(1));   // /#item=<id> or /#dealer=<name> opens that panel
  if(h.startsWith("item="))openItem(+h.slice(5));else if(h.startsWith("dealer="))openDealer(h.slice(7));
  else if(h.startsWith("blogs")){BFILT="turn";go("blogs");const n=h.split("=")[1];if(n)setTimeout(()=>{const e=document.getElementById("bd-"+n);if(e){e.scrollIntoView({block:"start"});e.classList.add("bflash");setTimeout(()=>e.classList.remove("bflash"),1800)}},1500)}
