@@ -261,6 +261,7 @@ window.HELP=[
 <tr><td>Dealer.com (DDC)</td><td>Renames every image: import all links with the <b>Copy image links</b> bookmark - each is matched to its image by picture.</td></tr>
 <tr><td>Apollo</td><td>On Image Manager › Manage Images the bookmark reads every <b>Image ID</b> and builds the links (GetLibraryImage?fileNameOrId=…). Links by file name show "Photo Not Available" - always use the Image ID.</td></tr></table>
 <p><b>Check links</b> opens every image link in the code and lists the ones that don't load (not uploaded, wrong month, renamed). Nothing is changed. Every link is compared with the page's own picture first - same name but a different picture is listed, never used.</p>
+<h4>Motive</h4><p>Motive takes one image per <b>Media</b> box and renames every image. On a separate draft page click the <b>Motive bulk upload</b> bookmark (drag it from <b>Image links</b> on a Motive page) and drop all the images on its panel: it adds an image box for each one and fills it. It never saves or publishes. Click <b>Save as a draft</b>, then use <b>Copy image links</b>.</p>
 <h4>Set up the Copy image links bookmark (once per browser)</h4>
 <ol><li>Show the bookmarks bar: <kbd>Ctrl+Shift+B</kbd>.</li>
 <li>Open <b>Image links</b> on any page › <i>First time?</i> › drag the purple <b>Copy image links</b> button onto the bar.</li>

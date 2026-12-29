@@ -1,6 +1,6 @@
 {
  "source": "monday board 'Dealer Login and Setup' (18392876953), column CMS (link_mkzsam3e)",
- "checked_at": "2026-12-29",
+ "checked_at": "2026-12-30",
  "board": 18392876953,
  "cms": {
   "Mercedes-Benz of Alexandria": "Dealer Inspire",
@@ -238,8 +238,8 @@
    "item": "10828738639"
   },
   "Phillips Buick GMC": {
-   "cms": "https://cms.dealeron.com/",
-   "item": "13080375610"
+   "cms": "",
+   "item": "13884443075"
   },
   "Ron Carter CDJR": {
    "cms": "https://www.roncartercdjr.com/wp/wp-admin/",
@@ -372,6 +372,10 @@
   "North Knox CDJR": {
    "cms": "http://apps.dealer.com/",
    "item": "13843220133"
+  },
+  "Vinfast Philly": {
+   "cms": "",
+   "item": "13884447851"
   }
  }
 }

@@ -49,6 +49,7 @@ def main():
             print(f"SKIP {name}: already {w}px wide (needs {dw})"); continue
         print(f"{name}: {w}x{h} -> x2 -> {tw}px wide", flush=True)
         try:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))   # python -I leaves the script folder off sys.path (2026-12-30: every upscale failed silently)
             from local_upscale import is_revision, upscale   # QA revision = on this PC, new MLP = A3 upscaler (user, 2026-12-29)
             up = upscale(im, 2) if is_revision(proj) else remote_x2(im)
         except Exception as e:  # service down: keep the old file, report it

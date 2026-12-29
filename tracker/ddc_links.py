@@ -34,7 +34,9 @@ LOCAL = "assets/webp/"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 # Apollo (user, 2026-12-11): images are served as GetLibraryImage?fileNameOrId=<Image ID or file name> - no extension needed
 APOLLO = "https://service.secureoffersites.com/images/GetLibraryImage?fileNameOrId="
-URL_RE = re.compile(r"https?://service\.secureoffersites\.com/images/GetLibraryImage\?fileNameOrId=[^\s\"'<>,)&]+"
+# Motive (user, 2026-12-29): https://images.app.ridemotive.com/<random id> - no file name, no extension, matched by content like DDC
+URL_RE = re.compile(r"https?://images\.app\.ridemotive\.com/[a-z0-9]{16,}"
+                    r"|https?://service\.secureoffersites\.com/images/GetLibraryImage\?fileNameOrId=[^\s\"'<>,)&]+"
                     r"|https?://[^\s\"'<>,)]+?\.(?:webp|jpe?g|png|gif|avif)(?:\?[^\s\"'<>,)]*)?", re.I)
 PIC_OK, PIC_MARGIN = 0.035, 0.02   # thumbnail difference (0-1) to accept, and how much better than the runner-up
 

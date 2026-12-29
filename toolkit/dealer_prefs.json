@@ -1,7 +1,7 @@
 {
   "_about": "Dealer preferences (user, 2026-12-21). Read by tools/qa/dealer_checks.js (part of qa_sweep.js) and by every build. When QA states a dealer preference, add or change it here ONCE, with a 'why' (page + date). Order: defaults < brand < dealer; 'marks' from brand and dealer are added together. Gaps = design px at 1920, box to box. 'price' = the exact words before the $ in the hero and trim cards; 'star' = where the * goes (price = right after the figure, label = right after MSRP). Leave a key out when QA has not stated it.",
   "defaults": { "label_to_headline": 15, "headline_to_content": 30, "marks": ["Android Auto"], "why": "Android Auto(R) asked on Mercedes, Subaru, CDJR, then Honda and Nissan pages 2026-12-29" },
-  "hosted_fonts": { "Avenir Next": "https://assets.dealerinspire.com/public/fonts/avenir-next-regular.woff2 (+ -bold)" },
+  "hosted_fonts": { "Avenir Next": "https://assets.dealerinspire.com/public/fonts/avenir-next-regular.woff2 (+ -bold)", "Mazda Type TT": "https://assets.dealerinspire.com/public/fonts/mazda-type-tt-regular.woff2 (+ -medium, -bold; light/semibold 403; CORS *) - found 2026-12-29, 2027 Mazda CX-50, Mazda of Fort Walton Beach" },
   "bad_images": { "96d6722a0ff4e6ddc2f45edbfe0112f08f9eb821": "car icon faces the other way than the other Discover icons - flip it (QA Singing River Nissan 2026-12-29, 5 pages)" },
   "brands": {
     "Mercedes-Benz": { "match": ["mercedes"], "marks": ["4MATIC", "PRE-SAFE", "DISTRONIC", "ATTENTION ASSIST", "Apple CarPlay", "Android Auto", "Burmester", "Dolby Atmos"] },

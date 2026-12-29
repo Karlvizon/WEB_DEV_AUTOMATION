@@ -51,6 +51,7 @@ def region(W, H, fw, fh, crop):
 def remote_x2(im):
     if os.environ.get("MLP_RUSH"):   # tracker Rush mode (user, 2026-12-16): use the Figma image as it is
         raise RuntimeError("SKIPPED - Rush mode, no upscaling")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))   # python -I leaves the script folder off sys.path (2026-12-30: every upscale failed silently)
     from local_upscale import is_revision, upscale   # same folder; QA revision = upscaled on this PC, new MLP = A3 upscaler (user, 2026-12-29)
     if is_revision(ROOT):
         return upscale(im, 2)
